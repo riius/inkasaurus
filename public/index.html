@@ -208,13 +208,13 @@ header.top.solid{border-color:var(--line)}
 @media(max-width:860px){
  .press{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;align-content:start;gap:0;height:calc(100svh - 73px);padding-top:24px;padding-bottom:16px}
  .copy{display:contents}
- .bed{order:1;max-height:none;width:100%;height:min(calc(100svh - 382px),480px);aspect-ratio:auto;justify-self:center;margin:0;border-radius:16px;box-shadow:none;background:linear-gradient(90deg,#e0e0df,#d8d8d7 50%,#cfcfce)}
- .bed .sq{inset:0 auto 0 50%;height:100%;width:auto;aspect-ratio:1/1;translate:-50% 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+ .bed{order:1;max-height:none;width:min(100%,460px,max(260px,calc(100svh - 360px)));height:auto;aspect-ratio:1/1;justify-self:center;margin:0;border-radius:16px;box-shadow:none;background:#e3e3e2}
+ .bed .sq{inset:0}
  .bed .base{scale:1.1}
  .bed .lay{scale:1.1;transform-origin:50% 65.2%}
  .meter{order:2;margin:24px 0 0;gap:10px}
  .meter span{margin-bottom:8px}
- .stack{order:3;min-height:196px;margin-top:22px}.pass .who{margin-bottom:10px;font-size:13px}.pass h3{font-size:34px;line-height:1.05}.pass p{margin:10px 0 0;font-size:15.5px;line-height:1.55}.pass ul{display:none}
+ .stack{order:3;min-height:180px;margin-top:20px}.pass .who{margin-bottom:10px;font-size:13px}.pass h3{font-size:34px;line-height:1.05}.pass p{margin:10px 0 0;font-size:15.5px;line-height:1.55}.pass ul{display:none}
  .passes .intro{padding-bottom:0}
 }
 .passes.static .press{height:auto;display:block;padding-top:40px}
