@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>if (location.pathname.indexOf("/s/") === 0) document.write('<base href="/">');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Store</title>
 <meta name="description" content="Custom printed apparel. Pick a product, choose sizes and send your order.">
 <meta name="claude:search" content="A shop's public Inkasaurus storefront: the shop's own name and brand color, a banner, a grid of printed tees, hoodies and totes, a product page with colors, a size-by-size quantity grid and automatic bulk pricing, a cart and a checkout form that sends the order to the shop.">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&display=swap" rel="stylesheet">
 <style>
@@ -94,7 +95,7 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" aria-label="Your cart" aria-hidden="true"></aside>
 
-<script src="/app/app.js"></script>
+<script src="app/app.js"></script>
 <script>
 {
 const $ = (id) => document.getElementById(id);
@@ -105,7 +106,7 @@ let shop = null, products = [], cart = [];
 const CK = "inka_cart_" + slug;
 try { cart = JSON.parse(sessionStorage.getItem(CK) || "[]"); } catch (e) {}
 const saveCart = () => { try { sessionStorage.setItem(CK, JSON.stringify(cart)); } catch (e) {} };
-const imgPath = (n) => (Inka.live ? "/img/" : "img/") + n + ".webp";
+const imgPath = (n) => "img/" + n + ".webp";
 function pic(p, color) {
   const c = C[p.blank], col = c.img[color] ? color : p.colors[0];
   return `<div class="pic${p.blank === "tote" ? " tote" : ""}"><img src="${imgPath(c.img[col])}" alt="${esc(p.name)} in ${esc(Inka.COLOR_NAMES[col])}">${p.art_url ? `<img class="u" src="${esc(p.art_url)}" alt="">` : ""}</div>`;
