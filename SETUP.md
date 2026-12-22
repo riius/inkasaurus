@@ -2,7 +2,7 @@
 
 Everything runs on Cloudflare's free plan:
 
-- **Cloudflare Pages** hosts the website (`public/` folder).
+- **Cloudflare Workers** hosts the website (`public/` folder), set up by `wrangler.jsonc`.
 - **`public/_worker.js`** is the server code for sign-up, log-in, password reset and saving shops.
 - **Cloudflare D1** is the database (`schema.sql`).
 
@@ -10,32 +10,25 @@ Until the database is connected, the site runs in **demo mode** (a yellow bar sa
 
 ## One-time setup
 
-### 1. Database
+### 1. Database (done)
 
-1. In the Cloudflare dashboard, open **Storage & databases > D1** and create a database named `inkasaurus`.
-2. Open it, go to **Console**, paste everything from `schema.sql` and run it.
+The `inkasaurus` D1 database already exists in your Cloudflare account with all its tables, and `wrangler.jsonc` connects it to the site automatically. To recreate it somewhere else, create a D1 database and run `schema.sql` in its **Console**.
 
 ### 2. Website, deployed automatically from GitHub
 
-1. Go to **Workers & Pages > Create application > Pages > Connect to Git**.
-2. Pick the `inkasaurus` repository.
-3. Build settings: leave **Framework preset** as None and the **Build command** empty, and set the **Build output directory** to `public`.
-4. Click **Save and Deploy**.
+1. In the Cloudflare dashboard, go to **Workers & Pages > Create application > Import a repository** (Connect to Git).
+2. Pick `riius/inkasaurus`.
+3. Name the project **inkasaurus**, which must match the name in `wrangler.jsonc`. Leave the build command empty and the deploy command as `npx wrangler deploy`.
+4. Click **Deploy**.
 
-From then on, every change pushed to the repository goes live by itself in about a minute.
+From then on, every change pushed to the repository goes live by itself in about a minute. The site's address is shown at the top of the project (it ends in `workers.dev`).
 
-### 3. Connect the database to the website
-
-1. Open the Pages project and go to **Settings > Bindings > Add > D1 database bindings**.
-2. Set **Variable name** to `DB` and choose the `inkasaurus` database.
-3. Redeploy: under **Deployments**, open the latest one and choose **Retry deployment**. Bindings only take effect after a redeploy.
-
-The yellow demo bar disappears once the database is connected.
+The yellow "Demo mode" bar should not appear. If it does, the database isn't connected: check the project's **Settings > Bindings** for a D1 binding named `DB`.
 
 ### 4. Password-reset emails (optional, free)
 
 1. Create a free account at resend.com and add your domain.
-2. In the Pages project, go to **Settings > Variables and Secrets**:
+2. In the project, go to **Settings > Variables and Secrets**:
    - Add `RESEND_API_KEY` and select **Encrypt** so it's stored as a secret.
    - Add `MAIL_FROM`, for example `Inkasaurus <hello@yourdomain.com>`.
 3. Redeploy.

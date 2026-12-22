@@ -1,0 +1,20 @@
+// Cloudflare settings for deploying Inkasaurus as a Worker from GitHub.
+// The Worker's name in the Cloudflare dashboard must match "name" below.
+{
+  "name": "inkasaurus",
+  "main": "public/_worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "inkasaurus",
+      "database_id": "9374e08f-d128-4df2-9780-c2e7daac6f8f"
+    }
+  ],
+  "observability": { "enabled": true }
+}
