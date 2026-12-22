@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start your free trial, Inkasaurus</title>
+<meta name="claude:search" content="Sign-up page for Inkasaurus, a print shop platform. A person enters their name, email and password, chooses whether they run a print shop or are starting a brand, and starts a 14-day free trial. Clean white form beside a pink-tinted panel with a printed tee.">
+<meta name="description" content="Start a 14-day free trial of Inkasaurus. No card needed.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<div class="auth">
+  <div class="side">
+    <a class="logo" href="index.html" aria-label="Inkasaurus home"><svg class="mark" viewBox="0 0 53.4 38" aria-hidden="true"><g transform="translate(1.42 0)"><path d="M5.47 32.26 L8.69 25.82 L-0.42 29.72 Z M10.51 22.18 L13.73 15.74 L4.62 19.64 Z M15.55 12.10 L18.77 5.66 L9.66 9.56 Z" fill="var(--m)"/><path d="M5 37 L23 1 H46 L51 9.5 L38 15 L51 20.5 L48 28 H39 L40 37 Z" fill="var(--m)"/><path d="M33.4 7.6 A3.1 3.1 0 0 0 39.6 7.6 Z" fill="#fff"/></g></svg><span class="wm"><b>Inka</b>saurus</span></a>
+    <div class="formwrap">
+      <form id="form" novalidate>
+        <span class="plan-chip" id="planchip"><i></i><span><span id="planname">Starter</span> plan, 14-day free trial</span></span>
+        <h1>Start your free trial</h1>
+        <p class="sub">14 days free. No card needed until you’re ready.</p>
+        <div class="err" id="err" role="alert" hidden></div>
+        <div class="field"><label for="name">Your name</label><input id="name" name="name" autocomplete="name" required></div>
+        <div class="field"><label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="email" required></div>
+        <div class="field"><label for="password">Password</label><div class="pwrap"><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required><button type="button" id="show" aria-controls="password">Show</button></div><span class="hint">At least 8 characters.</span></div>
+        <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">What are you setting up?</legend>
+          <div class="choice">
+            <label><input type="radio" name="kind" value="print_shop" checked><span>A print shop<small>I print for customers</small></span></label>
+            <label><input type="radio" name="kind" value="brand"><span>My own brand<small>I sell my own designs</small></span></label>
+          </div>
+        </fieldset>
+        <button class="btn block" type="submit" id="go">Create my account</button>
+        <p class="note" style="margin:-6px 0 0;text-align:center">By creating an account you agree to the terms and privacy policy.</p>
+        <p class="alt">Already have an account? <a href="login.html">Log in</a></p>
+      </form>
+      <div class="panel-body" id="check" hidden>
+        <h1>Check your email</h1>
+        <div class="ok">We sent a confirmation link to <b id="sentto"></b>. Open it on this device to finish setting up your shop.</div>
+        <p class="note">No email after a few minutes? Check spam, or <a href="signup.html">try again</a>.</p>
+      </div>
+    </div>
+  </div>
+  <div class="art" aria-hidden="true">
+    <div class="card">
+      <div class="tee"><img src="img/tee-white.webp" alt=""><img class="a" src="img/art.webp" alt=""></div>
+      <ul>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Your store live in five decisions</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Real blanks, colors and stock from your supplier</li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Quotes, proofs and production in one place</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script src="app/app.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  Inka.demoBanner();
+  Inka.redirectIfSignedIn();
+  const q = new URLSearchParams(location.search);
+  const plan = Inka.PLANS[q.get("plan")] ? q.get("plan") : "starter";
+  $("planname").textContent = Inka.PLANS[plan];
+  if (q.get("kind") === "brand") document.querySelector('input[value="brand"]').checked = true;
+  $("show").onclick = () => { const p = $("password"), on = p.type === "password"; p.type = on ? "text" : "password"; $("show").textContent = on ? "Hide" : "Show"; };
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await Inka.ready;
+    const name = $("name").value.trim(), email = $("email").value.trim().toLowerCase(), password = $("password").value;
+    const kind = document.querySelector('input[name="kind"]:checked').value;
+    if (!name) return Inka.showError($("err"), "Please enter your name."), $("name").focus();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Inka.showError($("err"), "Please enter a valid email address."), $("email").focus();
+    if (password.length < 8) return Inka.showError($("err"), "Your password needs at least 8 characters."), $("password").focus();
+    Inka.showError($("err"), "");
+    Inka.busy($("go"), true, "Creating your account…");
+    const r = await Inka.api.signUp(email, password, { full_name: name, kind, plan });
+    Inka.busy($("go"), false);
+    if (r.error) return Inka.showError($("err"), r.error.message);
+    try { sessionStorage.setItem("inka_signup", JSON.stringify({ kind, plan })); } catch (e) {}
+    if (r.session) return location.assign("dashboard.html");
+    $("sentto").textContent = email; $("form").hidden = true; $("check").hidden = false;
+  });
+}
+</script>
+</body>
+</html>

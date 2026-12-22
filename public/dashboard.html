@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your shop, Inkasaurus</title>
+<meta name="claude:search" content="The Inkasaurus shop dashboard. After signing up, a shop owner sets up their store in five steps with a live preview, then sees their free-trial days left, a setup checklist, their store and sections for products, orders, customers, billing and settings. Clean white SaaS app layout with a sidebar.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<div class="shell" id="shell" hidden>
+  <aside class="side-nav">
+    <a class="logo" href="index.html" aria-label="Inkasaurus home"><svg class="mark" viewBox="0 0 53.4 38" aria-hidden="true"><g transform="translate(1.42 0)"><path d="M5.47 32.26 L8.69 25.82 L-0.42 29.72 Z M10.51 22.18 L13.73 15.74 L4.62 19.64 Z M15.55 12.10 L18.77 5.66 L9.66 9.56 Z" fill="var(--m)"/><path d="M5 37 L23 1 H46 L51 9.5 L38 15 L51 20.5 L48 28 H39 L40 37 Z" fill="var(--m)"/><path d="M33.4 7.6 A3.1 3.1 0 0 0 39.6 7.6 Z" fill="#fff"/></g></svg><span class="wm"><b>Inka</b>saurus</span></a>
+    <nav aria-label="Dashboard" id="nav"></nav>
+    <div class="me"><span class="note">Signed in as</span><b id="who"></b><button type="button" id="out">Log out</button></div>
+  </aside>
+  <main class="main" id="view" tabindex="-1"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app/app.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ICON = {
+  home: '<path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/>',
+  store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v11H4zM9 20v-6h6v6"/>',
+  box: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/>',
+  list: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
+};
+const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box", "Soon"], ["orders", "Orders", "list", "Soon"], ["customers", "Customers", "user", "Soon"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+
+const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
+const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
+const SECTIONS = [["hero", "Big banner"], ["shop", "Products"], ["designer", "Design your own"], ["bulk", "Bulk pricing"], ["about", "About us"], ["track", "Order tracker"]];
+const BLANKS = [["#ffffff", "White", "tee-white"], ["#1a1a1a", "Black", "tee-black"], ["#2f55c9", "Royal blue", "tee-royal"]];
+
+let user = null, shop = null, view = "overview", draft = null, step = 0;
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2600); }
+function firstName() { const n = (user.user_metadata && user.user_metadata.full_name) || ""; return n.split(" ")[0] || "there"; }
+
+/* ---------- Store preview ---------- */
+function tee(color) { const b = BLANKS.find((x) => x[0] === color) || BLANKS[0]; return `<div class="pt${color === "#ffffff" ? "" : " dk"}"><img src="img/${b[2]}.webp" alt=""><img class="a" src="img/art.webp" alt=""></div>`; }
+function preview(s) {
+  const b = s.brand_color, dark = s.look === "bold", has = (v) => s.sections.includes(v);
+  const bg = dark ? "#17171b" : "#fff", fg = dark ? "#f4f2ee" : "#17171b", sub = dark ? "#b5b1a9" : "#5e5b56", card = dark ? "#232327" : "#f5f4f1";
+  const bl = s.blanks.length ? s.blanks : ["#ffffff"], name = esc(s.name || "Your shop");
+  const pill = (bgc, c, t) => `<span style="display:inline-block;background:${bgc};color:${c};padding:9px 15px;border-radius:9px;font-weight:700;font-size:13px">${t}</span>`;
+  let h = `<div style="background:${bg};color:${fg};font-family:Archivo,sans-serif">`;
+  h += `<div style="display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid ${dark ? "#2e2e33" : "#ebe9e4"}"><b style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</b><span style="margin-left:auto;background:${b};color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700">Cart 0</span></div>`;
+  if (s.look === "team") h += `<div style="background:${b};color:#fff;padding:8px 18px;font-size:12.5px;font-weight:700">Team store · orders close Friday</div>`;
+  if (has("hero")) h += s.look === "clean"
+    ? `<div style="padding:36px 18px;text-align:center"><div style="font-weight:800;letter-spacing:-.035em;font-size:30px;line-height:1.02">Shirts printed<br>right here in town.</div><p style="color:${sub};font-size:13.5px;margin:10px 0 14px">Screen print, embroidery and DTF.</p>${pill(b, "#fff", "Start a design")}</div>`
+    : `<div style="padding:30px 18px"><div style="font-weight:800;letter-spacing:-.035em;font-size:36px;line-height:.98">${s.look === "team" ? "Spring season gear" : `Wear your <span style="color:${b}">crew.</span>`}</div><p style="color:${sub};font-size:13.5px;margin:10px 0 14px">Custom tees for teams, bands and businesses.</p>${pill(b, "#fff", s.look === "team" ? "Order my kit" : "Design yours")}</div>`;
+  if (has("shop")) h += `<div style="padding:4px 18px 18px"><div style="font-weight:800;font-size:14px;margin-bottom:10px">Best sellers</div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${[0, 1, 2].map((i) => `<div>${tee(bl[i % bl.length])}<div style="font-size:12px;font-weight:650;margin-top:6px">Tee · $${[26, 32, 20][i]}</div></div>`).join("")}</div></div>`;
+  if (has("designer")) h += `<div style="margin:0 18px 16px;border-radius:12px;background:${b};color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px"><b>Design your own</b>${pill("#fff", "#17171b", "Open")}</div>`;
+  if (has("bulk")) h += `<div style="padding:0 18px 16px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;font-size:11.5px;text-align:center">${[["1+", "$18"], ["12+", "$11.40"], ["48+", "$8.90"], ["144+", "$7.25"]].map((r, i) => `<div style="border-radius:8px;padding:8px 2px;background:${i === 1 ? b : card};color:${i === 1 ? "#fff" : fg}">${r[0]}<br><b>${r[1]}</b></div>`).join("")}</div>`;
+  if (has("track")) h += `<div style="padding:0 18px 16px;display:flex;gap:5px">${["Paid", "Proof", "Printing", "Shipped"].map((x, i) => `<div style="flex:1;font-size:11px;font-weight:650"><div style="height:5px;border-radius:3px;background:${i < 3 ? b : card};margin-bottom:5px"></div>${x}</div>`).join("")}</div>`;
+  if (has("about")) h += `<div style="padding:0 18px 16px;font-size:12.5px;color:${sub}"><b style="color:${fg}">About us.</b> Local printing for teams, schools and small brands.</div>`;
+  if (!s.sections.length) h += `<div style="padding:60px 18px;text-align:center;color:${sub}">Turn on a section to build your page.</div>`;
+  return h + `<div style="padding:12px 18px;font-size:11px;color:${sub};border-top:1px solid ${dark ? "#2e2e33" : "#ebe9e4"}">© ${name} · Powered by Inkasaurus</div></div>`;
+}
+
+/* ---------- Store setup wizard (new shop and editing) ---------- */
+const STEPS = [
+  ["Name your shop", () => `<div class="field"><label for="sname">Shop name</label><input id="sname" maxlength="60" value="${esc(draft.name)}" placeholder="Northside Print Co."><span class="hint">Your store address: <b id="slugview">${esc(Inka.slugify(draft.name))}</b>.inkasaurus.shop</span></div>
+    <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">This shop is</legend><div class="choice"><label><input type="radio" name="kind" value="print_shop" ${draft.kind !== "brand" ? "checked" : ""}><span>A print shop<small>I print for customers</small></span></label><label><input type="radio" name="kind" value="brand" ${draft.kind === "brand" ? "checked" : ""}><span>My own brand<small>I sell my designs</small></span></label></div></fieldset>`],
+  ["Pick a look", () => `<div class="seg">${LOOKS.map(([v, l]) => `<button type="button" data-look="${v}" aria-pressed="${draft.look === v}">${l}</button>`).join("")}</div><p class="note" style="margin:0">You can change this any time.</p>`],
+  ["Brand color", () => `<div class="sw">${BRAND.map(([v, l]) => `<button type="button" data-brand="${v}" style="--s:${v}" aria-pressed="${draft.brand_color === v}" aria-label="${l}" title="${l}"></button>`).join("")}</div>`],
+  ["Choose sections", () => `<div class="tog">${SECTIONS.map(([v, l]) => `<button type="button" data-sec="${v}" aria-pressed="${draft.sections.includes(v)}">${l}</button>`).join("")}</div>`],
+  ["Shirt colors in stock", () => `<div class="sw">${BLANKS.map(([v, l]) => `<button type="button" data-blank="${v}" style="--s:${v}" aria-pressed="${draft.blanks.includes(v)}" aria-label="${l}" title="${l}"></button>`).join("")}</div><p class="note" style="margin:0">Your supplier’s full catalog connects in a later update.</p>`]
+];
+function wizard(isNew) {
+  const last = step === STEPS.length - 1;
+  $("view").innerHTML = `
+    <div><h1>${isNew ? `Welcome, ${esc(firstName())}. Let’s set up your store.` : "Edit your store"}</h1><p class="note" style="font-size:15.5px;margin:8px 0 0">Five quick decisions. Everything shows in the preview as you go.</p></div>
+    <div class="wizard">
+      <form class="panel" id="wiz" novalidate>
+        <div class="progress" aria-hidden="true">${STEPS.map((_, i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>
+        <div><div class="note">Step ${step + 1} of ${STEPS.length}</div><h2 style="font-size:24px;margin-top:4px">${STEPS[step][0]}</h2></div>
+        <div class="err" id="werr" role="alert" hidden></div>
+        <div style="display:grid;gap:16px" id="wbody">${STEPS[step][1]()}</div>
+        <div class="wiz-foot"><button type="button" class="btn ghost" id="back" ${step === 0 ? "style=visibility:hidden" : ""}>Back</button><button type="submit" class="btn" id="next">${last ? (isNew ? "Create my store" : "Save changes") : "Next"}</button></div>
+      </form>
+      <div class="preview" aria-label="Live store preview"><div class="chrome"><i></i><i></i><i></i><span id="purl">${esc(Inka.slugify(draft.name))}.inkasaurus.shop</span></div><div id="pv">${preview(draft)}</div></div>
+    </div>`;
+  const refresh = () => { $("pv").innerHTML = preview(draft); $("purl").textContent = Inka.slugify(draft.name) + ".inkasaurus.shop"; };
+  const nm = $("sname");
+  if (nm) { nm.focus(); nm.addEventListener("input", () => { draft.name = nm.value; $("slugview").textContent = Inka.slugify(draft.name); refresh(); }); }
+  $("wbody").addEventListener("change", (e) => { if (e.target.name === "kind") draft.kind = e.target.value; });
+  $("wbody").addEventListener("click", (e) => {
+    const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
+    if (d.look) draft.look = d.look; else if (d.brand) draft.brand_color = d.brand;
+    else if (d.sec) draft.sections = draft.sections.includes(d.sec) ? draft.sections.filter((x) => x !== d.sec) : SECTIONS.map((s) => s[0]).filter((x) => x === d.sec || draft.sections.includes(x));
+    else if (d.blank) draft.blanks = draft.blanks.includes(d.blank) ? draft.blanks.filter((x) => x !== d.blank) : BLANKS.map((s) => s[0]).filter((x) => x === d.blank || draft.blanks.includes(x));
+    else return;
+    t.parentElement.querySelectorAll("button").forEach((b) => { const k = Object.keys(b.dataset)[0]; const v = b.dataset[k]; b.setAttribute("aria-pressed", k === "look" ? draft.look === v : k === "brand" ? draft.brand_color === v : k === "sec" ? draft.sections.includes(v) : draft.blanks.includes(v)); });
+    refresh();
+  });
+  $("back").onclick = () => { step--; wizard(isNew); };
+  $("wiz").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (step === 0 && draft.name.trim().length < 2) return Inka.showError($("werr"), "Give your shop a name with at least 2 characters.");
+    if (step === 4 && !draft.blanks.length) return Inka.showError($("werr"), "Pick at least one shirt color.");
+    if (!last) { step++; return wizard(isNew); }
+    draft.name = draft.name.trim(); draft.slug = Inka.slugify(draft.name);
+    Inka.busy($("next"), true, "Saving…");
+    const r = isNew ? await Inka.api.createShop(user.id, draft) : await Inka.api.updateShop(user.id, draft);
+    Inka.busy($("next"), false);
+    if (r.error) return Inka.showError($("werr"), r.error.message);
+    shop = r.data; toast(isNew ? "Your store is set up." : "Changes saved.");
+    go("overview");
+  });
+}
+
+/* ---------- Views ---------- */
+function daysLeft() { return Math.max(0, Math.ceil((new Date(shop.trial_ends_at) - Date.now()) / 864e5)); }
+function overview() {
+  const d = daysLeft(), plan = Inka.PLANS[shop.plan] || "Starter", pct = Math.round((d / 14) * 100);
+  const tasks = [[1, "Create your account", "Done"], [1, "Set up your store", "Name, look, colors and sections"], [0, "Connect your supplier", "Pull in real blanks, colors and stock", 1], [0, "Add your first products", "Put your designs on blanks", 1], [0, "Turn on payments", "Get paid through Stripe", 1]];
+  $("view").innerHTML = `
+    <div><h1>Hi ${esc(firstName())}</h1><p class="note" style="font-size:15.5px;margin:6px 0 0">${esc(shop.name)} · ${shop.kind === "brand" ? "Brand" : "Print shop"}</p></div>
+    <div class="trial"><div class="days"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#eee" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="var(--m)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(113 * pct / 100).toFixed(1)} 113" transform="rotate(-90 22 22)"/></svg><div><b>${d} ${d === 1 ? "day" : "days"} left in your ${plan} trial</b><br><span>Everything is unlocked while you try it.</span></div></div><button class="btn ghost" type="button" data-go="billing">Choose a plan</button></div>
+    <div class="grid2">
+      <section class="panel"><h2>Get your shop ready</h2><p class="note" style="margin:0">${tasks.filter((t) => t[0]).length} of ${tasks.length} done</p>
+        <ul class="steps">${tasks.map((t) => `<li class="${t[0] ? "done" : ""}"><span class="tick">${t[0] ? check : ""}</span><div><b>${t[1]}</b><small>${t[2]}</small></div>${t[3] ? '<span class="soon">Coming soon</span>' : ""}</li>`).join("")}</ul></section>
+      <section class="panel"><div class="ph"><h2>Your store</h2><button class="btn ghost" type="button" data-go="store" style="min-height:40px;padding:0 14px;font-size:14px">Edit store</button></div>
+        <div class="url" style="margin-bottom:14px">${esc(shop.slug)}.inkasaurus.shop</div>
+        <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:420px;overflow-y:auto">${preview(shop)}</div>
+        <p class="note" style="margin:12px 0 0">Your store address goes live when online stores launch.</p></section>
+    </div>`;
+}
+function emptyView(title, icon, text) { $("view").innerHTML = `<h1>${title}</h1><section class="panel empty"><span class="ico">${svg(icon)}</span><h2>${title} are coming soon</h2><p>${text}</p></section>`; }
+function billing() {
+  const plan = Inka.PLANS[shop.plan] || "Starter";
+  $("view").innerHTML = `<h1>Billing</h1><section class="panel"><div class="ph"><div><h2>${plan} plan, free trial</h2><p class="note" style="margin:0">${daysLeft()} days left. Trial ends ${new Date(shop.trial_ends_at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.</p></div><span class="soon">No card on file</span></div>
+    <p style="margin:0;color:var(--mute)">Paying for a plan with Stripe is the next part we’re building. Until then your trial keeps everything unlocked.</p></section>`;
+}
+function settings() {
+  $("view").innerHTML = `<h1>Settings</h1><section class="panel" style="display:grid;gap:14px;max-width:560px"><h2>Account</h2>
+    <div class="field"><label>Name</label><input value="${esc((user.user_metadata && user.user_metadata.full_name) || "")}" disabled></div>
+    <div class="field"><label>Email</label><input value="${esc(user.email)}" disabled></div>
+    <a class="btn ghost" href="reset.html?change=1" style="justify-self:start">Change password</a></section>`;
+}
+function go(v) {
+  view = v;
+  $("nav").querySelectorAll("button").forEach((b) => { if (b.dataset.v === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  if (v === "overview") overview();
+  else if (v === "store") { draft = JSON.parse(JSON.stringify(shop)); step = 0; wizard(false); }
+  else if (v === "products") emptyView("Products", "box", "Pick blanks from your supplier’s catalog, add your artwork and set prices. It’s the next big piece on the build plan.");
+  else if (v === "orders") emptyView("Orders", "list", "Every order will land here with its proof, job ticket and shipping status.");
+  else if (v === "customers") emptyView("Customers", "user", "Each customer’s orders, artwork and approvals in one record.");
+  else if (v === "billing") billing();
+  else settings();
+  $("view").focus({ preventScroll: true }); scrollTo(0, 0);
+}
+
+/* ---------- Start ---------- */
+(async () => {
+  Inka.demoBanner();
+  user = await Inka.requireUser(); if (!user) return;
+  $("who").textContent = user.email;
+  $("nav").innerHTML = VIEWS.map(([v, l, i, tag]) => `<button type="button" data-v="${v}">${svg(i)}${l}${tag ? `<em>${tag}</em>` : ""}</button>`).join("");
+  $("nav").addEventListener("click", (e) => { const b = e.target.closest("button[data-v]"); if (b && shop) go(b.dataset.v); });
+  $("view").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+  $("out").onclick = async () => { await Inka.api.signOut(); location.assign("index.html"); };
+  shop = await Inka.api.getShop(user.id);
+  $("shell").hidden = false;
+  if (shop) return go("overview");
+  const meta = user.user_metadata || {};
+  let saved = {}; try { saved = JSON.parse(sessionStorage.getItem("inka_signup") || "{}"); } catch (e) {}
+  draft = { name: "", kind: meta.kind || saved.kind || "print_shop", plan: meta.plan || saved.plan || "starter", look: "clean", brand_color: "#e0216f", sections: ["hero", "shop", "designer", "bulk"], blanks: ["#ffffff", "#1a1a1a", "#2f55c9"] };
+  step = 0; wizard(true);
+})();
+}
+</script>
+</body>
+</html>

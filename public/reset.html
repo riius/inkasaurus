@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reset your password, Inkasaurus</title>
+<meta name="claude:search" content="Password reset page for Inkasaurus. A person asks for a reset link by email, then sets a new password after opening the link.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app/app.css">
+</head>
+<body>
+<div class="auth" style="grid-template-columns:1fr">
+  <div class="side">
+    <a class="logo" href="index.html" aria-label="Inkasaurus home"><svg class="mark" viewBox="0 0 53.4 38" aria-hidden="true"><g transform="translate(1.42 0)"><path d="M5.47 32.26 L8.69 25.82 L-0.42 29.72 Z M10.51 22.18 L13.73 15.74 L4.62 19.64 Z M15.55 12.10 L18.77 5.66 L9.66 9.56 Z" fill="var(--m)"/><path d="M5 37 L23 1 H46 L51 9.5 L38 15 L51 20.5 L48 28 H39 L40 37 Z" fill="var(--m)"/><path d="M33.4 7.6 A3.1 3.1 0 0 0 39.6 7.6 Z" fill="#fff"/></g></svg><span class="wm"><b>Inka</b>saurus</span></a>
+    <div class="formwrap">
+      <form id="ask" novalidate>
+        <h1>Reset your password</h1>
+        <p class="sub">Enter your email and we’ll send you a link to choose a new one.</p>
+        <div class="err" id="err1" role="alert" hidden></div>
+        <div class="ok" id="sent" hidden>If an account exists for that email, a reset link is on its way.</div>
+        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required></div>
+        <button class="btn block" type="submit" id="go1">Send reset link</button>
+        <p class="alt"><a href="login.html">Back to log in</a></p>
+      </form>
+      <form id="setpw" novalidate hidden>
+        <h1>Choose a new password</h1>
+        <div class="err" id="err2" role="alert" hidden></div>
+        <div class="field"><label for="pw">New password</label><input id="pw" type="password" autocomplete="new-password" minlength="8" required><span class="hint">At least 8 characters.</span></div>
+        <button class="btn block" type="submit" id="go2">Save new password</button>
+      </form>
+    </div>
+  </div>
+</div>
+<script src="app/app.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id);
+  Inka.demoBanner();
+  const q = new URLSearchParams(location.search), token = q.get("token") || "";
+  const showSet = () => { $("ask").hidden = true; $("setpw").hidden = false; $("pw").focus(); };
+  if (token || q.get("change")) showSet();
+  $("ask").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await Inka.ready;
+    const email = $("email").value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return Inka.showError($("err1"), "Please enter a valid email address.");
+    Inka.showError($("err1"), "");
+    Inka.busy($("go1"), true, "Sending…");
+    const r = await Inka.api.requestReset(email);
+    Inka.busy($("go1"), false);
+    if (r.error) return Inka.showError($("err1"), r.error.message);
+    $("sent").hidden = false;
+  });
+  $("setpw").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = $("pw").value;
+    if (pw.length < 8) return Inka.showError($("err2"), "Your password needs at least 8 characters.");
+    await Inka.ready;
+    Inka.busy($("go2"), true, "Saving…");
+    const r = await Inka.api.updatePassword(pw, token);
+    Inka.busy($("go2"), false);
+    if (r.error) return Inka.showError($("err2"), r.error.message);
+    location.assign("dashboard.html");
+  });
+}
+</script>
+</body>
+</html>

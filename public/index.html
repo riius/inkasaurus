@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkasaurus, print shop platform concept</title>
+<meta name="claude:search" content="A clean, light SaaS website concept for Inkasaurus, an all-in-one platform for custom t-shirt and print shops. A live order card shows a job moving from quote to shipped, scrolling prints a shirt in four ink passes that explain design, selling, production and shipping, and a store builder updates a storefront preview as you choose a name, look, color and sections. An alternative to Printavo, InkSoft or DecoNetwork.">
+<meta name="description" content="Inkasaurus is print shop software that runs the whole job: shirt designer, store builder, supplier stock, production board and payments in one app.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,400..800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
+<style>
+/* World: a screen printing press, set light and clean. White ground, ink text, process cyan / magenta / yellow as accents. Motion verb: a crisp wipe left to right, like a squeegee pull. */
+:root{color-scheme:light;--bg:#ffffff;--soft:#f6f5f2;--ink:#17171b;--mute:#5d5b63;--line:#e5e3de;--c:#0b8fd6;--m:#e0216f;--y:#f5c518;--ease:cubic-bezier(.16,1,.3,1);--shadow:0 1px 2px rgba(23,23,27,.06),0 12px 32px -12px rgba(23,23,27,.18)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 Archivo,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-weight:750;letter-spacing:-.03em;line-height:1.04;margin:0;text-wrap:balance}
+a{color:inherit;text-underline-offset:.2em}::selection{background:var(--y);color:var(--ink)}
+:focus-visible{outline:3px solid var(--c);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3.5vw,40px)}
+.btn{--fill:var(--ink);display:inline-flex;align-items:center;gap:.6em;min-height:50px;padding:0 22px;border-radius:12px;border:1.5px solid var(--m);background:var(--m);color:#fff;font:650 16px Archivo,sans-serif;text-decoration:none;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;transition:border-color .45s var(--ease),scale .3s var(--ease)}
+.btn::before{content:"";position:absolute;inset:0;background:var(--fill);z-index:-1;clip-path:inset(0 100% 0 0);transition:clip-path .5s var(--ease)}
+.btn:hover::before{clip-path:inset(0)}.btn:hover{border-color:var(--fill)}.btn:active{scale:.97}
+.btn.ghost{--fill:var(--soft);background:#fff;color:var(--ink);border-color:var(--line)}.btn.ghost:hover{border-color:var(--ink)}
+.btn svg{width:18px;height:18px;transition:translate .4s var(--ease)}.btn:hover svg{translate:3px 0}
+.note{font-size:13px;color:var(--mute)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sec-h{font-size:clamp(34px,4.4vw,56px);max-width:20ch}
+.pt{position:relative;aspect-ratio:1/1}.pt img{display:block;width:100%;height:100%;object-fit:cover}
+.pt img.a{position:absolute;left:33.5%;top:28.5%;width:33%;height:33%;mix-blend-mode:multiply}
+.pt.dk img.a{mix-blend-mode:normal;opacity:.96;filter:saturate(.92)}
+.sec-p{font-size:clamp(17px,1.4vw,19px);color:var(--mute);max-width:52ch;margin:16px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<style>.ann{background:var(--ink);color:#fff;font-size:14px;font-weight:550;text-align:center;padding:9px 16px}.ann a{color:#fff;font-weight:700;text-decoration-color:var(--y);text-decoration-thickness:2px}</style>
+<div class="ann">New: build a full storefront in five decisions. <a href="#builder">Try the store builder</a></div>
+
+<style>
+.skip{position:absolute;left:12px;top:-60px;background:var(--ink);color:#fff;padding:10px 14px;z-index:60;border-radius:8px}.skip:focus{top:12px}
+header.top{position:sticky;top:0;z-index:40;background:#fff;border-bottom:1px solid transparent;transition:border-color .3s}
+header.top.solid{border-color:var(--line)}
+.top .wrap{display:flex;align-items:center;gap:32px;height:72px}
+.logo{display:flex;align-items:center;gap:8px;font:800 22px/1 Archivo,sans-serif;letter-spacing:-.03em;text-decoration:none}
+.logo .mark{width:56px;height:40px;overflow:visible;position:relative;z-index:1;transition:rotate .6s var(--ease),translate .6s var(--ease);transform-origin:40% 90%}.logo:hover .mark,.logo:focus-visible .mark{rotate:-8deg;translate:0 -2px}
+.spit .drop{opacity:0;transform-box:fill-box;transform-origin:center}
+.logo:hover .spit .drop,.logo:focus-visible .spit .drop{animation:spit 1.2s linear var(--dl) infinite}
+@keyframes spit{0%{opacity:0;translate:0 0;scale:.3}8%{opacity:1}50%{translate:calc(var(--dx)*.62) var(--dy);scale:1}80%{opacity:1}100%{opacity:0;translate:var(--dx) calc(var(--dy) + 14px);scale:.8}}
+.wm{font:800 20px/1 Unbounded,Archivo,sans-serif;letter-spacing:-.02em}.wm b{font-weight:800;color:var(--m)}
+.top nav{display:flex;gap:28px;margin-left:8px}
+.top nav a{text-decoration:none;font-weight:550;font-size:15px;color:var(--mute);padding:8px 0;background:linear-gradient(var(--m),var(--m)) left bottom/0 2px no-repeat;transition:background-size .5s var(--ease),color .3s}
+.top nav a:hover,.top nav a[aria-current]{background-size:100% 2px;color:var(--ink)}
+.top .right{margin-left:auto;display:flex;gap:10px;align-items:center}
+.top .btn{min-height:42px;padding:0 16px;font-size:15px}
+.signin{font-weight:600;font-size:15px;text-decoration:none;padding:10px 12px;border-radius:10px;transition:background .3s}.signin:hover{background:var(--soft)}
+@media(max-width:820px){.top nav,.signin{display:none}}
+</style>
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="logo" href="#main" aria-label="Inkasaurus, back to top"><svg class="mark" viewBox="0 0 53.4 38" aria-hidden="true"><g transform="translate(1.42 0)"><g class="spit"><circle class="drop" cx="47" cy="15" r="3.2" fill="#e0216f" style="--dx:44px;--dy:-16px;--dl:0s"/><circle class="drop" cx="47" cy="15" r="2.4" fill="#0b8fd6" style="--dx:58px;--dy:-10px;--dl:0.07s"/><circle class="drop" cx="47" cy="15" r="3.6" fill="#e0216f" style="--dx:34px;--dy:-6px;--dl:0.14s"/><circle class="drop" cx="47" cy="15" r="2" fill="#f5c518" style="--dx:66px;--dy:-14px;--dl:0.2s"/><circle class="drop" cx="47" cy="15" r="2.6" fill="#17171b" style="--dx:50px;--dy:-2px;--dl:0.1s"/><circle class="drop" cx="47" cy="15" r="1.8" fill="#e0216f" style="--dx:72px;--dy:-6px;--dl:0.25s"/><circle class="drop" cx="47" cy="15" r="2.2" fill="#0b8fd6" style="--dx:40px;--dy:-20px;--dl:0.3s"/></g><path d="M5.47 32.26 L8.69 25.82 L-0.42 29.72 Z M10.51 22.18 L13.73 15.74 L4.62 19.64 Z M15.55 12.10 L18.77 5.66 L9.66 9.56 Z" fill="var(--m)"/><path d="M5 37 L23 1 H46 L51 9.5 L38 15 L51 20.5 L48 28 H39 L40 37 Z" fill="var(--m)"/><path d="M33.4 7.6 A3.1 3.1 0 0 0 39.6 7.6 Z" fill="#fff"/></g></svg><span class="wm"><b>Inka</b>saurus</span></a>
+    <nav aria-label="Main"><a href="#passes">How it works</a><a href="#builder">Store builder</a><a href="#kit">Features</a><a href="#pricing">Pricing</a></nav>
+    <div class="right"><a class="signin" href="login.html">Sign in</a><a class="btn" href="signup.html">Start free</a></div>
+  </div>
+</header>
+
+<main id="main">
+
+<style>
+.hero{padding:clamp(28px,4vw,48px) 0 clamp(48px,6vw,80px);background:radial-gradient(120% 80% at 80% 0%,#fdf0f5 0%,transparent 55%),radial-gradient(90% 70% at 0% 100%,#eef6fc 0%,transparent 60%),#fff;overflow:hidden}
+.switch{display:flex;justify-content:center;margin-bottom:clamp(28px,4vw,48px)}
+.switch div{display:inline-flex;padding:4px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;position:relative}
+.switch button{position:relative;z-index:1;min-height:44px;padding:0 22px;border:0;border-radius:999px;background:transparent;font:650 15px Archivo,sans-serif;color:var(--ink);cursor:pointer;transition:color .4s}
+.switch button[aria-pressed=true]{color:#fff}
+.switch .knob{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:var(--ink);transition:translate .55s var(--ease),width .55s var(--ease)}
+.mode{display:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,72px);align-items:center}
+.mode.on{display:grid;animation:modein .6s var(--ease)}
+@keyframes modein{from{opacity:0;translate:0 14px}to{opacity:1;translate:0 0}}
+.hero h1{font-size:clamp(40px,5.2vw,70px);max-width:14ch}
+.hero h1 span{color:var(--m)}
+.hero .lede{font-size:clamp(18px,1.5vw,20px);color:var(--mute);max-width:44ch;margin:22px 0 30px}
+.ctas{display:flex;flex-wrap:wrap;gap:12px}
+.proof{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:30px;font-size:14px;color:var(--mute)}
+.proof b{color:var(--ink)}
+.vis{position:relative;padding:46px 0 42px}
+.chip{position:absolute;z-index:2;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);font-size:13px;line-height:1.3;animation:float 6s ease-in-out infinite}
+.chip b{display:block;font-size:13.5px}
+.chip .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--k) 14%,#fff);color:color-mix(in srgb,var(--k) 85%,#000);flex:none}
+.chip .ic svg{width:16px;height:16px}
+.chip.c1{top:0;right:-14px}.chip.c2{bottom:0;left:-22px;animation-delay:-3s}
+@keyframes float{50%{translate:0 -6px}}
+@media(max-width:900px){.mode.on{grid-template-columns:1fr}.chip.c1{right:6px}.chip.c2{left:6px}}
+/* order card */
+.order{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.order .oh{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
+.order .oh b{font-weight:700}.order .oh span{color:var(--mute);font-size:14px}
+.status{margin-left:auto;font-size:13px;font-weight:700;padding:5px 10px;border-radius:999px;background:color-mix(in srgb,var(--sc) 14%,#fff);color:color-mix(in srgb,var(--sc) 80%,#000);transition:background .4s,color .4s;white-space:nowrap}
+.order .ob{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;padding:20px}
+.mock{background:var(--soft);border-radius:14px;aspect-ratio:1/1;display:grid;place-items:center;position:relative}
+.mock{overflow:hidden}.mock .pt{width:100%}
+.mock .lbl{position:absolute;left:10px;bottom:8px;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:5px;font-size:12px;font-weight:600;color:var(--mute)}
+.lines{display:grid;align-content:start;font-size:14.5px}
+.lines div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.lines div span:first-child{color:var(--mute)}
+.lines div span:last-child{font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
+.lines .tot{border:0;font-size:17px}.lines .tot span:first-child{color:var(--ink);font-weight:650}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;padding:0 20px 20px}
+.steps div{font-size:12.5px;font-weight:650;color:var(--mute);transition:color .4s}
+.steps span{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:8px;position:relative;overflow:hidden}
+.steps span i{position:absolute;inset:0;background:var(--m);clip-path:inset(0 100% 0 0);transition:clip-path .7s var(--ease)}
+.steps .done{color:var(--ink)}.steps .done span i{clip-path:inset(0)}
+/* brand store card */
+.store{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.store .sh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
+.store .sh span{margin-left:auto;font-size:13px;color:#fff;background:var(--m);padding:4px 10px;border-radius:999px}
+.store .sg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+.store .it{background:var(--soft);border-radius:14px;padding:10px 10px 12px}
+.store .it .ph{aspect-ratio:1/1;overflow:hidden;border-radius:10px;background:#e9e9e7;display:flex;justify-content:center}.store .it .ph .pt{width:100%;height:100%;aspect-ratio:auto}.store .it .ph>img{width:100%;height:100%;object-fit:cover}
+.store .it div{display:flex;justify-content:space-between;font-size:13.5px;font-weight:650;margin-top:6px}
+.store .it div span:last-child{color:var(--mute);font-weight:550}
+@media(max-width:520px){.order .ob{grid-template-columns:1fr}.steps div{font-size:11px}.order .oh span:not(.status){display:none}.chip{font-size:12px}}
+</style>
+<section class="hero" aria-labelledby="h-hero">
+  <div class="wrap">
+    <div class="switch"><div role="group" aria-label="Show Inkasaurus for"><span class="knob" id="knob" aria-hidden="true"></span><button type="button" data-mode="shop" aria-pressed="true">I run a print shop</button><button type="button" data-mode="brand" aria-pressed="false">I’m starting a brand</button></div></div>
+
+    <div class="mode on" data-panel="shop">
+      <div>
+        <h1 id="h-hero">Run your whole print shop <span>from one app.</span></h1>
+        <p class="lede">Quotes, artwork proofs, online stores, live supplier stock, production and payments, all connected. Set up in an afternoon, with nothing to stitch together.</p>
+        <div class="ctas"><a class="btn" href="signup.html">Get started free <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn ghost" href="#passes">See how it works</a></div>
+        <div class="proof"><span>Built for <b>screen print</b>, <b>embroidery</b> and <b>DTF</b> shops</span></div>
+      </div>
+      <div class="vis">
+        <div class="chip c1" style="--k:#1f9d63"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span><b>Proof approved</b>Ray Studio, 2 min ago</span></div>
+        <div class="order" aria-label="Sample order moving from quote to shipped">
+          <div class="oh"><b>Order 1042</b><span>Ray Studio</span><span class="status" id="ostatus" style="--sc:var(--m)">Quote sent</span></div>
+          <div class="ob">
+            <div class="mock" id="mockshirt"></div>
+            <div><div class="lines"><div><span>Blank</span><span>Classic tee, white</span></div><div><span>Quantity</span><span>48 pcs</span></div><div><span>Price break</span><span>48 to 143</span></div><div><span>Each</span><span>$8.90</span></div><div class="tot"><span>Total</span><span>$427.20</span></div></div></div>
+          </div>
+          <div class="steps" id="steps"><div><span><i></i></span>Quote</div><div><span><i></i></span>Proof</div><div><span><i></i></span>Paid</div><div><span><i></i></span>Printing</div><div><span><i></i></span>Shipped</div></div>
+        </div>
+        <div class="chip c2" style="--k:var(--c)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/></svg></span><span><b>48 blanks in stock</b>Checked at your supplier</span></div>
+      </div>
+    </div>
+
+    <div class="mode" data-panel="brand">
+      <div>
+        <h2 style="font-size:clamp(40px,5.2vw,70px);max-width:14ch">Launch a shirt brand <span style="color:var(--m)">this weekend.</span></h2>
+        <p class="lede">Design your products, open a store with your own name and start selling. Print it yourself or send orders to a print shop on Inkasaurus, and we handle checkout and tracking.</p>
+        <div class="ctas"><a class="btn" href="signup.html?kind=brand">Start your store <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a><a class="btn ghost" href="#catalog">Browse blanks</a></div>
+        <div class="proof"><span>No inventory to buy up front. <b>Pay per order.</b></span></div>
+      </div>
+      <div class="vis">
+        <div class="chip c1" style="--k:var(--m)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6.2"/></svg></span><span><b>New order, $102.00</b>Hoodie, long sleeve, tote</span></div>
+        <div class="store"><div class="sh">Lowtide Supply<span>Cart 3</span></div><div class="sg" id="brandgrid"></div></div>
+        <div class="chip c2" style="--k:#d9a800"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></span><span><b>Shipped with tracking</b>Order 2210 to Austin, TX</span></div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:22px">Sample orders and store for illustration.</p>
+  </div>
+</section>
+
+<style>
+.works{border-block:1px solid var(--line);background:#fff}
+.works .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:14px 44px;padding-block:26px}
+.works p{margin:0;font-size:14px;color:var(--mute);font-weight:550;max-width:18ch;line-height:1.35}
+.works ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:12px 40px;flex:1;justify-content:space-between}
+.works li{font:750 clamp(18px,1.7vw,22px)/1 Archivo,sans-serif;letter-spacing:-.02em;color:#9a978f;transition:color .3s}
+.works li:hover{color:var(--ink)}
+@media(max-width:700px){.works .wrap{flex-direction:column;align-items:stretch;gap:16px;padding-block:24px;text-align:center}.works p{max-width:none;font-size:13.5px}.works ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 10px;justify-items:center;align-items:center}.works li{font-size:16px;white-space:nowrap}}
+</style>
+<section class="works" aria-label="Planned integrations">
+  <div class="wrap"><p>Connects with the tools you already use</p><ul><li>Stripe</li><li>Shopify</li><li>Etsy</li><li>QuickBooks</li><li>S&amp;S Activewear</li><li>SanMar</li></ul></div>
+</section>
+
+<style>
+.passes{position:relative;background:var(--soft);border-block:1px solid var(--line);overflow-x:clip}
+.passes .intro{padding-top:clamp(64px,8vw,110px)}
+.press{height:100svh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,72px);padding:96px clamp(16px,3.5vw,40px) 40px;max-width:1240px;margin:0 auto}
+.bed{position:relative;aspect-ratio:1/1;max-height:calc(100svh - 160px);width:100%;justify-self:center;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.bed .sq{position:absolute;inset:0;overflow:hidden}
+.bed .base{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bed .lay{position:absolute;left:33.5%;top:28.5%;width:33%;height:33%;mix-blend-mode:multiply;clip-path:inset(0 100% 0 0)}
+.squee{position:absolute;top:0;bottom:0;left:0;width:16px;translate:-30px 0;pointer-events:none}
+.squee i{position:absolute;inset:0 5px;background:var(--ink);border-radius:2px}
+.squee b{position:absolute;left:0;right:0;top:0;height:46px;background:var(--ink);border-radius:0 0 4px 4px}
+.squee u{position:absolute;left:5px;width:6px;bottom:0;top:46px;background:var(--ic,transparent)}
+.bed .tag{position:absolute;left:14px;bottom:12px;font:650 12.5px/1 Archivo,sans-serif;color:var(--mute);font-variant-numeric:tabular-nums;background:#fff;padding:6px 8px;border-radius:6px;border:1px solid var(--line)}
+.copy{position:relative;align-self:stretch;display:grid;align-content:center}
+.meter{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:clamp(22px,4vh,40px)}
+.meter div{font:650 13px/1 Archivo,sans-serif;color:var(--mute)}
+.meter span{display:block;height:6px;border-radius:3px;background:var(--line);margin-bottom:9px;position:relative;overflow:hidden}
+.meter span i{position:absolute;inset:0;background:var(--pc);transform-origin:left;transform:scaleX(0)}
+.stack{position:relative;min-height:min(52vh,400px)}
+.pass{position:absolute;inset:0;opacity:0;visibility:hidden}
+.pass:first-child{opacity:1;visibility:visible}
+.pass .who{font:650 14px/1 Archivo,sans-serif;display:flex;align-items:center;gap:10px;margin-bottom:16px;color:var(--mute)}
+.pass .who i{width:12px;height:12px;border-radius:50%;background:var(--pc)}
+.pass h3{font-size:clamp(40px,5vw,64px)}
+.pass p{font-size:clamp(17px,1.35vw,19px);color:var(--mute);max-width:44ch;margin:16px 0 20px}
+.pass ul{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-weight:600;font-size:15.5px}
+.pass li{display:flex;gap:10px;align-items:center}
+.pass li svg{flex:none;width:20px;height:20px;color:var(--pc)}
+@media(max-width:860px){
+ .press{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;align-content:start;gap:0;height:calc(100svh - 73px);padding-top:24px;padding-bottom:16px}
+ .copy{display:contents}
+ .bed{order:1;max-height:none;width:100%;height:min(calc(100svh - 382px),480px);aspect-ratio:auto;justify-self:center;margin:0;border-radius:16px;box-shadow:none;background:linear-gradient(90deg,#e0e0df,#d8d8d7 50%,#cfcfce)}
+ .bed .sq{inset:0 auto 0 50%;height:100%;width:auto;aspect-ratio:1/1;translate:-50% 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+ .bed .base{scale:1.1}
+ .bed .lay{scale:1.1;transform-origin:50% 65.2%}
+ .meter{order:2;margin:24px 0 0;gap:10px}
+ .meter span{margin-bottom:8px}
+ .stack{order:3;min-height:196px;margin-top:22px}.pass .who{margin-bottom:10px;font-size:13px}.pass h3{font-size:34px;line-height:1.05}.pass p{margin:10px 0 0;font-size:15.5px;line-height:1.55}.pass ul{display:none}
+ .passes .intro{padding-bottom:0}
+}
+.passes.static .press{height:auto;display:block;padding-top:40px}
+.passes.static .bed{max-width:480px;margin:0 auto 48px}.passes.static .bed .lay{clip-path:none}.passes.static .squee{display:none}
+.passes.static .stack{min-height:0;display:grid;gap:48px}.passes.static .pass{position:static;opacity:1;visibility:visible}.passes.static .meter{display:none}.passes.static .pass ul{display:grid}
+</style>
+<section class="passes" id="passes" aria-labelledby="h-passes">
+  <div class="wrap intro">
+    <h2 class="sec-h" id="h-passes">One job, four passes, zero handoffs.</h2>
+    <p class="sec-p">A shirt is printed one ink color at a time. Inkasaurus works the same way: each step of the order builds on the last, in one system. Scroll to print.</p>
+    <p class="note" style="margin:10px 0 0">Artwork by Ray, separated into four real process ink layers.</p>
+  </div>
+  <div class="press" id="press">
+    <div class="bed" id="bed" role="img" aria-label="A white tee printed with a purple character illustration in four ink passes: cyan, magenta, yellow and black">
+      <div class="sq" id="sq">
+      <img class="base" src="img/tee-white.webp" alt="" width="900" height="900">
+      <img class="lay" src="img/sep-c.webp" alt="" width="640" height="640">
+      <img class="lay" src="img/sep-m.webp" alt="" width="640" height="640">
+      <img class="lay" src="img/sep-y.webp" alt="" width="640" height="640">
+      <img class="lay" src="img/sep-k.webp" alt="" width="640" height="640">
+      <div class="squee" id="squee" aria-hidden="true"><b></b><i></i><u></u></div>
+      </div>
+      <div class="tag" id="bedtag" aria-hidden="true">Pass 1 of 4</div>
+    </div>
+    <div class="copy">
+      <div class="meter" aria-hidden="true">
+        <div style="--pc:var(--c)"><span><i></i></span>Design</div><div style="--pc:var(--m)"><span><i></i></span>Sell</div><div style="--pc:var(--y)"><span><i></i></span>Make</div><div style="--pc:var(--ink)"><span><i></i></span>Ship</div>
+      </div>
+      <div class="stack" id="stack"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.catalog{padding:clamp(72px,9vw,128px) 0 0}
+.catalog .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:20px;margin-bottom:clamp(28px,4vw,44px)}
+.cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.prod{display:flex;flex-direction:column;gap:10px}
+.prod .tile{background:#e9e9e7;border-radius:18px;aspect-ratio:1/1;overflow:hidden;border:1px solid var(--line)}
+.prod .tile img{width:100%;height:100%;object-fit:cover;display:block;transition:scale .8s var(--ease)}
+.prod:hover .tile img{scale:1.05}
+.prod .dots i{width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:var(--s);box-shadow:0 0 0 1px #cfccc5}
+
+.prod h3{font-size:16px;letter-spacing:-.01em}
+.prod .pr{font-size:14px;color:var(--mute);margin-top:-6px}
+.prod .dots{display:flex;gap:6px;flex-wrap:wrap}
+.prod .dots button{width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:var(--s);box-shadow:0 0 0 1px #cfccc5;cursor:pointer;transition:scale .3s var(--ease),box-shadow .3s}
+.prod .dots button:hover{scale:1.12}.prod .dots button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.stockline{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:#17704a}.stockline i{width:7px;height:7px;border-radius:50%;background:#1f9d63}
+@media(max-width:980px){.cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.cgrid{gap:12px}.prod h3{font-size:15px}}
+.morebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:28px;padding:18px 22px;background:var(--soft);border:1px solid var(--line);border-radius:16px;font-size:15px}
+.morebar b{margin-right:6px}.morebar span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:600}
+</style>
+<section class="catalog" id="catalog" aria-labelledby="h-cat">
+  <div class="wrap">
+    <div class="head"><div><h2 class="sec-h" id="h-cat">Start with real blanks.</h2><p class="sec-p">Colors, sizes, prices and stock come straight from your supplier’s catalog, so what customers pick is what you can print.</p></div><a class="btn ghost" href="#builder">Put them in a store</a></div>
+    <div class="cgrid" id="cgrid"></div>
+    <div class="morebar"><b>More from your supplier’s catalog</b><span>Crewnecks</span><span>Hats</span><span>Polos</span><span>Youth sizes</span><span>Jackets</span></div>
+    <p class="note" style="margin-top:14px">Sample prices. Product photos are placeholders for your own shots.</p>
+  </div>
+</section>
+
+<style>
+.builder{padding:clamp(72px,9vw,128px) 0;background:var(--bg)}
+.builder .head{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:end;margin-bottom:clamp(32px,4vw,52px)}
+.builder .sec-p{margin:0}
+.bgrid{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+.controls{display:grid;gap:24px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;box-shadow:var(--shadow)}
+.ctl h3{font:700 16px/1.2 Archivo,sans-serif;letter-spacing:-.01em;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.ctl h3 span{width:22px;height:22px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--mute)}
+.ctl label{display:block;font-size:13px;color:var(--mute);margin:-4px 0 8px}
+.ctl input[type=text]{width:100%;min-height:48px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font:600 16px Archivo,sans-serif;padding:0 14px;caret-color:var(--m);transition:border-color .3s}
+.ctl input[type=text]:hover{border-color:#cfccc5}.ctl input[type=text]:focus{border-color:var(--m);outline:none}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--soft);padding:4px;border-radius:12px}
+.seg button{min-height:42px;border-radius:9px;border:0;background:transparent;color:var(--mute);font:650 14px Archivo,sans-serif;cursor:pointer;transition:background .3s,color .3s,box-shadow .3s}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(23,23,27,.12)}
+.sw{display:flex;flex-wrap:wrap;gap:10px}
+.sw button{width:40px;height:40px;border-radius:50%;border:2px solid #fff;background:var(--s);cursor:pointer;box-shadow:0 0 0 1.5px var(--line);transition:scale .35s var(--ease),box-shadow .3s}
+.sw button:hover{scale:1.08}.sw button[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink);scale:1.08}
+.tog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.tog button{min-height:44px;display:flex;align-items:center;gap:10px;padding:0 12px;text-align:left;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font:600 14px Archivo,sans-serif;cursor:pointer;transition:border-color .3s,background .3s}
+.tog button::before{content:"";width:16px;height:16px;border-radius:5px;border:1.5px solid #bdbab3;flex:none;transition:background .25s,border-color .25s}
+.tog button:hover{border-color:#cfccc5}
+.tog button[aria-pressed=true]{border-color:var(--m);background:color-mix(in srgb,var(--m) 5%,#fff)}
+.tog button[aria-pressed=true]::before{background:var(--m) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100%;border-color:var(--m)}
+.ctl-foot{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:900px){.bgrid,.builder .head{grid-template-columns:1fr}}
+.frame{background:#fff;color:#17171b;overflow:hidden;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);transition:max-width .6s var(--ease);max-width:100%;margin:0 auto}
+.frame.phone{max-width:390px}
+.chrome{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--soft);border-bottom:1px solid var(--line)}
+.chrome .dots{display:flex;gap:6px}.chrome .dots i{width:10px;height:10px;border-radius:50%;background:#d9d6cf}
+.url{flex:1;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 12px;font:600 13px Archivo,sans-serif;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dev{display:flex;gap:2px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:2px}.dev button{border:0;background:transparent;border-radius:7px;width:34px;height:30px;cursor:pointer;color:var(--mute);display:grid;place-items:center}
+.dev button[aria-pressed=true]{background:var(--soft);color:var(--ink)}.dev svg{width:17px;height:17px}
+.site{min-height:540px;font-family:Archivo,sans-serif}
+.prevwrap{position:relative}
+.toast{position:absolute;left:50%;top:14px;translate:-50% -140%;opacity:0;background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font:650 14px Archivo,sans-serif;transition:translate .6s var(--ease),opacity .3s;white-space:nowrap;z-index:2}
+.toast.on{translate:-50% 0;opacity:1}
+</style>
+<section class="builder" id="builder" aria-labelledby="h-builder">
+  <div class="wrap">
+    <div class="head">
+      <h2 class="sec-h" id="h-builder">Build a store in five decisions.</h2>
+      <p class="sec-p">No themes to install, no code, no forty-tab settings page. Every choice shows up in the preview the moment you make it.</p>
+    </div>
+    <div class="bgrid">
+      <form class="controls" id="controls" onsubmit="return false" aria-label="Store builder">
+        <div class="ctl"><h3><span>1</span>Name your shop</h3><label for="shopname">Shop name</label><input type="text" id="shopname" maxlength="28" value="Northside Print Co." autocomplete="off"></div>
+        <div class="ctl"><h3><span>2</span>Pick a look</h3><div class="seg" id="looks"></div></div>
+        <div class="ctl"><h3><span>3</span>Brand color</h3><div class="sw" id="brand"></div></div>
+        <div class="ctl"><h3><span>4</span>Sections</h3><div class="tog" id="sections"></div></div>
+        <div class="ctl"><h3><span>5</span>Shirt colors in stock</h3><div class="sw" id="blanks"></div></div>
+        <div class="ctl-foot"><a class="btn" id="publish" href="signup.html">Make this my store</a><button type="button" class="btn ghost" id="reset">Reset</button></div>
+      </form>
+      <div class="prevwrap">
+        <div class="frame" id="frame">
+          <div class="chrome"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="url" id="url">northside-print-co.inkasaurus.shop</div>
+            <div class="dev" role="group" aria-label="Preview size">
+              <button type="button" id="d-desk" aria-pressed="true" aria-label="Desktop preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
+              <button type="button" id="d-phone" aria-pressed="false" aria-label="Phone preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
+            </div></div>
+          <div class="site" id="site" aria-live="polite"></div>
+        </div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+    </div>
+    <p class="note" style="margin-top:20px">Sample shop, products and prices for the preview.</p>
+  </div>
+</section>
+
+<style>
+.kit{padding:clamp(72px,9vw,128px) 0;background:var(--soft);border-block:1px solid var(--line)}
+.kit .head{margin-bottom:clamp(28px,4vw,48px)}
+.rows{list-style:none;margin:0;padding:0;background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rowi{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 16px;align-content:start;padding:22px 26px;border-bottom:1px solid var(--line);isolation:isolate}
+.rowi:nth-child(odd){border-right:1px solid var(--line)}
+.rowi:nth-last-child(-n+2){border-bottom:0}
+.rowi::before{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--pc) 8%,#fff);z-index:-1;clip-path:inset(0 100% 0 0);transition:clip-path .6s var(--ease)}
+.rowi:hover::before{clip-path:inset(0)}
+.ico{grid-row:span 2;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--pc) 12%,#fff);color:color-mix(in srgb,var(--pc) 85%,#000);transition:rotate .6s var(--ease)}
+.rowi:hover .ico{rotate:-8deg}
+.ico svg{width:22px;height:22px}
+.rowi h3{font-size:18px;letter-spacing:-.015em;align-self:end}
+.rowi p{margin:0;color:var(--mute);font-size:15.5px;max-width:52ch}
+@media(max-width:760px){.rows{grid-template-columns:1fr}.rowi:nth-child(odd){border-right:0}.rowi:nth-last-child(2){border-bottom:1px solid var(--line)}.rowi{padding:18px}}
+</style>
+<section class="kit" id="kit" aria-labelledby="h-kit">
+  <div class="wrap">
+    <div class="head"><h2 class="sec-h" id="h-kit">Everything a print shop runs on.</h2><p class="sec-p">Sixteen tools other shops rent from different vendors, built to work together from day one. The core set comes with every plan.</p></div>
+    <ul class="rows" id="rows"></ul>
+  </div>
+</section>
+
+<style>
+.ways{padding:clamp(72px,9vw,128px) 0}
+.ways .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:clamp(28px,4vw,48px)}
+.way{border-radius:22px;padding:clamp(28px,3.5vw,44px);display:flex;flex-direction:column;gap:18px;min-height:360px;border:1px solid var(--line)}
+.way h3{font-size:clamp(28px,3vw,40px)}
+.way p{margin:0;font-size:17px;max-width:40ch;color:var(--mute)}
+.way ul{margin:0;padding:0;list-style:none;display:grid;gap:8px;font-weight:600;font-size:15px}
+.way li{display:flex;gap:10px;align-items:center}.way li svg{width:18px;height:18px;flex:none}
+.way .btn{margin-top:auto;align-self:flex-start}
+.way.a{background:color-mix(in srgb,var(--y) 22%,#fff);border-color:color-mix(in srgb,var(--y) 45%,#fff)}
+.way.a li svg{color:#a37f00}
+.way.b{background:#fff;box-shadow:var(--shadow)}
+.way.b li svg{color:var(--c)}
+@media(max-width:820px){.ways .grid{grid-template-columns:1fr}.way{min-height:0}}
+</style>
+<section class="ways" id="ways" aria-labelledby="h-ways">
+  <div class="wrap">
+    <h2 class="sec-h" id="h-ways">Sell your own shirts, or run your shop on it.</h2>
+    <div class="grid">
+      <div class="way a"><h3>For your brand</h3><p>Open a shirt store with a built-in designer, checkout and production, ready the day you launch.</p><ul><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Store live in minutes</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Print in house or send to a partner</li></ul><a class="btn" href="signup.html?kind=brand">Start your store</a></div>
+      <div class="way b"><h3>For print shops</h3><p>Quotes, proofs, team stores, production and payouts for every customer you print for, in one place.</p><ul><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Unlimited stores per shop</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Works alongside Shopify and Etsy</li></ul><a class="btn ghost" href="#passes">See how a job flows</a></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.pricing{padding:clamp(72px,9vw,128px) 0;background:var(--soft);border-block:1px solid var(--line)}
+.pricing .head{text-align:center;display:grid;justify-items:center;margin-bottom:clamp(28px,4vw,44px)}
+.pricing .sec-h{max-width:22ch}.pricing .sec-p{margin-inline:auto;text-align:center}
+.bill{display:inline-flex;align-items:center;gap:12px;margin-top:26px;font-weight:600;font-size:15px}
+.bill button{position:relative;width:54px;height:30px;border-radius:999px;border:0;background:var(--ink);cursor:pointer;padding:0}
+.bill button::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:translate .45s var(--ease)}
+.bill button[aria-checked=true]::after{translate:24px 0}
+.bill em{font-style:normal;font-size:12.5px;font-weight:700;background:color-mix(in srgb,#1f9d63 14%,#fff);color:#17704a;padding:4px 9px;border-radius:999px}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
+.plan{background:#fff;border:1px solid var(--line);border-radius:22px;padding:28px;display:flex;flex-direction:column;gap:18px;box-shadow:var(--shadow);position:relative;transition:translate .5s var(--ease)}
+.plan:hover{translate:0 -4px}
+.plan.hot{border:2px solid var(--m)}
+.plan .badge{position:absolute;top:-13px;left:28px;background:var(--m);color:#fff;font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px}
+.plan h3{font-size:22px}
+.plan .for{color:var(--mute);font-size:15px;margin:4px 0 0}
+.price{display:flex;align-items:baseline;gap:6px}
+.price b{font-size:52px;font-weight:800;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
+.price span{color:var(--mute);font-size:15px}
+.price small{display:block;width:100%;font-size:13px;color:var(--mute);margin-top:2px}
+.price{flex-wrap:wrap}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px;background:var(--soft);border-radius:14px;font-size:14px}
+.keys div b{display:block;font-size:20px;letter-spacing:-.02em}
+.keys div span{color:var(--mute)}
+.plan ul{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:15px}
+.plan li{display:flex;gap:10px;align-items:flex-start}.plan li svg{flex:none;width:18px;height:18px;color:#1f9d63;margin-top:3px}
+.plan .btn{margin-top:auto;justify-content:center}
+.plan:not(.hot) .btn{--fill:var(--soft);background:#fff;color:var(--ink);border-color:var(--line)}.plan:not(.hot) .btn:hover{border-color:var(--ink)}
+.extras{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px;margin-top:26px;font-size:14.5px;color:var(--mute)}
+.extras b{color:var(--ink)}
+.cmp{margin-top:clamp(40px,5vw,64px);background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.cmp summary{cursor:pointer;padding:20px 26px;font-weight:700;font-size:17px;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.cmp summary::-webkit-details-marker{display:none}
+.cmp summary::after{content:"+";font-size:24px;font-weight:500;transition:rotate .4s var(--ease)}
+.cmp[open] summary::after{rotate:45deg}
+.cmp summary:hover{background:var(--soft)}
+.tbl{overflow-x:auto;border-top:1px solid var(--line)}
+.tbl table{width:100%;border-collapse:collapse;font-size:15px;min-width:560px}
+.tbl th,.tbl td{padding:12px 20px;text-align:center;border-bottom:1px solid var(--line)}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl thead th{font-size:14px;color:var(--mute);font-weight:650;background:var(--soft)}
+.tbl tr.grp td{background:#fbfaf8;font-weight:700;font-size:13.5px;color:var(--mute);text-align:left}
+.tbl td svg{width:18px;height:18px;color:#1f9d63;vertical-align:middle}
+.tbl .no{color:#b9b6ae}
+@media(max-width:900px){.plans{grid-template-columns:1fr;max-width:520px;margin:0 auto}}
+</style>
+<section class="pricing" id="pricing" aria-labelledby="h-pricing">
+  <div class="wrap">
+    <div class="head">
+      <h2 class="sec-h" id="h-pricing">All the core tools on every plan. Pay as you grow.</h2>
+      <p class="sec-p">No setup fee, no order limits, no contracts. Branding, coupons and custom checkout are included, not sold back to you as add-ons.</p>
+      <div class="bill"><span>Monthly</span><button type="button" role="switch" aria-checked="false" id="billing" aria-label="Bill yearly"></button><span>Yearly</span><em>2 months free</em></div>
+    </div>
+    <div class="plans" id="plans"></div>
+    <div class="extras"><span>Extra staff seats <b>$5/mo each</b></span><span>Payments through Stripe at standard card rates, <b>no Inkasaurus fee on top</b></span><span>Cancel anytime</span></div>
+    <details class="cmp"><summary>Compare every feature</summary><div class="tbl"><table><thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Growth</th><th scope="col">Pro</th></tr></thead><tbody id="cmpbody"></tbody></table></div></details>
+    <p class="note" style="margin-top:18px;text-align:center">Proposed pricing for this concept. Not a live offer.</p>
+  </div>
+</section>
+
+<style>
+.band{padding:0 0 clamp(72px,9vw,120px)}
+.band .in{border-radius:28px;background:var(--m);color:#fff;padding:clamp(36px,5vw,64px);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:28px;position:relative;overflow:hidden;isolation:isolate}
+.band .in::after{content:"";position:absolute;right:-60px;top:-60px;width:320px;height:320px;border-radius:50%;border:40px solid rgba(255,255,255,.12);z-index:-1}
+.band h2{font-size:clamp(30px,3.8vw,50px);max-width:18ch}
+.band p{margin:12px 0 0;font-size:18px;opacity:.92;max-width:44ch}
+.band .btn{--fill:var(--ink);background:#fff;color:var(--ink);border-color:#fff}.band .btn:hover{color:#fff;border-color:var(--ink)}
+.band .btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.6);--fill:#fff}.band .btn.ghost:hover{color:var(--m);border-color:#fff}
+footer{background:var(--soft);border-top:1px solid var(--line);padding:clamp(48px,6vw,72px) 0 28px}
+.fcols{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(4,minmax(0,1fr));gap:28px}
+.fcols h3{font-size:15px;letter-spacing:-.01em;margin-bottom:14px}
+.fcols ul{list-style:none;margin:0;padding:0;display:grid;gap:10px;font-size:14.5px}
+.fcols a{color:var(--mute);text-decoration:none;transition:color .2s}.fcols a:hover{color:var(--ink);text-decoration:underline}
+.fcols .soon{color:#9a978f}
+.fbrand p{color:var(--mute);font-size:14.5px;max-width:30ch;margin:14px 0 0}
+.fbase{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 28px;margin-top:40px;padding-top:22px;border-top:1px solid var(--line);font-size:13.5px;color:var(--mute)}
+@media(max-width:900px){.fcols{grid-template-columns:repeat(2,minmax(0,1fr))}.fbrand{grid-column:1/-1}}
+</style>
+<section class="band" aria-labelledby="h-band">
+  <div class="wrap"><div class="in"><div><h2 id="h-band">Your next order, start to finish, in one place.</h2><p>Set up your shop, connect your supplier and take your first order today.</p></div><div class="ctas"><a class="btn" href="signup.html">Get started free</a><a class="btn ghost" href="#passes">See how it works</a></div></div></div>
+</section>
+
+</main>
+
+<footer aria-label="Site footer">
+  <div class="wrap">
+    <div class="fcols">
+      <div class="fbrand"><a class="logo" href="#main" aria-label="Inkasaurus, back to top"><svg class="mark" viewBox="0 0 53.4 38" aria-hidden="true"><g transform="translate(1.42 0)"><g class="spit"><circle class="drop" cx="47" cy="15" r="3.2" fill="#e0216f" style="--dx:44px;--dy:-16px;--dl:0s"/><circle class="drop" cx="47" cy="15" r="2.4" fill="#0b8fd6" style="--dx:58px;--dy:-10px;--dl:0.07s"/><circle class="drop" cx="47" cy="15" r="3.6" fill="#e0216f" style="--dx:34px;--dy:-6px;--dl:0.14s"/><circle class="drop" cx="47" cy="15" r="2" fill="#f5c518" style="--dx:66px;--dy:-14px;--dl:0.2s"/><circle class="drop" cx="47" cy="15" r="2.6" fill="#17171b" style="--dx:50px;--dy:-2px;--dl:0.1s"/><circle class="drop" cx="47" cy="15" r="1.8" fill="#e0216f" style="--dx:72px;--dy:-6px;--dl:0.25s"/><circle class="drop" cx="47" cy="15" r="2.2" fill="#0b8fd6" style="--dx:40px;--dy:-20px;--dl:0.3s"/></g><path d="M5.47 32.26 L8.69 25.82 L-0.42 29.72 Z M10.51 22.18 L13.73 15.74 L4.62 19.64 Z M15.55 12.10 L18.77 5.66 L9.66 9.56 Z" fill="var(--m)"/><path d="M5 37 L23 1 H46 L51 9.5 L38 15 L51 20.5 L48 28 H39 L40 37 Z" fill="var(--m)"/><path d="M33.4 7.6 A3.1 3.1 0 0 0 39.6 7.6 Z" fill="#fff"/></g></svg><span class="wm"><b>Inka</b>saurus</span></a><p>The all-in-one platform for print shops and the brands they print for.</p></div>
+      <div><h3>Product</h3><ul><li><a href="#builder">Store builder</a></li><li><a href="#passes">Shirt designer</a></li><li><a href="#kit">Production board</a></li><li><a href="#kit">Payments</a></li><li><a href="#pricing">Pricing</a></li></ul></div>
+      <div><h3>Who it’s for</h3><ul><li><a href="#ways">Print shops</a></li><li><a href="#ways">Clothing brands</a></li><li><a href="#builder">Team stores</a></li><li><a href="#builder">Fundraisers</a></li></ul></div>
+      <div><h3>Catalog</h3><ul><li><a href="#catalog">T-shirts</a></li><li><a href="#catalog">Hoodies</a></li><li><a href="#catalog">Hats</a></li><li><a href="#catalog">Bags</a></li></ul></div>
+      <div><h3>Company</h3><ul><li class="soon">About, soon</li><li class="soon">Help center, soon</li><li class="soon">Careers, soon</li></ul></div>
+    </div>
+    <div class="fbase"><span>© 2026 Inkasaurus. Concept preview with a placeholder brand and sample data.</span><span>Integrations shown are planned.</span></div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const G=window.gsap,ST=window.ScrollTrigger;
+if(G&&ST)G.registerPlugin(ST);
+const check='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+
+/* hero mock shirt */
+$('mockshirt').innerHTML=`<div class="pt"><img src="img/tee-white.webp" alt=""><img class="a" src="img/art.webp" alt=""></div><span class="lbl">Front, full color</span>`;
+
+/* brand store grid */
+const photoTee=(img,dark,art=true)=>`<div class="pt${dark?' dk':''}"><img src="img/${img}.webp" alt="">${art?'<img class="a" src="img/art.webp" alt="">':''}</div>`;
+$('brandgrid').innerHTML=[['hoodie-white','Everyday hoodie','$48'],['longsleeve-white','Long sleeve tee','$32'],['tee-royal','Classic tee, royal','$26'],['tote-white','Canvas tote','$22']].map(([im,n,pr])=>`<div class="it"><div class="ph">${photoTee(im,false,false)}</div><div><span>${n}</span><span>${pr}</span></div></div>`).join('');
+
+/* hero switch */
+const knob=$('knob'),swb=[...document.querySelectorAll('.switch button')];
+function setMode(m){swb.forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));document.querySelectorAll('.mode').forEach(x=>x.classList.toggle('on',x.dataset.panel===m));const b=swb.find(b=>b.dataset.mode===m);knob.style.width=b.offsetWidth+'px';knob.style.translate=(b.offsetLeft-4)+'px 0';window.ScrollTrigger?.refresh()}
+swb.forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+requestAnimationFrame(()=>setMode('shop'));document.fonts?.ready.then(()=>setMode(swb.find(b=>b.getAttribute('aria-pressed')==='true').dataset.mode));
+
+/* catalog */
+const TEES=[['tee-white','#ffffff','White'],['tee-black','#1a1a1a','Black'],['tee-royal','#2f55c9','Royal blue']];
+const cg=$('cgrid');
+cg.innerHTML=`<article class="prod"><div class="tile" id="teetile"><img src="img/tee-white.webp" alt="Classic tee in white"></div><h3>Classic tee</h3><div class="pr">From $4.10 per blank</div><div class="dots" role="group" aria-label="Classic tee colors">${TEES.map((t,j)=>`<button type="button" style="--s:${t[1]}" data-img="${t[0]}" data-n="${t[2]}" aria-pressed="${j===0}" aria-label="${t[2]}"></button>`).join('')}</div><div class="stockline"><i></i>In stock at supplier</div></article>
+<article class="prod"><div class="tile"><img src="img/hoodies.webp" alt="Pullover hoodies in black, teal and white"></div><h3>Pullover hoodie</h3><div class="pr">From $14.90 per blank</div><div class="dots" aria-label="Colors: black, teal, white"><i style="--s:#1a1a1a"></i><i style="--s:#1f5f86"></i><i style="--s:#ffffff"></i></div><div class="stockline"><i></i>In stock at supplier</div></article>
+<article class="prod"><div class="tile"><img src="img/longsleeve-white.webp" alt="Long sleeve tee in white"></div><h3>Long sleeve tee</h3><div class="pr">From $8.40 per blank</div><div class="dots" aria-label="Colors: white"><i style="--s:#ffffff"></i></div><div class="stockline"><i></i>In stock at supplier</div></article>
+<article class="prod"><div class="tile"><img src="img/tote-white.webp" alt="Canvas tote in natural white"></div><h3>Canvas tote</h3><div class="pr">From $3.60 per blank</div><div class="dots" aria-label="Colors: natural"><i style="--s:#f2efe8"></i></div><div class="stockline"><i></i>In stock at supplier</div></article>`;
+cg.addEventListener('click',e=>{const b=e.target.closest('button[data-img]');if(!b)return;const im=$('teetile').querySelector('img');im.src='img/'+b.dataset.img+'.webp';im.alt='Classic tee in '+b.dataset.n.toLowerCase();cg.querySelectorAll('button[data-img]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+
+/* ---------- Hero order card: steps advance on one clock ---------- */
+const STEPS=[['Quote sent','var(--m)'],['Proof approved','var(--c)'],['Paid','#1f9d63'],['Printing','#c99400'],['Shipped','var(--ink)']];
+const stepEls=[...$('steps').children],ost=$('ostatus');
+function setStep(n){stepEls.forEach((e,i)=>e.classList.toggle('done',i<=n));ost.textContent=STEPS[n][0];ost.style.setProperty('--sc',STEPS[n][1])}
+if(reduce||!G){setStep(4)}else{let n=0;setStep(0);G.delayedCall(0,function loop(){setStep(n);n=(n+1)%5;G.delayedCall(n===0?2.6:1.5,loop)})}
+
+/* ---------- Header border ---------- */
+if(ST)ST.create({start:0,end:'max',onUpdate:s=>$('top').classList.toggle('solid',s.scroll()>8)});
+
+/* ---------- The four passes ---------- */
+const PASSES=[
+ ['var(--c)','Pass 1, cyan','Design','Customers design their own shirt right on your site. They upload art or type a name, drag it into place and see it on the actual blank they’re buying.',['Print areas set per product','Live mockup on every color in stock','Low resolution art flagged before checkout']],
+ ['var(--m)','Pass 2, magenta','Sell','A store in five decisions, not five days. Team stores with deadlines, fundraiser stores, and bulk pricing that drops as the quantity climbs.',['Price breaks by quantity, ink colors and locations','Card, Apple Pay and bank payments through Stripe','Your own domain']],
+ ['#d9a800','Pass 3, yellow','Make','Every paid order lands on the production board as a job ticket, with the approved proof attached and the blanks already on order.',['Artwork proofs customers approve online','Purchase orders sent to your supplier','Jobs grouped by press, color and due date']],
+ ['var(--ink)','Pass 4, black','Ship','Print the label, close the job, and the customer gets tracking without anyone writing an email. Orders from Shopify or Etsy land in the same queue.',['Shipping labels and tracking','Shopify, Etsy and QuickBooks sync','Payouts to your bank on a schedule']]
+];
+$('stack').innerHTML=PASSES.map(p=>`<article class="pass" style="--pc:${p[0]}"><div class="who"><i></i>${p[1]}</div><h3>${p[2]}</h3><p>${p[3]}</p><ul>${p[4].map(x=>`<li>${check}${x}</li>`).join('')}</ul></article>`).join('');
+const sec=$('passes'),lays=[...document.querySelectorAll('.bed .lay')],passes=[...document.querySelectorAll('.pass')],meters=[...document.querySelectorAll('.meter i')],sq=$('squee'),bed=$('bed'),tag=$('bedtag');
+const inks=['#0b8fd6','#e0216f','#f5c518','#17171b'];
+if(!G||!ST||reduce){sec.classList.add('static');tag.textContent='Four passes, in register'}
+else{
+  let tl;
+  tl=G.timeline({scrollTrigger:{trigger:'#press',start:()=>matchMedia('(max-width:860px)').matches?'top 73px':'top top',end:()=>'+='+innerHeight*3.2,pin:true,scrub:.6,invalidateOnRefresh:true}});
+  tl.eventCallback('onUpdate',()=>{tag.textContent=`Pass ${Math.min(4,Math.floor(tl.time()/1.2)+1)} of 4`});
+  lays.forEach((l,i)=>{
+    const at=i*1.2;
+    tl.set(sq,{'--ic':inks[i]},at)
+      .fromTo(sq,{x:-30},{x:()=>$('sq').clientWidth+10,duration:1,ease:'none'},at)
+      .fromTo(l,{clipPath:'inset(0% 100% 0% 0%)'},{clipPath:'inset(0% 0% 0% 0%)',duration:1,ease:'none'},at)
+      .fromTo(meters[i],{scaleX:0},{scaleX:1,duration:1,ease:'none'},at);
+    if(i>0)tl.to(passes[i-1],{autoAlpha:0,y:-16,duration:.26,ease:'power2.in'},at)
+             .fromTo(passes[i],{autoAlpha:0,y:24},{autoAlpha:1,y:0,duration:.4,ease:'expo.out'},at+.32);
+  });
+  tl.to({},{duration:.4});
+}
+
+/* ---------- Feature rows ---------- */
+const I={
+ box:'<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/>',
+ tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+ pen:'<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 6l3 3"/>',
+ board:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/>',
+ card:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+ link:'<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+ doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+ shelf:'<path d="M3 5h18M3 12h18M3 19h18"/><rect x="5" y="7" width="4" height="5"/><rect x="11" y="14" width="5" height="5"/>',
+ store:'<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v11H4zM9 20v-6h6v6"/>',
+ team:'<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c.6-3.5 3-5 6-5s5.4 1.5 6 5M14 15c3 0 5.5 1 6.5 4"/>',
+ chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ brush:'<path d="M14 4l6 6-8 8H6v-6z"/><path d="M3 21h6"/>',
+ cloud:'<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/><path d="M12 11v6M9.5 13.5L12 11l2.5 2.5"/>',
+ tag2:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/>',
+ code:'<path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>'
+};
+const ROWS=[
+ ['var(--c)','box','Supplier catalogs','Blank catalogs synced from the big apparel wholesalers, so every color, size, price and stock count is real before you quote.'],
+ ['var(--m)','tag','Bulk pricing','Price breaks by quantity, print method, ink colors and locations. Quotes and the storefront use the same table.'],
+ ['#d9a800','doc','Quotes and invoices','Unlimited quotes and orders. Deposits, partial payments and branded invoices your customers can pay online.'],
+ ['var(--ink)','pen','Online designer and proofs','Customers design on real mockups, then approve the proof online. The signed file goes straight onto the job.'],
+ ['var(--c)','board','Production management','Every job from paid to packed, scheduled by press and due date, with the blanks already ordered.'],
+ ['var(--m)','shelf','Inventory tracking','Blanks, inks, thread and supplies counted as jobs use them, with low-stock alerts before you run out.'],
+ ['#d9a800','user','Customer management','Every customer’s orders, artwork, approvals and notes in one record your whole team can see.'],
+ ['var(--ink)','store','Unlimited online stores','Run a store for every school, team, business and event, each with its own products, prices and deadline.'],
+ ['var(--c)','team','Team, fundraiser and company stores','Roster sizes, order deadlines, fundraiser goals and bulk shipping to one address, built in.'],
+ ['var(--m)','card','Payments','Stripe built in: cards, Apple Pay, bank payments and scheduled payouts, with no extra Inkasaurus fee.'],
+ ['#d9a800','chart','Coupons and conversion tracking','Discount codes, abandoned cart emails and conversion tracking for your ads, on every plan.'],
+ ['var(--ink)','brush','Full branding control','Custom domain, CSS and HTML, emails, invoices and checkout fields, included instead of sold as add-ons.'],
+ ['var(--c)','tag2','White-label stores','Let resellers and partners sell your products under their own brand while you print and ship.'],
+ ['var(--m)','cloud','Dropbox and Google Drive sync','Approved art files land in your production folder automatically, named by order and location.'],
+ ['#d9a800','link','Works with what you use','Shopify and Etsy orders drop into the same queue. Books sync to QuickBooks. Labels for USPS, UPS and FedEx.'],
+ ['var(--ink)','code','Open API','Connect your own tools, presses and reports. Available on the Pro plan.']];
+$('rows').innerHTML=ROWS.map(r=>`<li class="rowi" style="--pc:${r[0]}"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[r[1]]}</svg></span><h3>${r[2]}</h3><p>${r[3]}</p></li>`).join('');
+
+
+/* ---------- Pricing ---------- */
+const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const PLANS=[
+ {n:'Starter',f:'For small and new shops',m:79,staff:'3',stores:'5',on:['Every core tool included','Online designer and proofs','Inventory and production board','Coupons, custom CSS and emails','Email support and setup call']},
+ {n:'Growth',f:'For busy shops running many stores',m:149,hot:1,staff:'10',stores:'Unlimited',on:['Everything in Starter','Team, fundraiser and company stores','Conversion tracking and abandoned cart','White-label stores included','Dropbox and Google Drive sync','Priority support, 2 setup calls']},
+ {n:'Pro',f:'For multi-press and multi-location shops',m:249,staff:'30',stores:'Unlimited',on:['Everything in Growth','Open API and webhooks','Multiple shop locations','Advanced reports and permissions','Dedicated onboarding specialist']}
+];
+let yearly=false;
+function drawPlans(){$('plans').innerHTML=PLANS.map(p=>{const v=yearly?Math.round(p.m*10/12):p.m;return `<article class="plan${p.hot?' hot':''}">${p.hot?'<span class="badge">Most popular</span>':''}<div><h3>${p.n}</h3><p class="for">${p.f}</p></div><div class="price"><b>$${v}</b><span>/month</span><small>${yearly?`$${p.m*10} billed yearly`:'Billed monthly'}</small></div><div class="keys"><div><b>${p.staff}</b><span>staff seats</span></div><div><b>${p.stores}</b><span>online stores</span></div></div><ul>${p.on.map(x=>`<li>${ck}${x}</li>`).join('')}</ul><a class="btn" href="signup.html?plan=${p.n.toLowerCase()}">Start 14-day free trial</a></article>`}).join('')}
+drawPlans();
+$('billing').addEventListener('click',e=>{yearly=!yearly;e.currentTarget.setAttribute('aria-checked',yearly);drawPlans()});
+const Y=ck,N='<span class="no" aria-label="Not included">–</span>';
+const CMP=[['Selling',null],['Online stores','5','Unlimited','Unlimited'],['Online designer with mockups',Y,Y,Y],['Supplier catalog sync',Y,Y,Y],['Bulk pricing tables',Y,Y,Y],['Team, fundraiser and company stores',N,Y,Y],['White-label stores',N,Y,Y],['Running the shop',null],['Unlimited quotes and orders',Y,Y,Y],['Artwork proofs and approvals',Y,Y,Y],['Production board and scheduling',Y,Y,Y],['Inventory tracking',Y,Y,Y],['Customer management',Y,Y,Y],['Staff seats included','3','10','30'],['Multiple shop locations',N,N,Y],['Branding and marketing',null],['Custom domain, CSS and HTML',Y,Y,Y],['Custom emails and invoices',Y,Y,Y],['Coupons and custom checkout fields',Y,Y,Y],['Conversion tracking',N,Y,Y],['Connections',null],['Stripe payments, no Inkasaurus fee',Y,Y,Y],['Shopify, Etsy and QuickBooks',Y,Y,Y],['Dropbox and Google Drive sync',N,Y,Y],['Open API and webhooks',N,N,Y],['Help',null],['Setup calls','1','2','Dedicated specialist'],['Support','Email','Priority','Priority and phone']];
+$('cmpbody').innerHTML=CMP.map(r=>r[1]===null?`<tr class="grp"><td colspan="4">${r[0]}</td></tr>`:`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+
+/* ---------- Store builder ---------- */
+const LOOKS=[['clean','Clean'],['bold','Bold'],['team','Team store']];
+const BRAND=[['#e0216f','Magenta'],['#0b8fd6','Cyan'],['#e5501b','Flash orange'],['#1f7a4d','Field green'],['#17171b','Black']];
+const SECTIONS=[['hero','Big banner'],['shop','Products'],['designer','Design your own'],['bulk','Bulk pricing'],['about','About us'],['track','Order tracker']];
+const BLANKS=[['#ffffff','White'],['#1a1a1a','Black'],['#2f55c9','Royal blue']];
+const TIMG={'#ffffff':'tee-white','#1a1a1a':'tee-black','#2f55c9':'tee-royal'};
+const DEF={name:'Northside Print Co.',look:'clean',brand:'#e0216f',sections:['hero','shop','designer','bulk'],blanks:['#ffffff','#1a1a1a','#2f55c9'],device:'desk'};
+const clone=o=>JSON.parse(JSON.stringify(o));
+let S=clone(DEF);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug=s=>(s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'your-shop');
+function renderControls(){
+  $('looks').innerHTML=LOOKS.map(([v,l])=>`<button type="button" data-look="${v}" aria-pressed="${S.look===v}">${l}</button>`).join('');
+  $('brand').innerHTML=BRAND.map(([v,l])=>`<button type="button" data-brand="${v}" style="--s:${v}" aria-pressed="${S.brand===v}" aria-label="${l}" title="${l}"></button>`).join('');
+  $('sections').innerHTML=SECTIONS.map(([v,l])=>`<button type="button" data-sec="${v}" aria-pressed="${S.sections.includes(v)}">${l}</button>`).join('');
+  $('blanks').innerHTML=BLANKS.map(([v,l])=>`<button type="button" data-blank="${v}" style="--s:${v}" aria-pressed="${S.blanks.includes(v)}" aria-label="${l}" title="${l}"></button>`).join('');
+  if($('shopname').value!==S.name)$('shopname').value=S.name;
+  $('d-desk').setAttribute('aria-pressed',S.device==='desk');$('d-phone').setAttribute('aria-pressed',S.device==='phone');
+  $('frame').classList.toggle('phone',S.device==='phone');
+}
+const tee=(fill)=>`<div class="pt${fill==='#ffffff'?'':' dk'}" style="border-radius:10px;overflow:hidden"><img src="img/${TIMG[fill]||'tee-white'}.webp" alt=""><img class="a" src="img/art.webp" alt=""></div>`;
+function renderSite(){
+  const b=S.brand,n=esc(S.name||'Your shop'),L=S.look,has=v=>S.sections.includes(v),dark=L==='bold';
+  const bg=dark?'#17171b':'#ffffff',fg=dark?'#f4f2ee':'#17171b',sub=dark?'#b5b1a9':'#5e5b56',card=dark?'#232327':'#f5f4f1',rule=dark?'#2e2e33':'#ebe9e4';
+  const bl=S.blanks.length?S.blanks:['#ffffff'],phone=S.device==='phone',pad=phone?'18px':'28px';
+  const H='font-weight:800;letter-spacing:-.035em;line-height:1.02';
+  const btn=(bgc,c,t)=>`<span style="display:inline-block;background:${bgc};color:${c};padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px">${t}</span>`;
+  const prods=[['Duk tee','$26'],['Duk tee, heavyweight','$32'],['Duk tee, youth','$20']];
+  let h=`<div style="background:${bg};color:${fg};min-height:540px">`;
+  h+=`<div style="display:flex;align-items:center;gap:14px;padding:16px ${pad};border-bottom:1px solid ${rule}"><b style="font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</b><span style="margin-left:auto;display:flex;gap:16px;font-size:13px;font-weight:600;color:${sub};align-items:center">${phone?'':'<span>Shop</span><span>Team orders</span>'}<span style="background:${b};color:#fff;padding:5px 11px;border-radius:999px">Cart 0</span></span></div>`;
+  if(L==='team')h+=`<div style="background:${b};color:#fff;padding:9px ${pad};font-size:13px;font-weight:700;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Westfield Soccer team store</span><span>Orders close Friday, 6 pm</span></div>`;
+  if(has('hero')){
+    if(L==='clean')h+=`<div style="padding:${phone?'40px 18px':'56px 28px'};text-align:center;background:linear-gradient(#fff,#f7f6f3)"><div style="${H};font-size:${phone?'32px':'46px'}">Shirts printed<br>right here in town.</div><p style="color:${sub};font-size:15px;margin:14px auto 20px;max-width:34ch">Screen print, embroidery and DTF. Order 1 or 1,000.</p>${btn(b,'#fff','Start a design')}</div>`;
+    else if(L==='team')h+=`<div style="padding:${phone?'28px 18px':'40px 28px'};display:grid;grid-template-columns:${phone?'1fr':'1.2fr 1fr'};gap:22px;align-items:center"><div><div style="${H};font-size:${phone?'30px':'42px'}">Spring season gear</div><p style="color:${sub};font-size:15px;margin:12px 0 18px">Pick your size and number. Everything ships to the coach in one box.</p>${btn('#17171b','#fff','Order my kit')}</div>${phone?'':`<div style="background:${card};border-radius:14px;padding:16px">${tee(bl[0])}</div>`}</div>`;
+    else h+=`<div style="padding:${phone?'34px 18px':'48px 28px'};display:grid;grid-template-columns:${phone?'1fr':'1.3fr 1fr'};gap:22px;align-items:end"><div style="${H};font-size:${phone?'44px':'64px'}">Wear your <span style="color:${b}">crew.</span></div><div><p style="color:${sub};font-size:15px;margin:0 0 16px">Custom tees for teams, bands and businesses. Proof in 24 hours.</p>${btn(b,'#fff','Design yours')}</div></div>`;
+  }
+  if(has('shop'))h+=`<div style="padding:22px ${pad} 26px"><div style="font-weight:800;font-size:16px;margin-bottom:12px">${L==='team'?'Team kit':'Best sellers'}</div><div style="display:grid;grid-template-columns:repeat(${phone?2:3},minmax(0,1fr));gap:12px">${prods.slice(0,phone?2:3).map((p,i)=>`<div><div style="background:${card};border-radius:12px;padding:0;overflow:hidden">${tee(bl[i%bl.length])}</div><div style="display:flex;justify-content:space-between;font-size:13.5px;font-weight:650;margin-top:8px"><span>${p[0]}</span><span>${p[1]}</span></div><div style="display:flex;gap:4px;margin-top:6px">${bl.map(c=>`<i style="width:12px;height:12px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)"></i>`).join('')}</div></div>`).join('')}</div></div>`;
+  if(has('designer'))h+=`<div style="margin:0 ${pad} 24px;border-radius:14px;background:${b};color:#fff;padding:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><div style="font-weight:800;font-size:20px;letter-spacing:-.02em">Design your own</div><div style="font-size:13.5px;opacity:.9;margin-top:2px">Upload art, add text, see it on the shirt.</div></div>${btn('#fff','#17171b','Open designer')}</div>`;
+  if(has('bulk'))h+=`<div style="padding:0 ${pad} 24px"><div style="font-weight:800;font-size:16px;margin-bottom:10px">Bulk pricing, classic tee</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:13px;text-align:center">${[['1 to 11','$18.00'],['12 to 47','$11.40'],['48 to 143','$8.90'],['144+','$7.25']].map((r,i)=>`<div style="border-radius:10px;padding:10px 4px;background:${i===1?b:card};color:${i===1?'#fff':fg}"><div style="opacity:.8">${r[0]}</div><b style="font-size:15px">${r[1]}</b></div>`).join('')}</div></div>`;
+  if(has('track'))h+=`<div style="padding:0 ${pad} 24px"><div style="font-weight:800;font-size:16px;margin-bottom:10px">Track an order</div><div style="display:flex;gap:6px">${['Paid','Proof approved','Printing','Shipped'].map((s,i)=>`<div style="flex:1;font-size:12px;font-weight:650"><div style="height:6px;border-radius:3px;background:${i<3?b:card};margin-bottom:6px"></div>${s}</div>`).join('')}</div></div>`;
+  if(has('about'))h+=`<div style="padding:0 ${pad} 26px;color:${sub};font-size:14px;max-width:60ch"><b style="color:${fg}">About us.</b> A four-press shop printing for local teams, schools and small brands since 2014.</div>`;
+  if(!S.sections.length)h+=`<div style="padding:80px 28px;text-align:center;color:${sub}">Turn on a section to start building your page.</div>`;
+  h+=`<div style="padding:16px ${pad};font-size:12px;color:${sub};border-top:1px solid ${rule}">© ${n} · Powered by Inkasaurus</div></div>`;
+  $('site').innerHTML=h;$('url').textContent=slug(S.name)+'.inkasaurus.shop';
+}
+const snap=()=>window.claude?.hot?.snapshot?.(()=>S);
+function render(){renderControls();renderSite();snap()}
+$('controls').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.look)S.look=d.look;else if(d.brand)S.brand=d.brand;
+  else if(d.sec)S.sections=S.sections.includes(d.sec)?S.sections.filter(x=>x!==d.sec):SECTIONS.map(s=>s[0]).filter(x=>x===d.sec||S.sections.includes(x));
+  else if(d.blank)S.blanks=S.blanks.includes(d.blank)?S.blanks.filter(x=>x!==d.blank):BLANKS.map(s=>s[0]).filter(x=>x===d.blank||S.blanks.includes(x));
+  else return;render()});
+$('shopname').addEventListener('input',e=>{S.name=e.target.value;renderSite();snap()});
+$('d-desk').onclick=()=>{S.device='desk';render()};$('d-phone').onclick=()=>{S.device='phone';render()};
+$('reset').onclick=()=>{S=clone(DEF);render()};
+
+const start=d=>{if(d&&d.look)S=Object.assign(clone(DEF),d);render()};
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+
+/* ---------- Nav state ---------- */
+const links=[...document.querySelectorAll('.top nav a')];
+const sio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)links.forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-45% 0px -50% 0px'});
+['passes','builder','kit','pricing'].forEach(id=>sio.observe($(id)));
+document.fonts?.ready.then(()=>ST?.refresh());
+}
+</script>
+</body>
+</html>
