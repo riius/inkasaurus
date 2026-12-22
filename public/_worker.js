@@ -17,6 +17,18 @@ const SECTIONS = ["hero", "shop", "designer", "bulk", "about", "track"];
 const BLANKS = ["#ffffff", "#1a1a1a", "#2f55c9"];
 const COOKIE = "inka_session";
 
+/* ---------- Product catalog (built-in blanks) ---------- */
+const CATALOG = {
+  "classic-tee": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "black", "royal"] },
+  "long-sleeve": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"] },
+  "hoodie": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"] },
+  "tote": { sizes: ["One size"], colors: ["natural"] }
+};
+const TIERS = [[144, 0.30], [48, 0.20], [12, 0.10], [1, 0]];
+const unitPrice = (base, qty) => Math.round(base * (1 - (TIERS.find((t) => qty >= t[0]) || [1, 0])[1]));
+const ORDER_STATUSES = ["new", "proof_sent", "approved", "paid", "printing", "shipped", "canceled"];
+
+
 /* ---------- helpers ---------- */
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -62,6 +74,7 @@ async function limited(env, key, limit, windowMin) {
   const t = now(), start = t - windowMin * 60000;
   const row = await env.DB.prepare("SELECT count, window_start FROM attempts WHERE key = ?").bind(key).first();
   if (!row || row.window_start < start) {
+    if (Math.random() < 0.05) await env.DB.prepare("DELETE FROM attempts WHERE window_start < ?").bind(t - 864e5).run();
     await env.DB.prepare("INSERT INTO attempts (key, count, window_start) VALUES (?, 1, ?) ON CONFLICT(key) DO UPDATE SET count = 1, window_start = excluded.window_start").bind(key, t).run();
     return false;
   }
@@ -104,6 +117,29 @@ function cleanShop(b) {
   if ("sections" in b) { if (!Array.isArray(b.sections) || b.sections.some((x) => !SECTIONS.includes(x))) return { error: "Unknown section." }; out.sections = JSON.stringify([...new Set(b.sections)]); }
   if ("blanks" in b) { if (!Array.isArray(b.blanks) || !b.blanks.length || b.blanks.some((x) => !BLANKS.includes(x))) return { error: "Pick at least one shirt color." }; out.blanks = JSON.stringify([...new Set(b.blanks)]); }
   return { data: out };
+}
+
+
+function publicProduct(p) {
+  return { id: p.id, name: p.name, description: p.description, blank: p.blank, colors: JSON.parse(p.colors), price_cents: p.price_cents, art_url: p.art_file_id ? "/api/files/" + p.art_file_id : null, active: p.active === undefined ? 1 : p.active };
+}
+function cleanProduct(b, isNew) {
+  const name = str(b.name, 80), description = str(b.description, 600);
+  if (name.length < 2) return { error: "Give the product a name." };
+  if (!CATALOG[b.blank]) return { error: "Pick a blank from the catalog." };
+  const colors = Array.isArray(b.colors) ? [...new Set(b.colors)].filter((c) => CATALOG[b.blank].colors.includes(c)) : [];
+  if (!colors.length) return { error: "Pick at least one color." };
+  const price = Math.round(Number(b.price_cents));
+  if (!(price >= 100 && price <= 100000)) return { error: "Set a price between $1 and $1,000." };
+  return { data: { name, description, blank: b.blank, colors: JSON.stringify(colors), price_cents: price } };
+}
+async function saveArt(env, shopId, dataUrl) {
+  const m = typeof dataUrl === "string" && dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return { error: "Artwork must be a PNG, JPG or WebP image." };
+  if (m[2].length > 1600000) return { error: "That image is too large. Try one under about 1 MB." };
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT INTO files (id, shop_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, shopId, m[1], m[2], now()).run();
+  return { id };
 }
 
 async function sendResetEmail(env, to, link) {
@@ -251,6 +287,126 @@ async function api(req, env, path) {
     return json({ shop: publicShop(s) });
   }
 
+
+  /* ---------- public storefront ---------- */
+  let m;
+  if ((m = path.match(/^\/api\/files\/([a-f0-9-]{36})$/)) && method === "GET") {
+    const f = await env.DB.prepare("SELECT mime, data FROM files WHERE id = ?").bind(m[1]).first();
+    if (!f) return fail("Not found.", 404);
+    const bin = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
+    return new Response(bin, { headers: { "content-type": f.mime, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+  }
+  if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})$/)) && method === "GET") {
+    const shop = await env.DB.prepare("SELECT * FROM shops WHERE slug = ?").bind(m[1]).first();
+    if (!shop) return fail("We couldn’t find that store.", 404);
+    const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
+    const p = publicShop(shop);
+    return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind }, products: results.map(publicProduct), tiers: TIERS });
+  }
+  if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/orders$/)) && method === "POST") {
+    if (await limited(env, "order:" + ip, 20, 60)) return fail("Too many orders from this network. Try again in an hour.", 429);
+    const shop = await env.DB.prepare("SELECT id FROM shops WHERE slug = ?").bind(m[1]).first();
+    if (!shop) return fail("We couldn’t find that store.", 404);
+    const b = await readJson(req); if (!b) return fail("Bad request.");
+    const name = str(b.name, 80), email = str(b.email, 254).toLowerCase(), phone = str(b.phone, 40), notes = str(b.notes, 1000);
+    if (!name) return fail("Please enter your name.");
+    if (!emailOk(email)) return fail("Please enter a valid email address.");
+    if (!Array.isArray(b.items) || !b.items.length || b.items.length > 20) return fail("Add at least one item to your order.");
+    const items = []; let total = 0;
+    for (const it of b.items) {
+      const prod = await env.DB.prepare("SELECT * FROM products WHERE id = ? AND shop_id = ? AND active = 1").bind(str(it.product_id, 36), shop.id).first();
+      if (!prod) return fail("One of those products is no longer available.");
+      const colors = JSON.parse(prod.colors), cat = CATALOG[prod.blank];
+      if (!colors.includes(it.color)) return fail("Pick a color that’s offered for " + prod.name + ".");
+      const sizes = {}; let qty = 0;
+      for (const sz of cat.sizes) { const n = Math.max(0, Math.min(5000, parseInt((it.sizes || {})[sz], 10) || 0)); if (n) { sizes[sz] = n; qty += n; } }
+      if (!qty) return fail("Choose at least one size and quantity for " + prod.name + ".");
+      const unit = unitPrice(prod.price_cents, qty);
+      total += unit * qty;
+      items.push({ prod, color: it.color, sizes, qty, unit });
+    }
+    const t = now();
+    let cust = await env.DB.prepare("SELECT id FROM customers WHERE shop_id = ? AND email = ?").bind(shop.id, email).first();
+    if (!cust) { cust = { id: crypto.randomUUID() }; await env.DB.prepare("INSERT INTO customers (id, shop_id, name, email, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(cust.id, shop.id, name, email, phone, t).run(); }
+    else await env.DB.prepare("UPDATE customers SET name = ?, phone = CASE WHEN ? = '' THEN phone ELSE ? END WHERE id = ?").bind(name, phone, phone, cust.id).run();
+    const orderId = crypto.randomUUID();
+    let number = 1001;
+    for (let i = 0; i < 3; i++) {
+      const last = await env.DB.prepare("SELECT COALESCE(MAX(number), 1000) AS n FROM orders WHERE shop_id = ?").bind(shop.id).first();
+      number = last.n + 1;
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO orders (id, shop_id, number, customer_id, status, total_cents, notes, created_at, updated_at) VALUES (?, ?, ?, ?, 'new', ?, ?, ?, ?)").bind(orderId, shop.id, number, cust.id, total, notes, t, t),
+          ...items.map((x) => env.DB.prepare("INSERT INTO order_items (id, order_id, product_id, product_name, blank, color, sizes, qty, unit_cents, art_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(crypto.randomUUID(), orderId, x.prod.id, x.prod.name, x.prod.blank, x.color, JSON.stringify(x.sizes), x.qty, x.unit, x.prod.art_file_id))
+        ]);
+        break;
+      } catch (e) { if (i === 2) throw e; }
+    }
+    return json({ order: { number, total_cents: total } });
+  }
+
+  /* ---------- shop owner: products, orders, customers ---------- */
+  if (path.startsWith("/api/products") || path.startsWith("/api/orders") || path === "/api/customers") {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const shop = await env.DB.prepare("SELECT id FROM shops WHERE owner_id = ?").bind(u.id).first();
+    if (!shop) return fail("Set up your store first.", 404);
+
+    if (path === "/api/products" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT * FROM products WHERE shop_id = ? ORDER BY created_at DESC").bind(shop.id).all();
+      return json({ products: results.map(publicProduct) });
+    }
+    if (path === "/api/products" && method === "POST") {
+      const b = await readJson(req); if (!b) return fail("Bad request.");
+      const c = cleanProduct(b, true); if (c.error) return fail(c.error);
+      const t = now(), id = crypto.randomUUID();
+      let art = null;
+      if (b.art) { const f = await saveArt(env, shop.id, b.art); if (f.error) return fail(f.error); art = f.id; }
+      await env.DB.prepare("INSERT INTO products (id, shop_id, name, description, blank, colors, price_cents, art_file_id, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
+        .bind(id, shop.id, c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, t, t).run();
+      return json({ product: publicProduct(await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first()) });
+    }
+    if ((m = path.match(/^\/api\/products\/([a-f0-9-]{36})$/))) {
+      const prod = await env.DB.prepare("SELECT * FROM products WHERE id = ? AND shop_id = ?").bind(m[1], shop.id).first();
+      if (!prod) return fail("Product not found.", 404);
+      if (method === "DELETE") { await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(prod.id).run(); return json({ ok: true }); }
+      if (method === "PATCH") {
+        const b = await readJson(req); if (!b) return fail("Bad request.");
+        const c = cleanProduct({ ...publicProduct(prod), ...b }, false); if (c.error) return fail(c.error);
+        let art = prod.art_file_id;
+        if (b.art) { const f = await saveArt(env, shop.id, b.art); if (f.error) return fail(f.error); art = f.id; }
+        const active = "active" in b ? (b.active ? 1 : 0) : prod.active;
+        await env.DB.prepare("UPDATE products SET name = ?, description = ?, blank = ?, colors = ?, price_cents = ?, art_file_id = ?, active = ?, updated_at = ? WHERE id = ?")
+          .bind(c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, active, now(), prod.id).run();
+        return json({ product: publicProduct(await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(prod.id).first()) });
+      }
+    }
+    if (path === "/api/orders" && method === "GET") {
+      const { results } = await env.DB.prepare(
+        "SELECT o.id, o.number, o.status, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
+      ).bind(shop.id).all();
+      return json({ orders: results });
+    }
+    if ((m = path.match(/^\/api\/orders\/([a-f0-9-]{36})$/))) {
+      const o = await env.DB.prepare("SELECT o.*, c.name AS customer, c.email, c.phone FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ? AND o.shop_id = ?").bind(m[1], shop.id).first();
+      if (!o) return fail("Order not found.", 404);
+      if (method === "PATCH") {
+        const b = await readJson(req); if (!b || !ORDER_STATUSES.includes(b.status)) return fail("Unknown status.");
+        await env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").bind(b.status, now(), o.id).run();
+        o.status = b.status;
+      }
+      const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, unit_cents, art_file_id FROM order_items WHERE order_id = ?").bind(o.id).all();
+      return json({ order: { id: o.id, number: o.number, status: o.status, total_cents: o.total_cents, notes: o.notes, created_at: o.created_at, customer: o.customer, email: o.email, phone: o.phone, items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes) })) } });
+    }
+    if (path === "/api/customers" && method === "GET") {
+      const { results } = await env.DB.prepare(
+        "SELECT c.id, c.name, c.email, c.phone, c.created_at, COUNT(o.id) AS orders, COALESCE(SUM(CASE WHEN o.status <> 'canceled' THEN o.total_cents END), 0) AS spent_cents, MAX(o.created_at) AS last_order FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE c.shop_id = ? GROUP BY c.id ORDER BY last_order DESC LIMIT 1000"
+      ).bind(shop.id).all();
+      return json({ customers: results });
+    }
+  }
+
   return fail("Not found.", 404);
 }
 
@@ -261,6 +417,7 @@ export default {
       try { return await api(req, env, url.pathname); }
       catch (e) { console.error(e); return fail("Something went wrong on our side. Please try again.", 500); }
     }
+    if (/^\/s\/[a-z0-9-]{2,44}\/?$/.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL("/store", url), req));
     return env.ASSETS.fetch(req);
   }
 };

@@ -50,3 +50,66 @@ CREATE TABLE IF NOT EXISTS attempts (
   count        INTEGER NOT NULL,
   window_start INTEGER NOT NULL
 );
+
+-- ---------- Products, orders and customers (added December 2026) ----------
+
+CREATE TABLE IF NOT EXISTS files (
+  id         TEXT PRIMARY KEY,
+  shop_id    TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  mime       TEXT NOT NULL,
+  data       TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  blank       TEXT NOT NULL,
+  colors      TEXT NOT NULL,
+  price_cents INTEGER NOT NULL CHECK (price_cents BETWEEN 100 AND 100000),
+  art_file_id TEXT,
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS products_shop ON products (shop_id);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id         TEXT PRIMARY KEY,
+  shop_id    TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  name       TEXT NOT NULL,
+  email      TEXT NOT NULL,
+  phone      TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  UNIQUE (shop_id, email)
+);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  number      INTEGER NOT NULL,
+  customer_id TEXT NOT NULL REFERENCES customers (id),
+  status      TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'proof_sent', 'approved', 'paid', 'printing', 'shipped', 'canceled')),
+  total_cents INTEGER NOT NULL,
+  notes       TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  UNIQUE (shop_id, number)
+);
+CREATE INDEX IF NOT EXISTS orders_shop ON orders (shop_id, created_at);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id           TEXT PRIMARY KEY,
+  order_id     TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  product_id   TEXT,
+  product_name TEXT NOT NULL,
+  blank        TEXT NOT NULL,
+  color        TEXT NOT NULL,
+  sizes        TEXT NOT NULL,
+  qty          INTEGER NOT NULL,
+  unit_cents   INTEGER NOT NULL,
+  art_file_id  TEXT
+);
+CREATE INDEX IF NOT EXISTS order_items_order ON order_items (order_id);

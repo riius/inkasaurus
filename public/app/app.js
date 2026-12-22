@@ -8,6 +8,20 @@
   const slugify = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-shop";
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
 
+  /* ---------- Built-in blank catalog (matches CATALOG in _worker.js) ---------- */
+  const CATALOG = {
+    "classic-tee": { name: "Classic tee", sub: "100% cotton, 5.3 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "black", "royal"], img: { white: "tee-white", black: "tee-black", royal: "tee-royal" }, suggested: 2400 },
+    "long-sleeve": { name: "Long sleeve tee", sub: "100% cotton, 6.1 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"], img: { white: "longsleeve-white" }, suggested: 3000 },
+    "hoodie": { name: "Pullover hoodie", sub: "Cotton/poly fleece, 8 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"], img: { white: "hoodie-white" }, suggested: 4800 },
+    "tote": { name: "Canvas tote", sub: "12 oz cotton canvas", sizes: ["One size"], colors: ["natural"], img: { natural: "tote-white" }, suggested: 1800 }
+  };
+  const COLOR_NAMES = { white: "White", black: "Black", royal: "Royal blue", natural: "Natural" };
+  const COLOR_HEX = { white: "#ffffff", black: "#1a1a1a", royal: "#2f55c9", natural: "#efe8d8" };
+  const TIERS = [[144, 0.30], [48, 0.20], [12, 0.10], [1, 0]];
+  const unitPrice = (base, qty) => Math.round(base * (1 - (TIERS.find((t) => qty >= t[0]) || [1, 0])[1]));
+  const money = (c) => "$" + (c / 100).toFixed(2).replace(/\.00$/, "");
+  const STATUSES = [["new", "New"], ["proof_sent", "Proof sent"], ["approved", "Approved"], ["paid", "Paid"], ["printing", "Printing"], ["shipped", "Shipped"], ["canceled", "Canceled"]];
+
   /* ---------- Demo mode: saved in this browser only ---------- */
   const LS = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
@@ -52,6 +66,48 @@
       const row = { ...LS.get("inka_shop_" + id, {}), ...c };
       LS.set("inka_shop_" + id, row);
       return { data: row, error: null };
+    },
+    /* products / orders / customers, saved in this browser */
+    _sid() { const s = LS.get("inka_session", null); return s && s.id; },
+    async listProducts() { return { products: LS.get("inka_products_" + this._sid(), []) }; },
+    async saveProduct(id, p) {
+      const k = "inka_products_" + this._sid(), all = LS.get(k, []);
+      const cat = CATALOG[p.blank]; if (!cat) return { error: { message: "Pick a blank from the catalog." } };
+      if (!p.name || p.name.trim().length < 2) return { error: { message: "Give the product a name." } };
+      const colors = (p.colors || []).filter((c) => cat.colors.includes(c)); if (!colors.length) return { error: { message: "Pick at least one color." } };
+      if (!(p.price_cents >= 100 && p.price_cents <= 100000)) return { error: { message: "Set a price between $1 and $1,000." } };
+      const old = all.find((x) => x.id === id);
+      const row = { ...(old || { id: uid(), active: 1, art_url: null }), name: p.name.trim(), description: (p.description || "").trim(), blank: p.blank, colors, price_cents: Math.round(p.price_cents) };
+      if (p.art) row.art_url = p.art; if ("active" in p) row.active = p.active ? 1 : 0;
+      LS.set(k, old ? all.map((x) => (x.id === id ? row : x)) : [row, ...all]);
+      return { product: row };
+    },
+    async deleteProduct(id) { const k = "inka_products_" + this._sid(); LS.set(k, LS.get(k, []).filter((x) => x.id !== id)); return {}; },
+    _orders() { return LS.get("inka_orders_" + this._sid(), []); },
+    async listOrders() { return { orders: this._orders().map((o) => ({ ...o, qty: o.items.reduce((a, i) => a + i.qty, 0) })) }; },
+    async getOrder(id) { const o = this._orders().find((x) => x.id === id); return o ? { order: o } : { error: { message: "Order not found." } }; },
+    async setOrderStatus(id, status) { const k = "inka_orders_" + this._sid(), all = LS.get(k, []); const o = all.find((x) => x.id === id); if (!o) return { error: { message: "Order not found." } }; o.status = status; LS.set(k, all); return { order: o }; },
+    async listCustomers() {
+      const m = {};
+      for (const o of this._orders()) { const c = m[o.email] || (m[o.email] = { id: o.email, name: o.customer, email: o.email, phone: o.phone || "", orders: 0, spent_cents: 0, last_order: 0 }); c.orders++; if (o.status !== "canceled") c.spent_cents += o.total_cents; c.last_order = Math.max(c.last_order, o.created_at); }
+      return { customers: Object.values(m).sort((a, b) => b.last_order - a.last_order) };
+    },
+    async getStore(slug) {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i); if (!k.startsWith("inka_shop_")) continue;
+        const sh = LS.get(k, null); if (sh && sh.slug === slug) { const owner = k.slice(10); return { shop: sh, products: LS.get("inka_products_" + owner, []).filter((p) => p.active), owner }; }
+      }
+      return { error: { message: "We couldn’t find that store.", status: 404 } };
+    },
+    async placeOrder(slug, order) {
+      const st = await this.getStore(slug); if (st.error) return st;
+      const items = []; let total = 0;
+      for (const it of order.items) { const p = st.products.find((x) => x.id === it.product_id); if (!p) return { error: { message: "One of those products is no longer available." } }; const qty = Object.values(it.sizes).reduce((a, n) => a + n, 0); const unit = unitPrice(p.price_cents, qty); total += unit * qty; items.push({ product_name: p.name, blank: p.blank, color: it.color, sizes: it.sizes, qty, unit_cents: unit, art_file_id: null, art_url: p.art_url }); }
+      const k = "inka_orders_" + st.owner, all = LS.get(k, []);
+      const number = all.reduce((a, o) => Math.max(a, o.number), 1000) + 1;
+      all.unshift({ id: uid(), number, status: "new", total_cents: total, notes: order.notes || "", created_at: Date.now(), customer: order.name, email: order.email.toLowerCase(), phone: order.phone || "", items });
+      LS.set(k, all);
+      return { order: { number, total_cents: total } };
     }
   };
 
@@ -75,11 +131,20 @@
     async updatePassword(password, token) { const r = await call("/api/password/reset", "POST", { password, token: token || "" }); me = null; return { error: r.error || null }; },
     async getShop() { const r = await loadMe(); return (r && r.shop) || null; },
     async createShop(id, shop) { const r = await call("/api/shop", "POST", pick(shop, EDITABLE)); me = null; return { data: r.shop, error: r.error || null }; },
-    async updateShop(id, changes) { const r = await call("/api/shop", "PATCH", pick(changes, EDITABLE)); me = null; return { data: r.shop, error: r.error || null }; }
+    async updateShop(id, changes) { const r = await call("/api/shop", "PATCH", pick(changes, EDITABLE)); me = null; return { data: r.shop, error: r.error || null }; },
+    async listProducts() { return call("/api/products"); },
+    async saveProduct(id, p) { return call(id ? "/api/products/" + id : "/api/products", id ? "PATCH" : "POST", p); },
+    async deleteProduct(id) { return call("/api/products/" + id, "DELETE"); },
+    async listOrders() { return call("/api/orders"); },
+    async getOrder(id) { return call("/api/orders/" + id); },
+    async setOrderStatus(id, status) { return call("/api/orders/" + id, "PATCH", { status }); },
+    async listCustomers() { return call("/api/customers"); },
+    async getStore(slug) { return call("/api/store/" + encodeURIComponent(slug)); },
+    async placeOrder(slug, order) { return call("/api/store/" + encodeURIComponent(slug) + "/orders", "POST", order); }
   };
 
   /* Decide once per page: live if the server answers, demo otherwise. */
-  const Inka = { live: false, api: demo, PLANS, slugify };
+  const Inka = { live: false, api: demo, PLANS, slugify, CATALOG, COLOR_NAMES, COLOR_HEX, TIERS, unitPrice, money, STATUSES };
   Inka.ready = (async () => {
     try {
       const r = await fetch("/api/health", { headers: { accept: "application/json" } });
