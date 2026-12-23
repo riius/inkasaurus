@@ -7,7 +7,7 @@ h1,h2,h3{font-weight:750;letter-spacing:-.03em;line-height:1.08;margin:0}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--c);outline-offset:3px;border-radius:6px}
 .logo{display:inline-flex;align-items:center;gap:8px;text-decoration:none}
-.logo .mark{width:48px;height:34px}
+.logo .mark{width:52px;height:34px}
 .wm{font:800 19px/1 Unbounded,Archivo,sans-serif;letter-spacing:-.02em}.wm b{color:var(--m)}
 .btn{--fill:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:50px;padding:0 22px;border-radius:12px;border:1.5px solid var(--m);background:var(--m);color:#fff;font:650 16px Archivo,sans-serif;text-decoration:none;cursor:pointer;position:relative;overflow:hidden;isolation:isolate;transition:border-color .45s var(--ease),scale .3s var(--ease)}
 .btn::before{content:"";position:absolute;inset:0;background:var(--fill);z-index:-1;clip-path:inset(0 100% 0 0);transition:clip-path .5s var(--ease)}
