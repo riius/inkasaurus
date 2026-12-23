@@ -500,9 +500,42 @@ async function api(req, env, path, ctx) {
   return fail("Not found.", 404);
 }
 
+
+/* ---------- pre-launch gate ----------
+   While LAUNCHED is false, visitors see a "coming soon" page. Anyone who opens the private
+   preview link (?preview=<key>) gets a cookie that shows the real site on that device.
+   Only the SHA-256 of the key is stored here. Flip LAUNCHED to true to open the site to everyone. */
+const LAUNCHED = false;
+const PREVIEW_HASH = "a1fd047b0a23e0d3739d7cfc45181ca25f3ca275c8eb421141727953142a6460";
+const MAIN_HOST = "inkasaurus.com";
+const PREVIEW_COOKIE = "inka_preview";
+function comingSoon() {
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inkasaurus, coming soon</title><meta name="robots" content="noindex"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>body{margin:0;min-height:100svh;display:grid;place-items:center;font:400 17px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;background:#f6f5f2;color:#17171b;text-align:center;padding:24px}main{max-width:440px}img{width:min(320px,80vw);height:auto}h1{font-size:30px;letter-spacing:-.03em;margin:28px 0 8px}p{color:#5e5b56;margin:0}</style></head><body><main><img src="/logo.svg" alt="Inkasaurus"><h1>Coming soon</h1><p>The all-in-one platform for print shops and apparel brands is almost ready.</p></main></body></html>`;
+  return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}
+async function previewGate(req, url) {
+  if (LAUNCHED) return null;
+  if (url.pathname === "/favicon.svg" || url.pathname === "/logo.svg") return null;
+  const key = url.searchParams.get("preview");
+  if (key && (await sha256(key)) === PREVIEW_HASH) {
+    url.searchParams.delete("preview");
+    return new Response(null, { status: 302, headers: { location: url.pathname + url.search, "set-cookie": `${PREVIEW_COOKIE}=${key}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${90 * 86400}` } });
+  }
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)inka_preview=([A-Za-z0-9_-]{10,80})/);
+  if (m && (await sha256(m[1])) === PREVIEW_HASH) return null;
+  if (url.pathname.startsWith("/api/")) return fail("Inkasaurus isn’t open yet.", 403);
+  return comingSoon();
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    // One main address: send www and the old workers.dev address to inkasaurus.com
+    if (url.hostname !== MAIN_HOST && url.hostname !== "localhost" && url.hostname !== "127.0.0.1" && (url.hostname === "www." + MAIN_HOST || url.hostname.endsWith(".workers.dev")) && (req.method === "GET" || req.method === "HEAD")) {
+      return Response.redirect("https://" + MAIN_HOST + url.pathname + url.search, 301);
+    }
+    const gated = await previewGate(req, url);
+    if (gated) return gated;
     if (url.pathname.startsWith("/api/")) {
       try { return await api(req, env, url.pathname, ctx); }
       catch (e) { console.error(e); return fail("Something went wrong on our side. Please try again.", 500); }
