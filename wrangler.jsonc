@@ -16,5 +16,9 @@
       "database_id": "9374e08f-d128-4df2-9780-c2e7daac6f8f"
     }
   ],
+  "routes": [
+    { "pattern": "inkasaurus.com", "custom_domain": true },
+    { "pattern": "www.inkasaurus.com", "custom_domain": true }
+  ],
   "observability": { "enabled": true }
 }
