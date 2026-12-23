@@ -92,9 +92,9 @@ function wizard(isNew) {
         <div style="display:grid;gap:16px" id="wbody">${STEPS[step][1]()}</div>
         <div class="wiz-foot"><button type="button" class="btn ghost" id="back" ${step === 0 ? "style=visibility:hidden" : ""}>Back</button><button type="submit" class="btn" id="next">${last ? (isNew ? "Create my store" : "Save changes") : "Next"}</button></div>
       </form>
-      <div class="preview" aria-label="Live store preview"><div class="chrome"><i></i><i></i><i></i><span id="purl">${esc(Inka.slugify(draft.name))}.inkasaurus.shop</span></div><div id="pv">${preview(draft)}</div></div>
+      <div class="preview" aria-label="Live store preview"><div class="chrome"><i></i><i></i><i></i><span id="purl">/s/${esc(Inka.slugify(draft.name))}</span></div><div id="pv">${preview(draft)}</div></div>
     </div>`;
-  const refresh = () => { $("pv").innerHTML = preview(draft); $("purl").textContent = Inka.slugify(draft.name) + ".inkasaurus.shop"; };
+  const refresh = () => { $("pv").innerHTML = preview(draft); $("purl").textContent = "/s/" + Inka.slugify(draft.name); };
   const nm = $("sname");
   if (nm) { nm.focus(); nm.addEventListener("input", () => { draft.name = nm.value; $("slugview").textContent = Inka.slugify(draft.name); refresh(); }); }
   $("wbody").addEventListener("change", (e) => { if (e.target.name === "kind") draft.kind = e.target.value; });
@@ -156,12 +156,21 @@ function overview() {
     <div class="grid2">
       <section class="panel"><h2>Get your shop ready</h2><p class="note" style="margin:0">${tasks.filter((t) => t[0]).length} of ${tasks.length} done</p>
         <ul class="steps">${tasks.map((t) => `<li class="${t[0] ? "done" : ""}"><span class="tick">${t[0] ? check : ""}</span><div><b>${t[1]}</b><small>${t[2]}</small></div>${act(t)}</li>`).join("")}</ul></section>
-      <section class="panel"><div class="ph"><h2>Your store</h2><button class="btn ghost sm" type="button" data-go="store">Edit look</button></div>
+      <section class="panel"><div class="ph"><h2>Your store</h2><a class="btn ghost sm" href="builder.html">Edit page</a></div>
         <div class="sharebox" style="margin-bottom:14px"><div class="url">${esc(storeLabel())}</div><a class="btn sm" href="${esc(storeUrl())}" target="_blank" rel="noopener">Open</a></div>
         <div style="border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:420px;overflow-y:auto">${preview(shop)}</div>
         <p class="note" style="margin:12px 0 0">Your store is live at this link. Customers can browse and send orders now.</p></section>
     </div>`;
 }
+/* ---------- Store hub ---------- */
+function storeHub() {
+  $("view").innerHTML = `<div class="head"><div><h1>Store</h1><p class="note">Your store is live at <a href="${esc(storeUrl())}" target="_blank" rel="noopener">${esc(storeLabel())}</a></p></div><a class="btn ghost" href="${esc(storeUrl())}" target="_blank" rel="noopener">View store</a></div>
+    <div class="grid2">
+      <section class="panel" style="display:grid;gap:12px;align-content:start"><h2>Design your page</h2><p class="note" style="margin:0">Drag in banners, products, bulk pricing, an order deadline, questions and more. Change words, photos, colors and fonts, see it on desktop and phone, then publish.</p><a class="btn" href="builder.html" style="justify-self:start">Open the builder</a></section>
+      <section class="panel" style="display:grid;gap:12px;align-content:start"><h2>Store basics</h2><p class="note" style="margin:0">Your store name, which sets your address, plus whether you’re a print shop or a brand.</p><button class="btn ghost" type="button" data-go="store-basics" style="justify-self:start">Edit basics</button></section>
+    </div>`;
+}
+
 /* ---------- Products ---------- */
 async function products() {
   $("view").innerHTML = `<div class="head"><div><h1>Products</h1><p class="note">What customers see and order on your store.</p></div><button class="btn" type="button" data-go="new-product">Add product</button></div><section class="panel note">Loading…</section>`;
@@ -322,12 +331,32 @@ function settings() {
     <div class="sharebox"><div class="url">${esc(storeLabel())}</div><button class="btn ghost sm" type="button" id="copy">Copy</button></div>
     <div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Use your own domain</b><span class="soon">Coming soon</span></div><p class="note" style="margin:0">Point a domain you own, like shop.yourname.com, at your store. We’ll handle the security certificate for you.</p></div></section>`;
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText(storeUrl()); toast("Link copied."); } catch (e) { toast(storeUrl()); } };
+  $("view").insertAdjacentHTML("beforeend", `<section class="panel" style="display:grid;gap:12px;max-width:560px;border-color:#f1c9c5"><h2>Delete account</h2>
+    <p class="note" style="margin:0">This permanently deletes your account, your store, products, orders, customer list and uploaded artwork. It can’t be undone. Your store link stops working right away.</p>
+    <button class="btn ghost" type="button" id="delopen" style="justify-self:start;color:#b42318">Delete my account</button>
+    <form id="delform" hidden style="display:grid;gap:12px" novalidate><div class="err" id="delerr" role="alert" hidden></div>
+      <div class="field"><label for="delpw">Enter your password to confirm</label><input id="delpw" type="password" autocomplete="current-password"></div>
+      <div class="field"><label for="delword">Type DELETE</label><input id="delword" autocomplete="off" autocapitalize="characters"></div>
+      <div style="display:flex;gap:8px"><button class="btn" type="submit" id="delgo" style="background:#b42318">Permanently delete</button><button class="btn ghost" type="button" id="delcancel">Cancel</button></div></form></section>`);
+  $("delopen").onclick = () => { $("delform").hidden = false; $("delopen").hidden = true; $("delpw").focus(); };
+  $("delcancel").onclick = () => { $("delform").hidden = true; $("delopen").hidden = false; };
+  $("delform").onsubmit = async (e) => {
+    e.preventDefault();
+    if ($("delword").value.trim().toUpperCase() !== "DELETE") return Inka.showError($("delerr"), "Type DELETE to confirm.");
+    if (!$("delpw").value) return Inka.showError($("delerr"), "Enter your password.");
+    Inka.busy($("delgo"), true, "Deleting…");
+    const r = await Inka.api.deleteAccount($("delpw").value);
+    Inka.busy($("delgo"), false);
+    if (r.error) return Inka.showError($("delerr"), r.error.message);
+    location.replace("index.html?deleted=1");
+  };
 }
 function go(v) {
   if (v === "new-product") { setNav("products"); return editProduct(null); }
   view = v; setNav(v);
   if (v === "overview") overview();
-  else if (v === "store") { draft = JSON.parse(JSON.stringify(shop)); step = 0; wizard(false); }
+  else if (v === "store") storeHub();
+  else if (v === "store-basics") { setNav("store"); draft = JSON.parse(JSON.stringify(shop)); step = 0; wizard(false); }
   else if (v === "products") products();
   else if (v === "orders") orders();
   else if (v === "customers") customers();

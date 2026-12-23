@@ -142,23 +142,50 @@ async function saveArt(env, shopId, dataUrl) {
   return { id };
 }
 
-async function sendResetEmail(env, to, link) {
-  if (!env.RESEND_API_KEY) return false;
-  const r = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      from: env.MAIL_FROM || "Inkasaurus <onboarding@resend.dev>",
-      to: [to],
-      subject: "Reset your Inkasaurus password",
-      text: `Someone asked to reset the password for your Inkasaurus account.\n\nChoose a new password here (the link works for 1 hour):\n${link}\n\nIf this wasn't you, you can ignore this email.`
-    })
-  });
-  return r.ok;
+/* ---------- email (Resend) ---------- */
+async function sendMail(env, { to, subject, text, replyTo }) {
+  if (!env.RESEND_API_KEY || !to) return false;
+  try {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ from: env.MAIL_FROM || "Inkasaurus <onboarding@resend.dev>", to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) })
+    });
+    return r.ok;
+  } catch (e) { console.error("mail", e); return false; }
 }
+const sendResetEmail = (env, to, link) => sendMail(env, { to, subject: "Reset your Inkasaurus password", text: `Someone asked to reset the password for your Inkasaurus account.\n\nChoose a new password here (the link works for 1 hour):\n${link}\n\nIf this wasn't you, you can ignore this email.` });
+const usd = (c) => "$" + (c / 100).toFixed(2);
+function itemLines(items) { return items.map((x) => `- ${x.name}, ${x.color}: ${Object.entries(x.sizes).map(([k, n]) => `${k} x${n}`).join(", ")} (${x.qty} pcs, ${usd(x.unit * x.qty)})`).join("\n"); }
+
+/* ---------- store layouts (drag-and-drop builder) ---------- */
+const BLOCK_TYPES = ["announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer"];
+function cleanValue(v, depth) {
+  if (typeof v === "string") return v.slice(0, 2000);
+  if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, v)) : 0;
+  if (typeof v === "boolean") return v;
+  if (Array.isArray(v) && depth < 3) return v.slice(0, 20).map((x) => cleanValue(x, depth + 1)).filter((x) => x !== null);
+  if (v && typeof v === "object" && depth < 3) { const o = {}; for (const k of Object.keys(v).slice(0, 30)) if (/^[a-z_]{1,24}$/i.test(k)) o[k] = cleanValue(v[k], depth + 1); return o; }
+  return null;
+}
+function cleanLayout(b) {
+  if (!b || !Array.isArray(b.blocks)) return { error: "Bad layout." };
+  if (b.blocks.length > 40) return { error: "A page can have up to 40 blocks." };
+  const blocks = [];
+  for (const x of b.blocks) {
+    if (!x || !BLOCK_TYPES.includes(x.type)) return { error: "Unknown block type." };
+    blocks.push({ id: str(x.id, 40) || crypto.randomUUID(), type: x.type, hidden: !!x.hidden, props: cleanValue(x.props || {}, 0) || {} });
+  }
+  const theme = cleanValue(b.theme || {}, 1) || {};
+  const out = JSON.stringify({ v: 1, theme, blocks });
+  if (out.length > 120000) return { error: "This page is too large. Remove a few blocks." };
+  return { json: out };
+}
+const parseLayout = (t) => { try { return t ? JSON.parse(t) : null; } catch (e) { return null; } };
 
 /* ---------- routes ---------- */
-async function api(req, env, path) {
+async function api(req, env, path, ctx) {
+  const later = (p) => (ctx && ctx.waitUntil ? ctx.waitUntil(p) : p);
   if (!env.DB) return fail("The database isn't connected yet. Add a D1 binding named DB, then redeploy.", 503);
   const method = req.method;
 
@@ -301,11 +328,11 @@ async function api(req, env, path) {
     if (!shop) return fail("We couldn’t find that store.", 404);
     const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
     const p = publicShop(shop);
-    return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind }, products: results.map(publicProduct), tiers: TIERS });
+    return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
   }
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/orders$/)) && method === "POST") {
     if (await limited(env, "order:" + ip, 20, 60)) return fail("Too many orders from this network. Try again in an hour.", 429);
-    const shop = await env.DB.prepare("SELECT id FROM shops WHERE slug = ?").bind(m[1]).first();
+    const shop = await env.DB.prepare("SELECT s.id, s.name, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
     const b = await readJson(req); if (!b) return fail("Bad request.");
     const name = str(b.name, 80), email = str(b.email, 254).toLowerCase(), phone = str(b.phone, 40), notes = str(b.notes, 1000);
@@ -343,14 +370,75 @@ async function api(req, env, path) {
         break;
       } catch (e) { if (i === 2) throw e; }
     }
+    const lines = itemLines(items.map((x) => ({ name: x.prod.name, color: x.color, sizes: x.sizes, qty: x.qty, unit: x.unit })));
+    const origin = new URL(req.url).origin;
+    later(Promise.all([
+      sendMail(env, { to: shop.owner_email, replyTo: email, subject: `New order #${number} from ${name} (${usd(total)})`,
+        text: `You have a new order on ${shop.name}.\n\nOrder #${number}\nCustomer: ${name} <${email}>${phone ? "\nPhone: " + phone : ""}\n\n${lines}\n\nTotal: ${usd(total)}${notes ? "\n\nNotes from the customer:\n" + notes : ""}\n\nOpen it in your dashboard: ${origin}/dashboard\n\nReply to this email to reach the customer.` }),
+      sendMail(env, { to: email, replyTo: shop.owner_email, subject: `We got your order #${number} from ${shop.name}`,
+        text: `Hi ${name},\n\nThanks for your order with ${shop.name}. Here's what you sent:\n\n${lines}\n\nTotal: ${usd(total)}\n\nNo payment has been taken. ${shop.name} will contact you to confirm the details and send an invoice.\n\nQuestions? Just reply to this email.` })
+    ]));
     return json({ order: { number, total_cents: total } });
+  }
+
+  /* ---------- shop owner: builder layout and uploads ---------- */
+  if (path === "/api/layout" || path === "/api/layout/publish" || (path === "/api/files" && method === "POST")) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const shop = await env.DB.prepare("SELECT id, layout, layout_draft FROM shops WHERE owner_id = ?").bind(u.id).first();
+    if (!shop) return fail("Set up your store first.", 404);
+    if (path === "/api/files") {
+      if (await limited(env, "upload:" + u.id, 60, 60)) return fail("Too many uploads. Try again in an hour.", 429);
+      const b = await readJson(req); if (!b) return fail("Bad request.");
+      const f = await saveArt(env, shop.id, b.data); if (f.error) return fail(f.error);
+      return json({ url: "/api/files/" + f.id });
+    }
+    if (path === "/api/layout" && method === "GET") return json({ draft: parseLayout(shop.layout_draft), published: parseLayout(shop.layout) });
+    if (path === "/api/layout" && method === "PUT") {
+      const b = await readJson(req); const c = cleanLayout(b); if (c.error) return fail(c.error);
+      await env.DB.prepare("UPDATE shops SET layout_draft = ?, updated_at = ? WHERE id = ?").bind(c.json, now(), shop.id).run();
+      return json({ ok: true, saved_at: now() });
+    }
+    if (path === "/api/layout/publish" && method === "POST") {
+      const b = await readJson(req);
+      let j = shop.layout_draft;
+      if (b && b.blocks) { const c = cleanLayout(b); if (c.error) return fail(c.error); j = c.json; }
+      if (!j) return fail("Nothing to publish yet.");
+      await env.DB.prepare("UPDATE shops SET layout = ?, layout_draft = ?, updated_at = ? WHERE id = ?").bind(j, j, now(), shop.id).run();
+      return json({ ok: true, published_at: now() });
+    }
+  }
+
+  if (path === "/api/account" && method === "DELETE") {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    if (await limited(env, "delete:" + u.id, 5, 15)) return fail("Too many tries. Wait 15 minutes and try again.", 429);
+    const b = await readJson(req); if (!b) return fail("Bad request.");
+    const row = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(u.id).first();
+    const check = await hashPassword(String(b.password || "").slice(0, 200), row.password_salt);
+    if (!safeEqual(check.hash, row.password_hash)) return fail("That password isn’t right.", 401);
+    const shop = await env.DB.prepare("SELECT id FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const q = [];
+    if (shop) q.push(
+      env.DB.prepare("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE shop_id = ?)").bind(shop.id),
+      env.DB.prepare("DELETE FROM orders WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM customers WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM products WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM files WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM shops WHERE id = ?").bind(shop.id));
+    q.push(
+      env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id),
+      env.DB.prepare("DELETE FROM password_resets WHERE user_id = ?").bind(u.id),
+      env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id));
+    await env.DB.batch(q);
+    return json({ ok: true }, 200, { "set-cookie": sessionCookie("", req, 0) });
   }
 
   /* ---------- shop owner: products, orders, customers ---------- */
   if (path.startsWith("/api/products") || path.startsWith("/api/orders") || path === "/api/customers") {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
-    const shop = await env.DB.prepare("SELECT id FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const shop = await env.DB.prepare("SELECT id, name FROM shops WHERE owner_id = ?").bind(u.id).first();
     if (!shop) return fail("Set up your store first.", 404);
 
     if (path === "/api/products" && method === "GET") {
@@ -393,8 +481,10 @@ async function api(req, env, path) {
       if (!o) return fail("Order not found.", 404);
       if (method === "PATCH") {
         const b = await readJson(req); if (!b || !ORDER_STATUSES.includes(b.status)) return fail("Unknown status.");
+        const was = o.status;
         await env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").bind(b.status, now(), o.id).run();
         o.status = b.status;
+        if (b.status === "shipped" && was !== "shipped") later(sendMail(env, { to: o.email, replyTo: u.email, subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.\n\nQuestions? Just reply to this email.` }));
       }
       const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, unit_cents, art_file_id FROM order_items WHERE order_id = ?").bind(o.id).all();
       return json({ order: { id: o.id, number: o.number, status: o.status, total_cents: o.total_cents, notes: o.notes, created_at: o.created_at, customer: o.customer, email: o.email, phone: o.phone, items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes) })) } });
@@ -411,13 +501,16 @@ async function api(req, env, path) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname.startsWith("/api/")) {
-      try { return await api(req, env, url.pathname); }
+      try { return await api(req, env, url.pathname, ctx); }
       catch (e) { console.error(e); return fail("Something went wrong on our side. Please try again.", 500); }
     }
-    if (/^\/s\/[a-z0-9-]{2,44}\/?$/.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL("/store", url), req));
+    if (/^\/s\/[a-z0-9-]{2,44}\/?$/.test(url.pathname)) {
+      const page = await env.ASSETS.fetch(new Request(new URL("/store", url), req));
+      return new HTMLRewriter().on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } }).transform(page);
+    }
     return env.ASSETS.fetch(req);
   }
 };

@@ -95,9 +95,21 @@
     async getStore(slug) {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i); if (!k.startsWith("inka_shop_")) continue;
-        const sh = LS.get(k, null); if (sh && sh.slug === slug) { const owner = k.slice(10); return { shop: sh, products: LS.get("inka_products_" + owner, []).filter((p) => p.active), owner }; }
+        const sh = LS.get(k, null); if (sh && sh.slug === slug) { const owner = k.slice(10); return { shop: sh, layout: LS.get("inka_layout_pub_" + owner, null), products: LS.get("inka_products_" + owner, []).filter((p) => p.active), owner }; }
       }
       return { error: { message: "We couldn’t find that store.", status: 404 } };
+    },
+    async getLayout() { return { draft: LS.get("inka_layout_draft_" + this._sid(), null), published: LS.get("inka_layout_pub_" + this._sid(), null) }; },
+    async saveLayout(layout) { if (JSON.stringify(layout).length > 4e6) return { error: { message: "This page is too large for the preview. Remove an image." } }; LS.set("inka_layout_draft_" + this._sid(), layout); return { ok: true }; },
+    async publishLayout(layout) { LS.set("inka_layout_draft_" + this._sid(), layout); LS.set("inka_layout_pub_" + this._sid(), layout); return { ok: true }; },
+    async uploadImage(dataUrl) { return { url: dataUrl }; },
+    async deleteAccount(password) {
+      const s = LS.get("inka_session", null); if (!s) return { error: { message: "Please log in again." } };
+      const users = LS.get("inka_users", {}), u = users[s.email];
+      if (!u || u.pw !== (await hash(password))) return { error: { message: "That password isn’t right." } };
+      delete users[s.email]; LS.set("inka_users", users);
+      ["inka_shop_", "inka_products_", "inka_orders_", "inka_layout_draft_", "inka_layout_pub_"].forEach((k) => LS.del(k + s.id));
+      LS.del("inka_session"); return { ok: true };
     },
     async placeOrder(slug, order) {
       const st = await this.getStore(slug); if (st.error) return st;
@@ -140,6 +152,11 @@
     async setOrderStatus(id, status) { return call("/api/orders/" + id, "PATCH", { status }); },
     async listCustomers() { return call("/api/customers"); },
     async getStore(slug) { return call("/api/store/" + encodeURIComponent(slug)); },
+    async getLayout() { return call("/api/layout"); },
+    async saveLayout(layout) { return call("/api/layout", "PUT", layout); },
+    async publishLayout(layout) { return call("/api/layout/publish", "POST", layout); },
+    async uploadImage(dataUrl) { return call("/api/files", "POST", { data: dataUrl }); },
+    async deleteAccount(password) { const r = await call("/api/account", "DELETE", { password }); me = null; return r; },
     async placeOrder(slug, order) { return call("/api/store/" + encodeURIComponent(slug) + "/orders", "POST", order); }
   };
 

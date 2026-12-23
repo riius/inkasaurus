@@ -113,3 +113,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   art_file_id  TEXT
 );
 CREATE INDEX IF NOT EXISTS order_items_order ON order_items (order_id);
+
+-- Store builder (added December 2026)
+ALTER TABLE shops ADD COLUMN layout TEXT;
+ALTER TABLE shops ADD COLUMN layout_draft TEXT;
