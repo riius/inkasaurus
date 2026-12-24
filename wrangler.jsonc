@@ -18,9 +18,7 @@
   ],
   "routes": [
     { "pattern": "inkasaurus.com", "custom_domain": true },
-    { "pattern": "www.inkasaurus.com", "custom_domain": true },
-    // Shops' own domains (Cloudflare for SaaS custom hostnames) reach the site through this catch-all route.
-    { "pattern": "*/*", "zone_name": "inkasaurus.com" }
+    { "pattern": "www.inkasaurus.com", "custom_domain": true }
   ],
   "observability": { "enabled": true }
 }
