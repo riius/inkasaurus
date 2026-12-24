@@ -103,7 +103,7 @@ const publicUser = (u) => ({ id: u.id, email: u.email, user_metadata: { full_nam
 function publicShop(s) {
   if (!s) return null;
   return {
-    name: s.name, slug: s.slug, kind: s.kind, look: s.look, brand_color: s.brand_color,
+    name: s.name, slug: s.slug, kind: s.kind, look: s.look, brand_color: s.brand_color, domain: s.domain_status === "live" ? s.domain : null,
     sections: JSON.parse(s.sections), blanks: JSON.parse(s.blanks),
     plan: s.plan, status: s.status, trial_ends_at: new Date(s.trial_ends_at).toISOString(), created_at: new Date(s.created_at).toISOString()
   };
@@ -420,6 +420,37 @@ async function seatsUsed(env, shopId) {
   return 1 + r.n;
 }
 const ownerOnly = () => fail("Only the shop owner can do this.", 403);
+
+
+/* ---------- custom domains (Cloudflare for SaaS custom hostnames) ---------- */
+const STORE_TARGET = "stores.inkasaurus.com";
+let zoneIdCache = null;
+async function cfApi(env, method, path, body) {
+  const r = await fetch((env.CF_API_BASE || "https://api.cloudflare.com/client/v4") + path, { method, headers: { authorization: "Bearer " + env.CF_SAAS_TOKEN, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!d.success) { const er = (d.errors || [])[0] || {}; const e = new Error(er.message || "Cloudflare answered with an error."); e.cf = true; e.code = er.code; e.status = r.status; throw e; }
+  return d.result;
+}
+async function zoneId(env) {
+  if (env.CF_ZONE_ID) return env.CF_ZONE_ID;
+  if (zoneIdCache) return zoneIdCache;
+  const z = await cfApi(env, "GET", "/zones?name=" + MAIN_HOST);
+  if (!z || !z[0]) throw new Error("The inkasaurus.com zone wasn’t found for this token.");
+  return (zoneIdCache = z[0].id);
+}
+function cleanHostname(h) {
+  h = String(h || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").replace(/\.$/, "");
+  if (!/^(?=.{4,200}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,24}$/.test(h)) return null;
+  if (h === MAIN_HOST || h.endsWith("." + MAIN_HOST) || h.endsWith(".workers.dev")) return null;
+  return h;
+}
+function hostnameState(ch) {
+  const ssl = ch.ssl || {};
+  const errors = [...(ch.verification_errors || []), ...(ssl.validation_errors || []).map((e) => e.message)].filter(Boolean).slice(0, 3);
+  const status = ch.status === "active" && ssl.status === "active" ? "live" : ch.status === "active" ? "ssl" : "dns";
+  return { status, errors };
+}
+const domainAllowed = (shop) => shop.plan === "growth" || shop.plan === "pro" || (shop.status !== "active" && Number(shop.trial_ends_at) > Date.now());
 
 /* ---------- email (Resend) ---------- */
 async function sendMail(env, { to, subject, text, replyTo }) {
@@ -983,8 +1014,9 @@ async function api(req, env, path, ctx) {
     const row = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(u.id).first();
     const check = await hashPassword(String(b.password || "").slice(0, 200), row.password_salt);
     if (!safeEqual(check.hash, row.password_hash)) return fail("That password isn’t right.", 401);
-    const shop = await env.DB.prepare("SELECT id, stripe_sub FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const shop = await env.DB.prepare("SELECT id, stripe_sub, domain_id FROM shops WHERE owner_id = ?").bind(u.id).first();
     await env.DB.prepare("DELETE FROM shop_members WHERE user_id = ?").bind(u.id).run();
+    if (shop && shop.domain_id && env.CF_SAAS_TOKEN) { try { await cfApi(env, "DELETE", `/zones/${await zoneId(env)}/custom_hostnames/${shop.domain_id}`); } catch (e) { console.error("domain on delete", e.message); } }
     if (shop && shop.stripe_sub && env.STRIPE_SECRET_KEY) {
       try { await stripe(env, "DELETE", "/v1/subscriptions/" + shop.stripe_sub); }
       catch (e) { console.error("cancel on delete", e.message); return fail("We couldn’t cancel your plan with Stripe, so nothing was deleted. Try again, or email hello@inkasaurus.com.", 502); }
@@ -1008,6 +1040,54 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id));
     await env.DB.batch(q);
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", req, 0) });
+  }
+
+  /* ---------- shop owner: custom domain ---------- */
+  if (path === "/api/domain") {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sf = await shopForUser(env, u), shop = sf.shop;
+    if (!shop) return fail("Set up your store first.", 404);
+    const view = (extra) => ({ available: !!env.CF_SAAS_TOKEN, allowed: domainAllowed(shop), domain: shop.domain || null, status: shop.domain_status || null, target: STORE_TARGET, ...extra });
+    if (method === "GET") {
+      let errors = [];
+      if (shop.domain_id && env.CF_SAAS_TOKEN) {
+        try {
+          const st = hostnameState(await cfApi(env, "GET", `/zones/${await zoneId(env)}/custom_hostnames/${shop.domain_id}`));
+          errors = st.errors;
+          if (st.status !== shop.domain_status) { await env.DB.prepare("UPDATE shops SET domain_status = ? WHERE id = ?").bind(st.status, shop.id).run(); shop.domain_status = st.status; }
+        } catch (e) { console.error("domain check", e.message); }
+      }
+      return json(view({ errors }));
+    }
+    if (sf.role !== "owner") return ownerOnly();
+    if (!env.CF_SAAS_TOKEN) return fail("Custom domains are still being switched on for Inkasaurus. Check back soon.", 503);
+    if (await limited(env, "domain:" + shop.id, 20, 60)) return fail("Too many changes. Try again in an hour.", 429);
+    try {
+      const z = await zoneId(env);
+      if (method === "DELETE") {
+        if (shop.domain_id) { try { await cfApi(env, "DELETE", `/zones/${z}/custom_hostnames/${shop.domain_id}`); } catch (e) { if (e.status !== 404) throw e; } }
+        await env.DB.prepare("UPDATE shops SET domain = NULL, domain_id = NULL, domain_status = NULL WHERE id = ?").bind(shop.id).run();
+        shop.domain = shop.domain_id = shop.domain_status = null;
+        return json(view({}));
+      }
+      if (method === "POST") {
+        if (!domainAllowed(shop)) return fail("Your own domain comes with the Growth and Pro plans. Switch plans under Billing to use it.", 402);
+        const b = await readJson(req); const host = cleanHostname(b && b.domain);
+        if (!host) return fail("Enter a web address with a subdomain, like shop.yourname.com.");
+        const taken = await env.DB.prepare("SELECT id FROM shops WHERE domain = ? AND id <> ?").bind(host, shop.id).first();
+        if (taken) return fail("That address is already connected to another store.", 409);
+        if (shop.domain_id) { try { await cfApi(env, "DELETE", `/zones/${z}/custom_hostnames/${shop.domain_id}`); } catch (e) { if (e.status !== 404) console.error("old domain", e.message); } }
+        const ch = await cfApi(env, "POST", `/zones/${z}/custom_hostnames`, { hostname: host, ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } } });
+        const st = hostnameState(ch);
+        await env.DB.prepare("UPDATE shops SET domain = ?, domain_id = ?, domain_status = ?, updated_at = ? WHERE id = ?").bind(host, ch.id, st.status, now(), shop.id).run();
+        shop.domain = host; shop.domain_status = st.status;
+        return json(view({ errors: st.errors }));
+      }
+    } catch (e) {
+      console.error("domain", e.message);
+      return fail(e.cf ? "Cloudflare said: " + e.message : "Something went wrong connecting the domain. Try again.", 502);
+    }
   }
 
   /* ---------- staff: team list, invites and joining ---------- */
@@ -1247,6 +1327,19 @@ export default {
     }
     const gated = await previewGate(req, url);
     if (gated) return gated;
+    const h = url.hostname;
+    if (h !== MAIN_HOST && h !== "www." + MAIN_HOST && h !== "localhost" && h !== "127.0.0.1" && !h.endsWith(".workers.dev")) {
+      const own = await env.DB.prepare("SELECT slug FROM shops WHERE domain = ?").bind(h).first();
+      if (!own) return new Response("This web address isn’t connected to a store.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+      const p = url.pathname, mine = (x) => x === own.slug;
+      const sm = p.match(/^\/(?:s|api\/store)\/([a-z0-9-]{2,44})/);
+      const okPath = p === "/" || p === "/favicon.svg" || p === "/logo.svg" || p === "/api/health" || /^\/(app|img)\//.test(p) || /^\/api\/(track|files)\//.test(p) || /^\/track\//.test(p) || (sm && mine(sm[1]));
+      if (!okPath) return Response.redirect("https://" + MAIN_HOST + p + url.search, 302);
+      if (p === "/") {
+        const page = await env.ASSETS.fetch(new Request(new URL("/store", url), req));
+        return new HTMLRewriter().on("head", { element(el) { el.prepend(`<base href="/"><script>window.INKA_SLUG=${JSON.stringify(own.slug)}</script>`, { html: true }); } }).transform(page);
+      }
+    }
     if (url.pathname.startsWith("/api/")) {
       try { return await api(req, env, url.pathname, ctx); }
       catch (e) { console.error(e); return fail("Something went wrong on our side. Please try again.", 500); }

@@ -129,8 +129,8 @@ function wizard(isNew) {
 
 /* ---------- Views ---------- */
 const C = Inka.CATALOG, money = Inka.money;
-function storeUrl() { return Inka.live ? location.origin + "/s/" + shop.slug : new URL("store.html?s=" + encodeURIComponent(shop.slug), location.href).href; }
-function storeLabel() { return Inka.live ? location.host + "/s/" + shop.slug : "store.html?s=" + shop.slug; }
+function storeUrl() { if (shop.domain) return "https://" + shop.domain; return Inka.live ? location.origin + "/s/" + shop.slug : new URL("store.html?s=" + encodeURIComponent(shop.slug), location.href).href; }
+function storeLabel() { if (shop.domain) return shop.domain; return Inka.live ? location.host + "/s/" + shop.slug : "store.html?s=" + shop.slug; }
 function designPic(it) {
   const b = it.design.box, base = it.image || (Inka.CATALOG[it.blank] ? Inka.colorOf({ blank: it.blank }, it.color).img : "");
   return `<div class="pt" style="background:#eceae6;position:relative">${base ? `<img src="${esc(base)}" alt="">` : ""}<img src="${esc(it.mockup_url)}" alt="Customer design" style="position:absolute;left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%;object-fit:fill"></div>`;
@@ -691,6 +691,36 @@ async function team() {
   };
 }
 
+async function drawDomain(fresh) {
+  const host = $("domv"); if (!host) return;
+  const r = fresh || (await Inka.api.getDomain());
+  if (!$("domv")) return;
+  const head = `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Use your own domain</b>${r.domain ? (r.status === "live" ? '<span class="pill-ok">Live</span>' : '<span class="soon">Setting up</span>') : ""}</div>`;
+  if (r.error) { host.innerHTML = head + `<div class="err">${esc(r.error.message)}</div>`; return; }
+  if (r.demo || !r.available) { host.innerHTML = head + `<p class="note" style="margin:0">Point a web address you own, like shop.yourname.com, at your store. Custom domains are being switched on for Inkasaurus and will appear here soon.</p>`; return; }
+  if (!r.domain) {
+    host.innerHTML = head + `<p class="note" style="margin:0">Point a web address you own, like shop.yourname.com, at your store. We handle the security certificate.</p>
+      ${r.allowed ? `<div class="err" id="domerr" role="alert" hidden></div>${role === "owner" ? `<form id="domf" style="display:flex;gap:8px;flex-wrap:wrap" novalidate><input id="domin" placeholder="shop.yourname.com" autocomplete="off" autocapitalize="none" spellcheck="false" style="flex:1;min-width:200px;min-height:46px;border-radius:12px;border:1.5px solid var(--line);padding:0 14px;font:inherit"><button class="btn sm" type="submit" id="domgo">Connect</button></form>` : `<p class="note" style="margin:0">Ask the shop owner to connect one.</p>`}`
+        : `<p class="note" style="margin:0">Your own domain comes with the Growth and Pro plans. <a href="#" data-go="billing">See plans</a></p>`}`;
+    if ($("domf")) $("domf").onsubmit = async (e) => {
+      e.preventDefault(); Inka.busy($("domgo"), true, "Connecting…");
+      const x = await Inka.api.setDomain($("domin").value); Inka.busy($("domgo"), false);
+      if (x.error) return Inka.showError($("domerr"), x.error.message);
+      drawDomain(x);
+    };
+    return;
+  }
+  const sub = r.domain.split(".").slice(0, -2).join(".") || "@";
+  host.innerHTML = head + (r.status === "live"
+    ? `<p style="margin:0">Your store is live at <a href="https://${esc(r.domain)}" target="_blank" rel="noopener"><b>${esc(r.domain)}</b></a>.</p>`
+    : `<p class="note" style="margin:0">Add this record where you manage <b>${esc(r.domain.split(".").slice(-2).join("."))}</b> (GoDaddy, Namecheap, Squarespace, Cloudflare or similar). It can take a few minutes to a few hours to work.</p>
+      <div class="twrap"><table class="table"><thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>CNAME</td><td><code>${esc(sub)}</code></td><td><code>${esc(r.target)}</code> <button type="button" class="btn ghost sm" id="domcp">Copy</button></td></tr></tbody></table></div>
+      <p class="note" style="margin:0">${r.status === "ssl" ? "We found your record. The security certificate is being issued now." : "Waiting for the record."}${(r.errors || []).length ? " Last check: " + esc(r.errors[0]) : ""}</p>`)
+    + (role === "owner" ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${r.status !== "live" ? '<button type="button" class="btn ghost sm" id="domchk">Check again</button>' : ""}<button type="button" class="btn ghost sm" id="domrm">Disconnect</button></div>` : "");
+  if ($("domcp")) $("domcp").onclick = () => navigator.clipboard.writeText(r.target).then(() => toast("Copied."));
+  if ($("domchk")) $("domchk").onclick = () => drawDomain();
+  if ($("domrm")) $("domrm").onclick = async () => { if (!confirm(`Disconnect ${r.domain}? Your store keeps working at its Inkasaurus address.`)) return; const x = await Inka.api.removeDomain(); drawDomain(x.error ? null : x); };
+}
 function settings() {
   $("view").innerHTML = `<h1>Settings</h1><section class="panel" style="display:grid;gap:14px;max-width:560px"><h2>Account</h2>
     <div class="field"><label>Name</label><input value="${esc((user.user_metadata && user.user_metadata.full_name) || "")}" disabled></div>
@@ -699,7 +729,8 @@ function settings() {
     <section class="panel" style="display:grid;gap:8px;max-width:560px"><h2>Help</h2><p class="note" style="margin:0">Questions, bugs or ideas? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and a real person will answer.</p></section>
     <section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Store address</h2>
     <div class="sharebox"><div class="url">${esc(storeLabel())}</div><button class="btn ghost sm" type="button" id="copy">Copy</button></div>
-    <div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Use your own domain</b><span class="soon">Coming soon</span></div><p class="note" style="margin:0">Point a domain you own, like shop.yourname.com, at your store. We’ll handle the security certificate for you.</p></div></section>`;
+    <div id="domv" style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px"><b>Use your own domain</b><p class="note" style="margin:0">Loading…</p></div></section>`;
+  drawDomain();
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText(storeUrl()); toast("Link copied."); } catch (e) { toast(storeUrl()); } };
   $("view").insertAdjacentHTML("beforeend", `<section class="panel" style="display:grid;gap:12px;max-width:560px;border-color:#f1c9c5"><h2>Delete account</h2>
     <p class="note" style="margin:0">${role === "staff" ? `This deletes your login and removes you from the ${esc(shop.name)} team. The shop and its orders stay as they are.</p><p class="note" style="margin:0;display:none">` : ""}This permanently deletes your account, your store, products, orders, customer list and uploaded artwork. It can’t be undone. Your store link stops working right away.</p>

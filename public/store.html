@@ -141,7 +141,7 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const C = Inka.CATALOG, money = Inka.money;
-const slug = (location.pathname.match(/\/s\/([a-z0-9-]{2,44})/) || [])[1] || new URLSearchParams(location.search).get("s") || "";
+const slug = window.INKA_SLUG || (location.pathname.match(/\/s\/([a-z0-9-]{2,44})/) || [])[1] || new URLSearchParams(location.search).get("s") || "";
 let shop = null, layout = null, products = [], cart = [];
 const CK = "inka_cart_" + slug;
 try { cart = JSON.parse(sessionStorage.getItem(CK) || "[]"); } catch (e) {}

@@ -211,3 +211,9 @@ CREATE TABLE IF NOT EXISTS shop_members (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS shop_members_user ON shop_members (user_id);
 CREATE INDEX IF NOT EXISTS shop_members_token ON shop_members (token_hash);
+
+-- Custom domains for shops (added December 2026)
+ALTER TABLE shops ADD COLUMN domain TEXT;
+ALTER TABLE shops ADD COLUMN domain_id TEXT;
+ALTER TABLE shops ADD COLUMN domain_status TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS shops_domain ON shops (domain);
