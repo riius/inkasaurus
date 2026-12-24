@@ -220,6 +220,7 @@ addEventListener("popstate", () => { const m = location.hash.match(/^#p-(.+)$/);
   await Inka.ready;
   const r = slug ? await Inka.api.getStore(slug) : { error: { message: "No store was named in this link." } };
   if (r.error) { $("app").innerHTML = `<div class="missing"><div><h1 style="font-size:34px">Store not found</h1><p style="color:#666">${esc(r.error.message)} Check the link and try again.</p><a class="btn" href="${Inka.live ? "/" : "index.html"}">Go to Inkasaurus</a></div></div>`; document.title = "Store not found"; return; }
+  if (r.paused) { document.title = r.shop.name; $("app").innerHTML = `<div class="missing"><div><h1 style="font-size:34px">${esc(r.shop.name)} is taking a short break</h1><p style="color:#666">This store isn’t taking orders right now. Check back soon.</p></div></div>`; return; }
   shop = r.shop; products = r.products || []; layout = r.layout;
   document.title = shop.name;
   const L = layout && layout.blocks ? layout : InkaBlocks.defaultLayout(shop);

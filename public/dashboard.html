@@ -139,7 +139,8 @@ const payTag = (o) => o.payment === "paid" ? '<span class="pill-ok">Paid by card
 const statusName = (v) => (Inka.STATUSES.find((x) => x[0] === v) || [v, v])[1];
 let payState = null;
 async function refreshCounts() {
-  const [p, o, sup, pay] = await Promise.all([Inka.api.listProducts(), Inka.api.listOrders(), supplierState(true), Inka.api.payments()]);
+  const [p, o, sup, pay, bill] = await Promise.all([Inka.api.listProducts(), Inka.api.listOrders(), supplierState(true), Inka.api.payments(), Inka.api.billing()]);
+  billState = bill && !bill.error ? bill : null;
   payState = pay && !pay.error ? pay : null;
   counts = { products: (p.products || []).length, orders: (o.orders || []).length };
 }
@@ -158,7 +159,8 @@ function overview() {
   const act = (t) => (t[3] === "suppliers" || t[3] === "payments") && !t[0] ? `<button class="btn ghost sm" type="button" data-go="${t[3]}">${t[3] === "suppliers" ? "Connect" : "Set up"}</button>` : t[3] === "soon" ? '<span class="soon">Coming soon</span>' : t[3] === "products" && !t[0] ? '<button class="btn sm" type="button" data-go="new-product">Add product</button>' : t[3] === "open" && !t[0] ? `<a class="btn ghost sm" href="${esc(storeUrl())}" target="_blank" rel="noopener">Open store</a>` : "";
   $("view").innerHTML = `
     <div><h1>Hi ${esc(firstName())}</h1><p class="note" style="font-size:15.5px;margin:6px 0 0">${esc(shop.name)} · ${shop.kind === "brand" ? "Brand" : "Print shop"}</p></div>
-    <div class="trial"><div class="days"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#eee" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="var(--m)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(113 * pct / 100).toFixed(1)} 113" transform="rotate(-90 22 22)"/></svg><div><b>${d} ${d === 1 ? "day" : "days"} left in your ${plan} trial</b><br><span>Everything is unlocked while you try it.</span></div></div><button class="btn ghost" type="button" data-go="billing">Choose a plan</button></div>
+    ${(() => { const pc = planCard(); return pc ? `<div class="trial${pc.cls ? " " + pc.cls : ""}"><div class="days"><div><b>${esc(pc.title)}</b><br><span>${esc(pc.sub)}</span></div></div><button class="btn ghost" type="button" data-go="${pc.btn[0]}">${pc.btn[1]}</button></div>` : ""; })()}
+    <div class="trial" ${planCard() ? "hidden" : ""}><div class="days"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#eee" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="var(--m)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(113 * pct / 100).toFixed(1)} 113" transform="rotate(-90 22 22)"/></svg><div><b>${d} ${d === 1 ? "day" : "days"} left in your ${plan} trial</b><br><span>Everything is unlocked while you try it.</span></div></div><button class="btn ghost" type="button" data-go="billing">Choose a plan</button></div>
     <div class="grid2">
       <section class="panel"><h2>Get your shop ready</h2><p class="note" style="margin:0">${tasks.filter((t) => t[0]).length} of ${tasks.length} done</p>
         <ul class="steps">${tasks.map((t) => `<li class="${t[0] ? "done" : ""}"><span class="tick">${t[0] ? check : ""}</span><div><b>${t[1]}</b><small>${t[2]}</small></div>${act(t)}</li>`).join("")}</ul></section>
@@ -447,10 +449,77 @@ async function customers() {
     document.body.appendChild(a); a.click(); a.remove();
   };
 }
-function billing() {
-  const plan = Inka.PLANS[shop.plan] || "Starter";
-  $("view").innerHTML = `<h1>Billing</h1><section class="panel"><div class="ph"><div><h2>${plan} plan, free trial</h2><p class="note" style="margin:0">${daysLeft()} days left. Trial ends ${new Date(shop.trial_ends_at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.</p></div><span class="soon">No card on file</span></div>
-    <p style="margin:0;color:var(--mute)">Paying for a plan by card is coming soon. Until then your trial keeps everything unlocked, and we’ll email you before it ends.</p></section>`;
+let billState = null;
+const PLAN_INFO = {
+  starter: ["For small and new shops", ["3 staff seats", "5 online stores", "Every core tool"]],
+  growth: ["For busy shops running many stores", ["10 staff seats", "Unlimited stores", "Everything in Starter"]],
+  pro: ["For multi-press and multi-location shops", ["30 staff seats", "Unlimited stores", "Everything in Growth"]]
+};
+const dollars = (c) => "$" + Math.round(c / 100).toLocaleString("en-US");
+const longDate = (t) => new Date(t).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
+function planCard() {
+  const b = billState, plan = Inka.PLANS[(b && b.plan) || shop.plan] || "Starter";
+  if (b && b.subscribed && b.status === "past_due") return { cls: "warn", title: `Your last ${plan} payment didn’t go through`, sub: "Update your card to keep your store open.", btn: ["billing", "Update card"] };
+  if (b && b.subscribed) {
+    const when = b.period_end ? longDate(b.period_end) : "";
+    return { title: `${plan} plan${b.interval === "year" ? ", yearly" : ""}`, sub: b.cancel_at_end ? `Ends ${when}. Your store pauses after that.` : b.sub_status === "trialing" ? `Your first charge is on ${when}. Everything stays unlocked until then.` : `Renews ${when}.`, btn: ["billing", "Manage plan"] };
+  }
+  if (b && !b.open) return { cls: "warn", title: "Your free trial has ended", sub: "Your store is paused, so customers can’t order. Choose a plan to reopen it.", btn: ["billing", "Choose a plan"] };
+  return null;
+}
+async function billing() {
+  $("view").innerHTML = `<h1>Billing</h1><div id="billv"><p class="note">Loading…</p></div>`;
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("billing") === "done" && qs.get("session")) {
+    const r = await Inka.api.billingConfirm(qs.get("session"));
+    history.replaceState({}, "", location.pathname);
+    if (!r.error) { billState = r; toast(r.sub_status === "trialing" ? "Plan chosen. You won’t be charged until your trial ends." : "You’re all set. Thanks for subscribing!"); }
+  } else if (qs.get("billing")) history.replaceState({}, "", location.pathname);
+  if (!(qs.get("billing") === "done")) { const r = await Inka.api.billing(); billState = r.error ? null : r; }
+  const b = billState;
+  let interval = (b && b.interval) || "month";
+  const draw = () => {
+    if (!b) { $("billv").innerHTML = `<div class="err" role="alert">We couldn’t load your billing details. Refresh to try again.</div>`; return; }
+    const cur = Inka.PLANS[b.plan] || "Starter", end = b.period_end ? longDate(b.period_end) : "";
+    const head = b.subscribed
+      ? `<div class="ph"><div><h2>${cur} plan${b.interval === "year" ? ", billed yearly" : ", billed monthly"}</h2><p class="note" style="margin:0">${b.status === "past_due" ? "Your last payment didn’t go through. Update your card to keep your store open." : b.cancel_at_end ? `Canceled. Your plan ends ${end}, then your store pauses.` : b.sub_status === "trialing" ? `Your first charge is on ${end}, when your trial ends.` : `Renews ${end}.`}</p></div>${b.status === "past_due" ? '<span class="soon" style="background:#fde8e6;color:#b42318">Payment failed</span>' : '<span class="pill-ok">Active</span>'}</div>
+         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" type="button" id="portal">${b.status === "past_due" ? "Update card" : "Manage billing"}</button>${b.cancel_at_end ? `<button class="btn ghost sm" type="button" data-keep="1">Keep my plan</button>` : ""}</div>
+         <p class="note" style="margin:0">Manage billing opens Stripe, where you can change your card, download receipts or cancel.</p>`
+      : b.open ? `<h2>Free trial, ${daysLeft()} ${daysLeft() === 1 ? "day" : "days"} left</h2><p class="note" style="margin:0">Choose a plan any time. You won’t be charged until your trial ends on ${longDate(b.trial_ends_at)}.</p>`
+      : `<h2>Your free trial has ended</h2><p class="note" style="margin:0">Your store is paused, so customers can’t place orders. Choose a plan to reopen it right away.</p>`;
+    $("billv").innerHTML = `<section class="panel" style="display:grid;gap:12px;max-width:900px">${head}</section>
+      ${b.available ? `<div class="seg" role="group" aria-label="Billing period" style="max-width:360px;margin:18px 0 12px;grid-template-columns:1fr 1fr"><button type="button" data-int="month" aria-pressed="${interval === "month"}">Monthly</button><button type="button" data-int="year" aria-pressed="${interval === "year"}">Yearly, 2 months free</button></div>
+      <div class="plans3">${Object.keys(PLAN_INFO).map((k) => {
+        const cents = b.prices[k][interval], isCur = b.subscribed && b.plan === k && b.interval === interval && !b.cancel_at_end;
+        const label = isCur ? "Current plan" : b.subscribed ? `Switch to ${Inka.PLANS[k]}` : `Choose ${Inka.PLANS[k]}`;
+        return `<article class="panel plan3${b.plan === k ? " on" : ""}"><b class="pn">${Inka.PLANS[k]}</b><span class="note">${PLAN_INFO[k][0]}</span>
+          <div class="pp"><b>${dollars(interval === "year" ? Math.round(cents / 1200) * 100 : cents)}</b><span>/month</span></div><span class="note">${interval === "year" ? `${dollars(cents)} billed once a year` : "Billed monthly"}</span>
+          <ul>${PLAN_INFO[k][1].map((x) => `<li>${x}</li>`).join("")}</ul>
+          <button class="btn${isCur ? " ghost" : ""}" type="button" data-plan="${k}" ${isCur ? "disabled" : ""}>${label}</button></article>`;
+      }).join("")}</div><div class="err" id="berr" role="alert" hidden style="margin-top:12px"></div>
+      <p class="note" style="margin-top:12px">Prices in US dollars. Switching plans is prorated, so you only pay the difference. Cancel any time.</p>`
+      : `<p class="note" style="margin-top:14px">Paying for a plan by card isn’t switched on yet. Your trial keeps everything unlocked.</p>`}`;
+  };
+  draw();
+  $("billv").onclick = async (e) => {
+    const iv = e.target.closest("[data-int]"); if (iv) { interval = iv.dataset.int; return draw(); }
+    const pb = e.target.closest("[data-plan], [data-keep]");
+    if (pb) {
+      const plan = pb.dataset.plan || b.plan, iv2 = pb.dataset.plan ? interval : b.interval;
+      if (b.subscribed && pb.dataset.plan && !confirm(`Switch to ${Inka.PLANS[plan]}, billed ${iv2 === "year" ? "yearly" : "monthly"}? Stripe charges or credits the difference right away.`)) return;
+      Inka.busy(pb, true, b.subscribed ? "Updating…" : "Opening Stripe…");
+      const r = b.subscribed ? await Inka.api.billingChange(plan, iv2) : await Inka.api.billingCheckout(plan, iv2);
+      if (r.error) { Inka.busy(pb, false); return Inka.showError($("berr") || $("billv"), r.error.message); }
+      if (r.url) return location.assign(r.url);
+      billState = r; shop.plan = r.plan; toast("Plan updated."); return billing();
+    }
+    if (e.target.id === "portal") {
+      Inka.busy(e.target, true, "Opening Stripe…");
+      const r = await Inka.api.billingPortal();
+      if (r.error) { Inka.busy(e.target, false); return Inka.showError($("berr") || $("billv"), r.error.message); }
+      location.assign(r.url);
+    }
+  };
 }
 function settings() {
   $("view").innerHTML = `<h1>Settings</h1><section class="panel" style="display:grid;gap:14px;max-width:560px"><h2>Account</h2>
@@ -510,7 +579,7 @@ function setNav(v) { $("nav").querySelectorAll("button").forEach((b) => { if (b.
   $("out").onclick = async () => { await Inka.api.signOut(); location.assign("index.html"); };
   shop = await Inka.api.getShop(user.id);
   $("shell").hidden = false;
-  if (shop) { await refreshCounts(); return go(new URLSearchParams(location.search).get("payments") ? "payments" : "overview"); }
+  if (shop) { await refreshCounts(); const q0 = new URLSearchParams(location.search); return go(q0.get("payments") ? "payments" : q0.get("billing") ? "billing" : "overview"); }
   const meta = user.user_metadata || {};
   let saved = {}; try { saved = JSON.parse(sessionStorage.getItem("inka_signup") || "{}"); } catch (e) {}
   draft = { name: "", kind: meta.kind || saved.kind || "print_shop", plan: meta.plan || saved.plan || "starter", look: "clean", brand_color: "#e0216f", sections: ["hero", "shop", "designer", "bulk"], blanks: ["#ffffff", "#1a1a1a", "#2f55c9"] };

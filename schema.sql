@@ -144,3 +144,11 @@ ALTER TABLE orders ADD COLUMN payment TEXT NOT NULL DEFAULT 'invoice';
 ALTER TABLE orders ADD COLUMN paid_at INTEGER;
 ALTER TABLE orders ADD COLUMN stripe_session TEXT;
 ALTER TABLE order_items ADD COLUMN image TEXT;
+
+-- Plan billing: shops pay Inkasaurus (added December 2026)
+ALTER TABLE shops ADD COLUMN stripe_customer TEXT;
+ALTER TABLE shops ADD COLUMN stripe_sub TEXT;
+ALTER TABLE shops ADD COLUMN sub_status TEXT;
+ALTER TABLE shops ADD COLUMN billing_interval TEXT;
+ALTER TABLE shops ADD COLUMN period_end INTEGER;
+ALTER TABLE shops ADD COLUMN cancel_at_end INTEGER NOT NULL DEFAULT 0;

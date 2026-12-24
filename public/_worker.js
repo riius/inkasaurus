@@ -201,7 +201,8 @@ function formBody(obj, prefix, out) {
   for (const [k, v] of Object.entries(obj)) {
     if (v === undefined || v === null) continue;
     const key = prefix ? `${prefix}[${k}]` : k;
-    if (typeof v === "object") formBody(v, key, out); else out.push(encodeURIComponent(key) + "=" + encodeURIComponent(String(v)));
+    if (Array.isArray(v)) v.forEach((x, i) => (typeof x === "object" ? formBody(x, `${key}[${i}]`, out) : out.push(encodeURIComponent(`${key}[${i}]`) + "=" + encodeURIComponent(String(x)))));
+    else if (typeof v === "object") formBody(v, key, out); else out.push(encodeURIComponent(key) + "=" + encodeURIComponent(String(v)));
   }
   return out.join("&");
 }
@@ -242,6 +243,50 @@ async function verifyStripeSig(secret, payload, header) {
 }
 async function markPaid(env, sessionId) {
   await env.DB.prepare("UPDATE orders SET payment = 'paid', paid_at = COALESCE(paid_at, ?), updated_at = ? WHERE stripe_session = ?").bind(now(), now(), sessionId).run();
+}
+
+
+/* ---------- plan billing (shops pay Inkasaurus) ---------- */
+const PLAN_CENTS = { starter: 7900, growth: 14900, pro: 24900 };
+const PLAN_NAMES = { starter: "Starter", growth: "Growth", pro: "Pro" };
+async function planPrice(env, plan, interval) {
+  const key = `inka_${plan}_${interval}`;
+  const found = await stripe(env, "GET", "/v1/prices", { lookup_keys: [key], active: "true", limit: 1 });
+  if (found.data && found.data[0]) return found.data[0].id;
+  const p = await stripe(env, "POST", "/v1/prices", {
+    currency: "usd", unit_amount: interval === "year" ? PLAN_CENTS[plan] * 10 : PLAN_CENTS[plan], recurring: { interval }, lookup_key: key,
+    product_data: { name: `Inkasaurus ${PLAN_NAMES[plan]}`, tax_code: "txcd_10103001" }
+  });
+  return p.id;
+}
+function subStatus(raw) {
+  if (raw === "active" || raw === "trialing") return "active";
+  if (raw === "past_due" || raw === "unpaid" || raw === "incomplete") return "past_due";
+  return "canceled";
+}
+async function syncSub(env, shopId, sub) {
+  const item = (sub.items && sub.items.data && sub.items.data[0]) || {};
+  const price = item.price || {};
+  const lk = /^inka_(starter|growth|pro)_(month|year)$/.exec(price.lookup_key || "");
+  const plan = lk ? lk[1] : (sub.metadata && PLAN_NAMES[sub.metadata.plan] ? sub.metadata.plan : null);
+  const interval = (price.recurring && price.recurring.interval) || (lk && lk[2]) || null;
+  const end = item.current_period_end || sub.current_period_end || null;
+  const status = subStatus(sub.status);
+  await env.DB.prepare(`UPDATE shops SET stripe_sub = ?, stripe_customer = COALESCE(?, stripe_customer), sub_status = ?, status = ?, plan = COALESCE(?, plan),
+      billing_interval = COALESCE(?, billing_interval), period_end = ?, cancel_at_end = ?, updated_at = ? WHERE id = ?`)
+    .bind(status === "canceled" ? null : sub.id, typeof sub.customer === "string" ? sub.customer : (sub.customer && sub.customer.id) || null, sub.status, status, plan,
+      interval, end ? end * 1000 : null, sub.cancel_at_period_end ? 1 : 0, now(), shopId).run();
+}
+/* A store stays open during its trial, while a plan is active, and through a short grace period if a card fails. */
+const shopOpen = (shop) => shop.status === "active" || shop.status === "past_due" || Number(shop.trial_ends_at) > Date.now();
+async function portalConfig(env) {
+  const list = await stripe(env, "GET", "/v1/billing_portal/configurations", { is_default: "true", active: "true", limit: 1 });
+  if (list.data && list.data[0]) return list.data[0].id;
+  const c = await stripe(env, "POST", "/v1/billing_portal/configurations", {
+    business_profile: { headline: "Manage your Inkasaurus plan" },
+    features: { invoice_history: { enabled: true }, payment_method_update: { enabled: true }, customer_update: { enabled: true, allowed_updates: ["email", "address"] }, subscription_cancel: { enabled: true, mode: "at_period_end" } }
+  });
+  return c.id;
 }
 
 /* ---------- email (Resend) ---------- */
@@ -428,6 +473,7 @@ async function api(req, env, path, ctx) {
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})$/)) && method === "GET") {
     const shop = await env.DB.prepare("SELECT * FROM shops WHERE slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
+    if (!shopOpen(shop)) return json({ paused: true, shop: { name: shop.name, slug: shop.slug } });
     const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
     const p = publicShop(shop);
     return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY) }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
@@ -443,8 +489,9 @@ async function api(req, env, path, ctx) {
   }
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/orders$/)) && method === "POST") {
     if (await limited(env, "order:" + ip, 20, 60)) return fail("Too many orders from this network. Try again in an hour.", 429);
-    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.stripe_account, s.payments_on, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
+    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.stripe_account, s.payments_on, s.status, s.trial_ends_at, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
+    if (!shopOpen(shop)) return fail("This store isn’t taking orders right now.", 403);
     const b = await readJson(req); if (!b) return fail("Bad request.");
     const name = str(b.name, 80), email = str(b.email, 254).toLowerCase(), phone = str(b.phone, 40), notes = str(b.notes, 1000);
     if (!name) return fail("Please enter your name.");
@@ -521,13 +568,85 @@ async function api(req, env, path, ctx) {
 
   /* ---------- Stripe webhook (payments and account updates on connected accounts) ---------- */
   if (path === "/api/stripe/webhook" && method === "POST") {
-    if (!env.STRIPE_WEBHOOK_SECRET) return fail("Webhook not set up.", 503);
-    const payload = await req.text();
-    if (!(await verifyStripeSig(env.STRIPE_WEBHOOK_SECRET, payload, req.headers.get("stripe-signature")))) return fail("Bad signature.", 400);
+    const secrets = [env.STRIPE_WEBHOOK_SECRET, env.STRIPE_BILLING_WEBHOOK_SECRET].filter(Boolean);
+    if (!secrets.length) return fail("Webhook not set up.", 503);
+    const payload = await req.text(), sigHeader = req.headers.get("stripe-signature");
+    let good = false; for (const sec of secrets) if (await verifyStripeSig(sec, payload, sigHeader)) { good = true; break; }
+    if (!good) return fail("Bad signature.", 400);
     const ev = JSON.parse(payload), obj = (ev.data && ev.data.object) || {};
     if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && obj.payment_status === "paid") await markPaid(env, obj.id);
+    if (/^customer\.subscription\.(created|updated|deleted)$/.test(ev.type) && obj.id) {
+      const sh = await env.DB.prepare("SELECT id FROM shops WHERE stripe_sub = ? OR id = ?").bind(obj.id, (obj.metadata && obj.metadata.shop_id) || "").first();
+      if (sh) await syncSub(env, sh.id, obj);
+    }
     if (ev.type === "account.updated" && obj.id) await env.DB.prepare("UPDATE shops SET payments_on = ? WHERE stripe_account = ?").bind(obj.charges_enabled ? 1 : 0, obj.id).run();
     return json({ received: true });
+  }
+
+
+  /* ---------- shop owner: their Inkasaurus plan ---------- */
+  if (path.startsWith("/api/billing")) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    let shop = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ?").bind(u.id).first();
+    if (!shop) return fail("Set up your store first.", 404);
+    const origin = new URL(req.url).origin;
+    const reload = async () => (shop = await env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(shop.id).first());
+    const view = () => ({ available: !!env.STRIPE_SECRET_KEY, plan: shop.plan, interval: shop.billing_interval, status: shop.status, sub_status: shop.sub_status,
+      subscribed: !!shop.stripe_sub, period_end: shop.period_end, cancel_at_end: !!shop.cancel_at_end, trial_ends_at: shop.trial_ends_at, open: shopOpen(shop),
+      prices: Object.fromEntries(Object.entries(PLAN_CENTS).map(([k, c]) => [k, { month: c, year: c * 10 }])) });
+    const wantPlan = (b) => (b && PLAN_NAMES[b.plan] && (b.interval === "month" || b.interval === "year") ? b : null);
+    try {
+      if (path === "/api/billing" && method === "GET") {
+        if (shop.stripe_sub && env.STRIPE_SECRET_KEY) {
+          try { await syncSub(env, shop.id, await stripe(env, "GET", "/v1/subscriptions/" + shop.stripe_sub)); await reload(); } catch (e) { console.error("sub sync", e.message); }
+        }
+        return json(view());
+      }
+      if (!env.STRIPE_SECRET_KEY) return fail("Paying for a plan isn’t switched on yet. Your trial keeps everything unlocked.", 503);
+      if (path === "/api/billing/checkout" && method === "POST") {
+        const b = wantPlan(await readJson(req)); if (!b) return fail("Pick a plan.");
+        if (shop.stripe_sub) return fail("You already have a plan. Use Switch plan instead.", 409);
+        const trialEnd = Math.floor(Number(shop.trial_ends_at) / 1000);
+        const sess = await stripe(env, "POST", "/v1/checkout/sessions", {
+          mode: "subscription", client_reference_id: shop.id, allow_promotion_codes: "true",
+          ...(shop.stripe_customer ? { customer: shop.stripe_customer } : { customer_email: u.email }),
+          line_items: [{ price: await planPrice(env, b.plan, b.interval), quantity: 1 }],
+          subscription_data: { metadata: { shop_id: shop.id, plan: b.plan }, ...(trialEnd - Date.now() / 1000 > 2 * 86400 + 600 ? { trial_end: trialEnd } : {}) },
+          metadata: { shop_id: shop.id, plan: b.plan },
+          success_url: origin + "/dashboard?billing=done&session={CHECKOUT_SESSION_ID}", cancel_url: origin + "/dashboard?billing=cancel"
+        });
+        return json({ url: sess.url });
+      }
+      if (path === "/api/billing/confirm" && method === "GET") {
+        const sid = str(new URL(req.url).searchParams.get("session"), 200);
+        if (!/^cs_[A-Za-z0-9_]{10,190}$/.test(sid)) return fail("Bad request.");
+        const sess = await stripe(env, "GET", "/v1/checkout/sessions/" + sid, { expand: ["subscription"] });
+        if (sess.client_reference_id !== shop.id) return fail("That checkout belongs to another shop.", 403);
+        if (sess.subscription && typeof sess.subscription === "object") { await syncSub(env, shop.id, sess.subscription); await reload(); }
+        return json(view());
+      }
+      if (path === "/api/billing/change" && method === "POST") {
+        const b = wantPlan(await readJson(req)); if (!b) return fail("Pick a plan.");
+        if (!shop.stripe_sub) return fail("Choose a plan first.", 409);
+        const sub = await stripe(env, "GET", "/v1/subscriptions/" + shop.stripe_sub);
+        const item = sub.items.data[0];
+        const upd = await stripe(env, "POST", "/v1/subscriptions/" + shop.stripe_sub, {
+          items: [{ id: item.id, price: await planPrice(env, b.plan, b.interval) }], proration_behavior: "create_prorations",
+          cancel_at_period_end: "false", metadata: { shop_id: shop.id, plan: b.plan }
+        });
+        await syncSub(env, shop.id, upd); await reload();
+        return json(view());
+      }
+      if (path === "/api/billing/portal" && method === "POST") {
+        if (!shop.stripe_customer) return fail("Choose a plan first.", 409);
+        const ps = await stripe(env, "POST", "/v1/billing_portal/sessions", { customer: shop.stripe_customer, return_url: origin + "/dashboard?billing=back", configuration: await portalConfig(env) });
+        return json({ url: ps.url });
+      }
+    } catch (e) {
+      console.error("billing", e.message);
+      return fail(e.stripe ? "Stripe said: " + e.message : "Something went wrong with billing. Try again.", 502);
+    }
   }
 
   /* ---------- shop owner: suppliers and payments ---------- */
@@ -664,7 +783,11 @@ async function api(req, env, path, ctx) {
     const row = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(u.id).first();
     const check = await hashPassword(String(b.password || "").slice(0, 200), row.password_salt);
     if (!safeEqual(check.hash, row.password_hash)) return fail("That password isn’t right.", 401);
-    const shop = await env.DB.prepare("SELECT id FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const shop = await env.DB.prepare("SELECT id, stripe_sub FROM shops WHERE owner_id = ?").bind(u.id).first();
+    if (shop && shop.stripe_sub && env.STRIPE_SECRET_KEY) {
+      try { await stripe(env, "DELETE", "/v1/subscriptions/" + shop.stripe_sub); }
+      catch (e) { console.error("cancel on delete", e.message); return fail("We couldn’t cancel your plan with Stripe, so nothing was deleted. Try again, or email hello@inkasaurus.com.", 502); }
+    }
     const q = [];
     if (shop) q.push(
       env.DB.prepare("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE shop_id = ?)").bind(shop.id),
