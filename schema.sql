@@ -182,3 +182,18 @@ CREATE TABLE IF NOT EXISTS coupons (
 );
 ALTER TABLE order_items ADD COLUMN design TEXT;
 ALTER TABLE order_items ADD COLUMN mockup_file_id TEXT;
+
+-- Online designer and proofs (added December 2026)
+ALTER TABLE products ADD COLUMN designer TEXT;
+CREATE TABLE IF NOT EXISTS proofs (
+  id          TEXT PRIMARY KEY,
+  order_id    TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  file_id     TEXT,
+  note        TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'changes')),
+  reply       TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  answered_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS proofs_order ON proofs (order_id);

@@ -37,8 +37,8 @@ h1{font-size:clamp(28px,6vw,40px);font-weight:850;margin-top:4px}
 h2{font-size:20px;font-weight:800;margin-bottom:12px}
 .li{display:grid;grid-template-columns:72px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .li:first-of-type{border-top:0}
-.pic{width:72px;height:72px;border-radius:10px;background:#eceae6;overflow:hidden;display:grid;place-items:center}
-.pic img{width:100%;height:100%;object-fit:cover}
+.pic{position:relative;width:72px;height:72px;border-radius:10px;background:#eceae6;overflow:hidden;display:grid;place-items:center}
+.pic img{width:100%;height:100%;object-fit:cover}.pic img+img{object-fit:fill}
 .li small{display:block;color:var(--sub);font-size:13.5px}
 .tot{display:grid;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
 .tot div{display:flex;justify-content:space-between;color:var(--sub)}.tot div.big{color:var(--fg);font-weight:800;font-size:18px;margin-top:4px}
@@ -70,6 +70,7 @@ const HEAD = { new: ["We got your order", "The shop is reviewing it and will be 
 const CARRIER = { usps: ["USPS", "https://tools.usps.com/go/TrackConfirmAction?tLabels="], ups: ["UPS", "https://www.ups.com/track?tracknum="], fedex: ["FedEx", "https://www.fedex.com/fedextrack/?trknbr="], dhl: ["DHL", "https://www.dhl.com/us-en/home/tracking/tracking-express.html?submit=1&tracking-id="] };
 const onColor = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 165 ? "#17171b" : "#fff"; };
 function itemPic(it) {
+  if (it.mockup_url && it.box) { const base = it.image || (Inka.CATALOG[it.blank] ? Inka.colorOf({ blank: it.blank }, it.color).img : ""); return `${base ? `<img src="${esc(base)}" alt="">` : ""}<img src="${esc(it.mockup_url)}" alt="Your design" style="position:absolute;left:${it.box.x}%;top:${it.box.y}%;width:${it.box.w}%;height:${it.box.h}%;object-fit:fill">`; }
   if (it.mockup_url) return `<img src="${esc(it.mockup_url)}" alt="">`;
   if (it.image) return `<img src="${esc(it.image)}" alt="">`;
   if (Inka.CATALOG[it.blank]) return `<img src="${esc(Inka.colorOf({ blank: it.blank }, it.color).img)}" alt="">`;
@@ -102,7 +103,33 @@ async function load() {
         <div class="big"><span>Total</span><span>${money(o.total_cents)}</span></div>
         <div><span>${delivery}</span><span>${o.payment === "paid" ? '<span class="pill">Paid</span>' : ""}</span></div></div>
     </section>`;
-  if (window.renderProofs && o.proofs && o.proofs.length) window.renderProofs(o, $("proofs"), token, load);
+  if (o.proofs && o.proofs.length) renderProofs(o, $("proofs"));
+}
+function renderProofs(o, host) {
+  const cur = o.proofs[0], older = o.proofs.slice(1);
+  const badge = (p) => p.status === "approved" ? '<span class="pill">Approved</span>' : p.status === "changes" ? '<span class="pill chg">Changes asked</span>' : '<span class="pill wait">Waiting for you</span>';
+  host.innerHTML = `<h2>${cur.status === "pending" ? "Your proof is ready" : "Proofs"}</h2>
+    <div class="proof"><div class="row" style="justify-content:space-between;align-items:center">${badge(cur)}<span class="note">Sent ${new Date(cur.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></div>
+      ${cur.url ? `<a href="${esc(cur.url)}" target="_blank" rel="noopener"><img src="${esc(cur.url)}" alt="Proof of your order"></a>` : ""}
+      ${cur.note ? `<p style="margin:0"><b>From the shop:</b> ${esc(cur.note)}</p>` : ""}
+      ${cur.reply && cur.status !== "pending" ? `<p style="margin:0"><b>You said:</b> ${esc(cur.reply)}</p>` : ""}
+      ${cur.status === "pending" ? `<div class="err" id="pferr" role="alert" hidden></div>
+        <div class="row"><button class="btn" type="button" id="pfok">Approve this proof</button><button class="btn ghost" type="button" id="pfno">Ask for changes</button></div>
+        <div id="pfbox" hidden style="display:grid;gap:8px"><label for="pfr" style="font-weight:650">What should change?</label><textarea id="pfr" maxlength="1000" placeholder="Make the logo bigger, use navy ink, move the text higher"></textarea><div class="row"><button class="btn" type="button" id="pfsend">Send to the shop</button></div></div>
+        <p class="note">Nothing prints until you approve.</p>` : ""}
+    </div>
+    ${older.map((p) => `<div class="proof"><div class="row" style="justify-content:space-between">${badge(p)}<span class="note">${new Date(p.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span></div>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="Earlier proof" style="max-height:200px"></a>` : ""}${p.reply ? `<p class="note">${esc(p.reply)}</p>` : ""}</div>`).join("")}`;
+  host.hidden = false;
+  if (cur.status !== "pending") return;
+  const answer = async (decision, reply, btn) => {
+    btn.disabled = true;
+    const r = await fetch(`/api/track/${token}/proofs/${cur.id}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision, reply }) }).then((x) => x.json()).catch(() => ({ error: "Check your connection and try again." }));
+    if (r.error) { btn.disabled = false; const e = $("pferr"); e.textContent = r.error.message || r.error; e.hidden = false; return; }
+    load();
+  };
+  $("pfok").onclick = (e) => answer("approve", "", e.currentTarget);
+  $("pfno").onclick = () => { $("pfbox").hidden = false; $("pfr").focus(); };
+  $("pfsend").onclick = (e) => { const v = $("pfr").value.trim(); if (v.length < 3) { const er = $("pferr"); er.textContent = "Tell the shop what you’d like changed."; er.hidden = false; return; } answer("changes", v, e.currentTarget); };
 }
 load();
 }

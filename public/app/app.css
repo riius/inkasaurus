@@ -248,3 +248,11 @@ a{color:inherit}
 
 .otot{display:grid;gap:6px;margin-top:10px}.otot div{display:flex;justify-content:space-between;color:var(--mute)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* designer and proofs in the dashboard */
+.dzbox{position:absolute;outline:2px dashed var(--m);outline-offset:0;pointer-events:none;margin:14px}
+.dzfiles{display:grid;gap:6px;margin-top:12px;padding:12px;border-radius:10px;background:var(--soft);font-size:14px}
+.dzfiles div{display:grid;gap:2px}.dzfiles a{font-weight:650}
+.proofs{display:grid;gap:12px;margin-top:8px}
+.proof{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:start}
+.proof img{width:84px;height:84px;object-fit:contain;background:#f1efeb;border-radius:10px}

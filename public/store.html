@@ -95,6 +95,37 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 .opt input{margin:3px 0 0;accent-color:var(--b);width:18px;height:18px;flex:none}
 .opt span{display:grid}.opt small{color:var(--sub);font-size:13.5px}
 .tots{display:grid;gap:4px}
+.pic img.dz-print{position:absolute;object-fit:fill;inset:auto}
+.dz-stage{position:relative;aspect-ratio:1/1;border-radius:18px;overflow:hidden;background:#eceae6;touch-action:none;outline:none}
+.dz-stage:focus-visible{box-shadow:0 0 0 3px var(--b)}
+.dz-shirt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}
+.dz-area{position:absolute;outline:1.5px dashed color-mix(in srgb,var(--b) 75%,transparent);outline-offset:0}
+.dz-area.has{outline-color:color-mix(in srgb,var(--fg) 25%,transparent)}
+.dz-clip{position:absolute;inset:0}
+.dz-tag{position:absolute;left:0;bottom:calc(100% + 6px);font-size:11.5px;font-weight:700;color:var(--b);background:#fff;border-radius:6px;padding:2px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.dz-l{position:absolute;cursor:grab;user-select:none;touch-action:none}
+.dz-l img{width:100%;height:100%;display:block;pointer-events:none}
+.dz-l.on{outline:2px solid var(--b);outline-offset:2px}
+.dz-t{white-space:nowrap;line-height:1.2}
+.dz-h{position:absolute;right:-9px;bottom:-9px;width:18px;height:18px;border-radius:5px;background:#fff;border:2px solid var(--b);cursor:nwse-resize}
+.dz-tools{display:grid;gap:10px;margin-top:18px;padding:16px;border:1.5px solid var(--line);border-radius:14px}
+.dz-head{display:grid}.dz-head span{color:var(--sub);font-size:14px}
+.dz-btns{display:flex;gap:8px;flex-wrap:wrap}
+.dz-btn{display:inline-flex;align-items:center;min-height:42px;padding:0 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--fg);font:650 14.5px inherit;font-family:inherit;cursor:pointer}
+.dz-btn:hover{border-color:var(--fg)}
+.dz-layers{display:grid;gap:8px}
+.dz-row{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:6px 8px}
+.dz-row.on{border-color:var(--b)}
+.dz-pick{flex:1;display:flex;gap:10px;align-items:center;background:none;border:0;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.dz-pick img{width:40px;height:40px;object-fit:contain;background:#f1efeb;border-radius:6px}
+.dz-pick span{display:grid;font-weight:650;font-size:14px}.dz-pick em{font-style:normal;font-weight:500;color:var(--sub);font-size:12.5px}.dz-pick em.warn{color:#b42318}
+.dz-trow input.dz-text{flex:1;min-height:38px;border:1.5px solid var(--line);border-radius:8px;padding:0 10px;font:inherit;background:var(--bg);color:var(--fg)}
+.dz-trow select{min-height:38px;border:1.5px solid var(--line);border-radius:8px;font:inherit;font-size:13.5px;max-width:130px;background:var(--bg);color:var(--fg)}
+.dz-trow input[type=color]{width:38px;height:38px;border:1.5px solid var(--line);border-radius:8px;padding:2px;background:none}
+.dz-x{background:none;border:0;color:var(--sub);font:600 13px inherit;font-family:inherit;cursor:pointer;text-decoration:underline;padding:4px}
+.dz-msg{margin:0;font-size:13.5px;color:var(--sub);min-height:1em}.dz-msg.bad{color:#b42318}
+.pd .dz-stage{position:sticky;top:84px}
+@media(max-width:820px){.pd .dz-stage{position:relative;top:auto}.dz-trow{flex-wrap:wrap}.dz-trow input.dz-text{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -104,6 +135,7 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 
 <script src="app/app.js"></script>
 <script src="app/blocks.js"></script>
+<script src="app/designer.js"></script>
 <script>
 {
 const $ = (id) => document.getElementById(id);
@@ -115,9 +147,10 @@ const CK = "inka_cart_" + slug;
 try { cart = JSON.parse(sessionStorage.getItem(CK) || "[]"); } catch (e) {}
 const saveCart = () => { try { sessionStorage.setItem(CK, JSON.stringify(cart)); } catch (e) {} };
 const imgPath = (n) => "img/" + n + ".webp";
-function pic(p, color) {
-  const sp = Inka.spec(p), c = Inka.colorOf(p, color);
-  return `<div class="pic${sp.tote ? " tote" : ""}"><img src="${esc(c.img)}" alt="${esc(p.name)} in ${esc(c.name)}">${p.art_url ? `<img class="u" src="${esc(p.art_url)}" alt="">` : ""}</div>`;
+function pic(p, color, item) {
+  const sp = Inka.spec(p), c = Inka.colorOf(p, color), d = item && item.preview;
+  const over = d ? `<img class="dz-print" src="${esc(d.print_url)}" alt="" style="left:${d.box.x}%;top:${d.box.y}%;width:${d.box.w}%;height:${d.box.h}%">` : p.art_url ? `<img class="u" src="${esc(p.art_url)}" alt="">` : "";
+  return `<div class="pic${sp.tote ? " tote" : ""}"><img src="${esc(c.img)}" alt="${esc(p.name)} in ${esc(c.name)}">${over}</div>`;
 }
 const fromPrice = (p) => money(Inka.unitPrice(p.price_cents, 144));
 
@@ -150,30 +183,46 @@ function product(id) {
   render(`<div class="wrap"><button class="back" type="button" id="bk">← All products</button><div class="pd"><div id="ppic">${pic(p, color)}</div><div>
     <h1>${esc(p.name)}</h1><div style="color:var(--sub);margin-top:6px">${esc(sp.name)}${sp.sub ? " · " + esc(sp.sub) : ""}</div>${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
     ${p.colors.length > 1 ? `<span class="lbl">Color</span><div class="cols" id="cols">${p.colors.map((c) => { const co = Inka.colorOf(p, c); return `<button type="button" data-c="${esc(c)}" aria-pressed="${c === color}"><i style="background:${esc(co.hex)}"></i>${esc(co.name)}</button>`; }).join("")}</div>` : `<span class="lbl">Color: ${esc(Inka.colorOf(p, color).name)}</span>`}
+    ${p.designer ? '<div id="dtools"></div>' : ""}
     <span class="lbl" id="szl">Quantity by size</span><div class="sizes" id="szg" role="group" aria-labelledby="szl">${sizeGrid()}</div>
     <div class="sum" id="sum"></div><div class="err" id="perr" role="alert" hidden></div>
     <button class="btn" type="button" id="add" style="width:100%;margin-top:14px">Add to cart</button></div></div></div>`);
   const sum = () => {
     const qty = Object.values(sizes).reduce((a, n) => a + n, 0), unit = Inka.unitPrice(p.price_cents, Math.max(qty, 1));
-    const next = Inka.TIERS.slice().reverse().find((t) => t[0] > qty);
+    const next = Inka.TIERS.slice().reverse().find((t) => t[0] > qty && t[1] > 0);
     $("sum").innerHTML = `<div class="row"><span>${qty || 0} ${qty === 1 ? "piece" : "pieces"} × ${money(unit)}</span><span class="big">${money(unit * qty)}</span></div>${next ? `<small>Order ${next[0] - qty} more for ${Math.round(next[1] * 100)}% off each.</small>` : `<small>Best price unlocked.</small>`}`;
   };
   sum();
+  let dz = null;
+  if (p.designer && window.InkaDesigner) {
+    const cc = Inka.colorOf(p, color);
+    dz = InkaDesigner.mount($("ppic"), $("dtools"), { box: p.designer.box, inches: p.designer.inches, image: cc.img, alt: `${p.name} in ${cc.name}`, dark: /^#([0-5][0-9a-f]){3}$/i.test(cc.hex || ""), upload: (data) => Inka.api.uploadCustomerArt(slug, data) });
+  }
   $("szg").oninput = (e) => { const inp = e.target.closest("[data-s]"); if (!inp) return; sizes[inp.dataset.s] = Math.max(0, Math.min(5000, parseInt(inp.value, 10) || 0)); sum(); };
   const cols = $("cols"); if (cols) cols.onclick = (e) => {
     const b = e.target.closest("[data-c]"); if (!b) return;
     const before = Inka.colorOf(p, color).sizes.join("|"), keep = { ...sizes };
-    color = b.dataset.c; cols.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); $("ppic").innerHTML = pic(p, color);
+    color = b.dataset.c; cols.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    if (dz) { const cc = Inka.colorOf(p, color); dz.setImage(cc.img, `${p.name} in ${cc.name}`); } else $("ppic").innerHTML = pic(p, color);
     if (Inka.colorOf(p, color).sizes.join("|") !== before) { $("szg").innerHTML = sizeGrid(); sum(); }
     else sizes = keep;
   };
   $("bk").onclick = () => { history.pushState({}, "", location.pathname + location.search); home(); };
-  $("add").onclick = () => {
+  $("add").onclick = async () => {
     const qty = Object.values(sizes).reduce((a, n) => a + n, 0);
     if (!qty) { $("perr").textContent = "Enter a quantity for at least one size."; $("perr").hidden = false; return; }
     const clean = Object.fromEntries(Object.entries(sizes).filter(([, n]) => n));
-    const same = cart.find((i) => i.product_id === p.id && i.color === color);
-    if (same) { for (const [k, n] of Object.entries(clean)) same.sizes[k] = (same.sizes[k] || 0) + n; same.qty += qty; } else cart.push({ product_id: p.id, color, sizes: clean, qty });
+    if (dz && dz.count()) {
+      const btn = $("add"); btn.disabled = true; btn.textContent = "Saving your design…"; $("perr").hidden = true;
+      try {
+        const d = await dz.exportPrint();
+        cart.push({ product_id: p.id, color, sizes: clean, qty, design: d.design, preview: { print_url: d.print_url, box: p.designer.box } });
+      } catch (err) { btn.disabled = false; btn.textContent = "Add to cart"; $("perr").textContent = err.message; $("perr").hidden = false; return; }
+      btn.disabled = false; btn.textContent = "Add to cart";
+    } else {
+      const same = cart.find((i) => i.product_id === p.id && i.color === color && !i.design);
+      if (same) { for (const [k, n] of Object.entries(clean)) same.sizes[k] = (same.sizes[k] || 0) + n; same.qty += qty; } else cart.push({ product_id: p.id, color, sizes: clean, qty });
+    }
     saveCart(); openCart(false);
   };
   scrollTo(0, 0);
@@ -233,7 +282,7 @@ function openCart(custom) {
   const d = $("drawer"), total = cart.reduce((a, i) => a + lineTotal(i), 0);
   d.innerHTML = `<div class="top"><h2 style="font-size:22px">${custom ? "Request a quote" : "Your cart"}</h2><button type="button" id="cx">Close</button></div>
     <form class="body" id="co" novalidate>
-      ${custom ? "" : cart.length ? cart.map((i, n) => { const p = products.find((x) => x.id === i.product_id); return `<div class="li">${pic(p, i.color)}<div><b>${esc(p.name)}</b><small>${esc(Inka.colorOf(p, i.color).name)} · ${Object.entries(i.sizes).map(([k, v]) => `${esc(k)} × ${v}`).join(", ")}</small><button type="button" class="x" data-rm="${n}">Remove</button></div><b>${money(lineTotal(i))}</b></div>`; }).join("") : `<p style="color:var(--sub)">Your cart is empty.</p>`}
+      ${custom ? "" : cart.length ? cart.map((i, n) => { const p = products.find((x) => x.id === i.product_id); return `<div class="li">${pic(p, i.color, i)}<div><b>${esc(p.name)}${i.design ? ' <span style="font-weight:600;color:var(--sub);font-size:13px">· your design</span>' : ""}</b><small>${esc(Inka.colorOf(p, i.color).name)} · ${Object.entries(i.sizes).map(([k, v]) => `${esc(k)} × ${v}`).join(", ")}</small><button type="button" class="x" data-rm="${n}">Remove</button></div><b>${money(lineTotal(i))}</b></div>`; }).join("") : `<p style="color:var(--sub)">Your cart is empty.</p>`}
       ${custom || cart.length ? `<div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:12px">
         <div class="f"><label for="cn">Your name</label><input id="cn" autocomplete="name" maxlength="80"></div>
         <div class="f"><label for="ce">Email</label><input id="ce" type="email" autocomplete="email" maxlength="254"></div>

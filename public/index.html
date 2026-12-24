@@ -596,7 +596,7 @@ const ROWS=[
  ['var(--c)','doc','Order emails','New-order alerts for you, plus confirmation and shipping emails for your customers.',1],
  ['var(--c)','box','Shipping and sales tax','Flat-rate shipping, free shipping over an amount, local pickup and your sales tax rate, added at checkout.',1],
  ['var(--m)','card','Payments','Customers pay by card through Stripe, paid out straight to your bank, with no extra Inkasaurus fee.',1],
- ['#d9a800','pen','Online designer and proofs','Customers design on real mockups, then approve the proof online. The signed file goes straight onto the job.',0],
+ ['#d9a800','pen','Online designer and proofs','Customers upload artwork and add text right on the shirt, with a warning when a picture is too small to print sharp. You send a proof, they approve it online, and the print file is ready to download.',1],
  ['var(--ink)','doc','Order tracking','A private page for every order, with its status, proofs to approve and the tracking number.',1],
  ['var(--c)','shelf','Inventory tracking','Blanks, inks, thread and supplies counted as jobs use them, with low-stock alerts before you run out.',0],
  ['var(--m)','store','Stores for every team and event','A separate store for each school, team, business and fundraiser, with its own products and deadline.',0],
@@ -609,7 +609,7 @@ $('rows').innerHTML=ROWS.map(r=>`<li class="rowi" style="--pc:${r[0]}"><span cla
 
 /* ---------- Pricing ---------- */
 const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const SOON=new Set(['designer','domain','staff']);
+const SOON=new Set(['domain','staff']);
 const soonTag=k=>k&&SOON.has(k)?' <em class="soon-t">Soon</em>':'';
 const PLANS=[
  {n:'Starter',f:'For small and new shops',m:79,staff:'3',stores:'1',on:[['Drag-and-drop store builder'],['Card payments, no Inkasaurus fee'],['S&S Activewear catalog and stock'],['Online designer and proofs','designer'],['Order tracking for customers','tracking'],['Coupons and discount codes','coupons'],['Email support']]},

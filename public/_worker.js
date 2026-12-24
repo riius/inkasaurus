@@ -121,7 +121,7 @@ function cleanShop(b) {
 
 
 function publicProduct(p) {
-  return { id: p.id, name: p.name, description: p.description, blank: p.blank, colors: JSON.parse(p.colors), price_cents: p.price_cents, art_url: p.art_file_id ? "/api/files/" + p.art_file_id : null, active: p.active === undefined ? 1 : p.active, supplier: p.supplier ? JSON.parse(p.supplier) : null };
+  return { id: p.id, name: p.name, description: p.description, blank: p.blank, colors: JSON.parse(p.colors), price_cents: p.price_cents, art_url: p.art_file_id ? "/api/files/" + p.art_file_id : null, active: p.active === undefined ? 1 : p.active, supplier: p.supplier ? JSON.parse(p.supplier) : null, designer: designerView(p.designer) };
 }
 function cleanProduct(b, isNew) {
   const name = str(b.name, 80), description = str(b.description, 600);
@@ -134,7 +134,8 @@ function cleanProduct(b, isNew) {
   const price = Math.round(Number(b.price_cents));
   if (!(price >= 100 && price <= 100000)) return { error: "Set a price between $1 and $1,000." };
   if (supplier) supplier.colors = supplier.colors.filter((c) => colors.includes(c.name));
-  return { data: { name, description, blank: b.blank, colors: JSON.stringify(colors), price_cents: price, supplier: supplier ? JSON.stringify(supplier) : null } };
+  const designer = cleanDesigner(b.designer);
+  return { data: { name, description, blank: b.blank, colors: JSON.stringify(colors), price_cents: price, supplier: supplier ? JSON.stringify(supplier) : null, designer: designer ? JSON.stringify(designer) : null } };
 }
 async function saveArt(env, shopId, dataUrl) {
   const m = typeof dataUrl === "string" && dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
@@ -357,8 +358,52 @@ function totalsText(q, cfg) {
   return [`Subtotal: ${usd(q.subtotal)}`, q.discount ? `Discount${q.code ? " (" + q.code + ")" : ""}: -${usd(q.discount)}` : "", q.method === "ship" ? `Shipping: ${q.shipping ? usd(q.shipping) : "Free"}` : "", q.tax ? `${cfg.tax_label}: ${usd(q.tax)}` : "", `Total: ${usd(q.total)}`].filter(Boolean).join("\n");
 }
 
-async function prepDesigns(env, shop, items) { return { list: items.map(() => null) }; }
-async function trackProofs(env, orderId) { return []; }
+
+/* ---------- online designer: print areas and saved designs ---------- */
+const PRINT_AREAS = {
+  full: { label: "Full front", x: 32, y: 26, w: 36, h: 44, in: 12 }, chest: { label: "Center chest", x: 36, y: 27, w: 28, h: 22, in: 10 },
+  left: { label: "Left chest", x: 54, y: 26, w: 10, h: 10, in: 4 }, hoodie: { label: "Hoodie front", x: 35, y: 33, w: 30, h: 24, in: 11 },
+  tote: { label: "Tote bag", x: 31, y: 46, w: 38, h: 36, in: 12 }
+};
+function cleanDesigner(d) {
+  if (!d || !d.on) return null;
+  const area = PRINT_AREAS[d.area] ? d.area : "full";
+  return { on: true, area, inches: Math.min(20, Math.max(2, Math.round((Number(d.inches) || PRINT_AREAS[area].in) * 2) / 2)) };
+}
+function designerView(raw) {
+  let d = null; try { d = raw ? JSON.parse(raw) : null; } catch (e) {}
+  if (!d || !d.on) return null;
+  const a = PRINT_AREAS[d.area] || PRINT_AREAS.full;
+  return { on: true, area: d.area, inches: d.inches || a.in, box: { x: a.x, y: a.y, w: a.w, h: a.h } };
+}
+const num01 = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.min(1.5, Math.max(-0.5, Math.round(n * 10000) / 10000)) : 0; };
+async function prepDesigns(env, shop, items) {
+  const list = [];
+  for (const x of items) {
+    const d = x.design;
+    if (!d) { list.push(null); continue; }
+    const dv = designerView(x.prod.designer);
+    if (!dv) return { error: x.prod.name + " can’t be customized." };
+    if (typeof d !== "object" || !Array.isArray(d.layers) || !d.layers.length || d.layers.length > 6) return { error: "Your design for " + x.prod.name + " looks empty. Add artwork or text first." };
+    const ids = [str(d.print, 36)];
+    const layers = d.layers.map((l) => {
+      const base = { x: num01(l.x), y: num01(l.y), w: num01(l.w), h: num01(l.h), r: Math.max(-180, Math.min(180, Math.round(Number(l.r) || 0))) };
+      if (l.t === "img") { ids.push(str(l.file, 36)); return { t: "img", file: str(l.file, 36), px: Math.max(1, Math.min(20000, parseInt(l.px, 10) || 1)), ...base }; }
+      return { t: "text", text: str(l.text, 60), font: /^[A-Za-z0-9 ]{2,40}$/.test(l.font || "") ? l.font : "Archivo", color: /^#[0-9a-f]{6}$/i.test(l.color || "") ? l.color : "#111111", weight: l.weight === 400 ? 400 : 800, ...base };
+    }).filter((l) => l.t === "img" || l.text);
+    if (!layers.length) return { error: "Your design for " + x.prod.name + " looks empty." };
+    if (ids.some((id) => !/^[a-f0-9-]{36}$/.test(id))) return { error: "Please upload your artwork again." };
+    const found = await env.DB.prepare(`SELECT COUNT(DISTINCT id) AS n FROM files WHERE shop_id = ? AND id IN (${ids.map(() => "?").join(",")})`).bind(shop.id, ...ids).first();
+    if (found.n !== new Set(ids).size) return { error: "Please upload your artwork again." };
+    list.push({ design: { area: dv.area, box: dv.box, inches: dv.inches, layers, print: ids[0] }, mockup: ids[0] });
+  }
+  return { list };
+}
+async function trackProofs(env, orderId) {
+  const { results } = await env.DB.prepare("SELECT id, file_id, note, status, reply, created_at, answered_at FROM proofs WHERE order_id = ? ORDER BY created_at DESC").bind(orderId).all();
+  return results.map((p) => ({ id: p.id, url: p.file_id ? "/api/files/" + p.file_id : null, note: p.note, status: p.status, reply: p.reply, created_at: p.created_at, answered_at: p.answered_at }));
+}
+
 
 /* ---------- email (Resend) ---------- */
 async function sendMail(env, { to, subject, text, replyTo }) {
@@ -545,7 +590,7 @@ async function api(req, env, path, ctx) {
     const shop = await env.DB.prepare("SELECT * FROM shops WHERE slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
     if (!shopOpen(shop)) return json({ paused: true, shop: { name: shop.name, slug: shop.slug } });
-    const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
+    const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier, designer FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
     const p = publicShop(shop);
     return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
         coupons: !!(await env.DB.prepare("SELECT 1 FROM coupons WHERE shop_id = ? AND active = 1 LIMIT 1").bind(shop.id).first()) }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
@@ -640,12 +685,40 @@ async function api(req, env, path, ctx) {
     return json({ order: { number, total_cents: q.total, track_url: trackUrl }, checkout_url, payment_note });
   }
 
+  /* ---------- customers: artwork uploads for the designer ---------- */
+  if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/upload$/)) && method === "POST") {
+    if (await limited(env, "cupload:" + ip, 60, 60)) return fail("Too many uploads from this network. Try again in an hour.", 429);
+    const shop = await env.DB.prepare("SELECT id, status, trial_ends_at FROM shops WHERE slug = ?").bind(m[1]).first();
+    if (!shop || !shopOpen(shop)) return fail("We couldn’t find that store.", 404);
+    const b = await readJson(req); if (!b) return fail("Bad request.");
+    const f = await saveArt(env, shop.id, b.data); if (f.error) return fail(f.error);
+    return json({ id: f.id, url: "/api/files/" + f.id });
+  }
+  if ((m = path.match(/^\/api\/track\/([A-Za-z0-9_-]{20,40})\/proofs\/([a-f0-9-]{36})$/)) && method === "POST") {
+    if (await limited(env, "proof:" + ip, 30, 60)) return fail("Too many requests. Wait a few minutes.", 429);
+    const o = await env.DB.prepare("SELECT o.id, o.number, o.status, o.shop_id, s.name AS shop_name, u.email AS owner_email, c.name AS customer, c.email FROM orders o JOIN shops s ON s.id = o.shop_id JOIN users u ON u.id = s.owner_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?").bind(m[1]).first();
+    if (!o) return fail("Order not found.", 404);
+    const p = await env.DB.prepare("SELECT id, status FROM proofs WHERE id = ? AND order_id = ?").bind(m[2], o.id).first();
+    if (!p) return fail("Proof not found.", 404);
+    if (p.status !== "pending") return fail("You already answered this proof.", 409);
+    const b = await readJson(req); if (!b) return fail("Bad request.");
+    const approve = b.decision === "approve", reply = str(b.reply, 1000);
+    if (!approve && reply.length < 3) return fail("Tell the shop what you’d like changed.");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE proofs SET status = ?, reply = ?, answered_at = ? WHERE id = ?").bind(approve ? "approved" : "changes", reply, now(), p.id),
+      ...(approve && (o.status === "new" || o.status === "proof_sent") ? [env.DB.prepare("UPDATE orders SET status = 'approved', updated_at = ? WHERE id = ?").bind(now(), o.id)] : [])
+    ]);
+    later(sendMail(env, { to: o.owner_email, replyTo: o.email, subject: approve ? `Proof approved for order #${o.number}` : `Changes requested on order #${o.number}`,
+      text: `${o.customer} ${approve ? "approved the proof" : "asked for changes"} on order #${o.number}.${reply ? "\n\nTheir note:\n" + reply : ""}\n\nOpen the order: ${new URL(req.url).origin}/dashboard` }));
+    return json({ ok: true });
+  }
+
   /* ---------- public order tracking (private link per order) ---------- */
   if ((m = path.match(/^\/api\/track\/([A-Za-z0-9_-]{20,40})$/)) && method === "GET") {
     if (await limited(env, "track:" + ip, 300, 60)) return fail("Too many requests. Wait a minute.", 429);
     const o = await env.DB.prepare(`SELECT o.*, s.name AS shop_name, s.slug, s.brand_color, s.checkout, s.layout, c.name AS customer FROM orders o JOIN shops s ON s.id = o.shop_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?`).bind(m[1]).first();
     if (!o) return fail("We couldn’t find that order. Check the link in your email.", 404);
-    const { results } = await env.DB.prepare("SELECT product_name, color, sizes, qty, unit_cents, image, blank, mockup_file_id FROM order_items WHERE order_id = ?").bind(o.id).all();
+    const { results } = await env.DB.prepare("SELECT product_name, color, sizes, qty, unit_cents, image, blank, mockup_file_id, design FROM order_items WHERE order_id = ?").bind(o.id).all();
     const cfg = checkoutCfg(o);
     let color = o.brand_color; try { const L = JSON.parse(o.layout || "{}"); if (L.theme && /^#[0-9a-f]{6}$/i.test(L.theme.color)) color = L.theme.color; } catch (e) {}
     const proofs = await trackProofs(env, o.id);
@@ -654,7 +727,7 @@ async function api(req, env, path, ctx) {
       subtotal_cents: o.subtotal_cents ?? o.total_cents, discount_cents: o.discount_cents || 0, shipping_cents: o.shipping_cents || 0, tax_cents: o.tax_cents || 0, total_cents: o.total_cents, tax_label: cfg.tax_label, coupon_code: o.coupon_code,
       ship_method: o.ship_method, pickup_note: o.ship_method === "pickup" ? cfg.pickup_note : "", city: o.ship_address ? (JSON.parse(o.ship_address).city + ", " + JSON.parse(o.ship_address).state) : "",
       tracking_number: o.tracking_number, carrier: o.carrier,
-      items: results.map((r) => ({ name: r.product_name, color: r.color, sizes: JSON.parse(r.sizes), qty: r.qty, unit_cents: r.unit_cents, image: r.image, blank: r.blank, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null })),
+      items: results.map((r) => ({ name: r.product_name, color: r.color, sizes: JSON.parse(r.sizes), qty: r.qty, unit_cents: r.unit_cents, image: r.image, blank: r.blank, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null, box: r.design ? (JSON.parse(r.design).box || null) : null })),
       proofs
     }, shop: { name: o.shop_name, slug: o.slug, color } });
   }
@@ -903,6 +976,7 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM products WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM supplier_accounts WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM coupons WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM proofs WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM files WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM shops WHERE id = ?").bind(shop.id));
     q.push(
@@ -930,8 +1004,8 @@ async function api(req, env, path, ctx) {
       const t = now(), id = crypto.randomUUID();
       let art = null;
       if (b.art) { const f = await saveArt(env, shop.id, b.art); if (f.error) return fail(f.error); art = f.id; }
-      await env.DB.prepare("INSERT INTO products (id, shop_id, name, description, blank, colors, price_cents, art_file_id, active, created_at, updated_at, supplier) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
-        .bind(id, shop.id, c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, t, t, c.data.supplier).run();
+      await env.DB.prepare("INSERT INTO products (id, shop_id, name, description, blank, colors, price_cents, art_file_id, active, created_at, updated_at, supplier, designer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)")
+        .bind(id, shop.id, c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, t, t, c.data.supplier, c.data.designer).run();
       return json({ product: publicProduct(await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first()) });
     }
     if ((m = path.match(/^\/api\/products\/([a-f0-9-]{36})$/))) {
@@ -944,8 +1018,8 @@ async function api(req, env, path, ctx) {
         let art = prod.art_file_id;
         if (b.art) { const f = await saveArt(env, shop.id, b.art); if (f.error) return fail(f.error); art = f.id; }
         const active = "active" in b ? (b.active ? 1 : 0) : prod.active;
-        await env.DB.prepare("UPDATE products SET name = ?, description = ?, blank = ?, colors = ?, price_cents = ?, art_file_id = ?, active = ?, updated_at = ?, supplier = ? WHERE id = ?")
-          .bind(c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, active, now(), c.data.supplier, prod.id).run();
+        await env.DB.prepare("UPDATE products SET name = ?, description = ?, blank = ?, colors = ?, price_cents = ?, art_file_id = ?, active = ?, updated_at = ?, supplier = ?, designer = ? WHERE id = ?")
+          .bind(c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, active, now(), c.data.supplier, c.data.designer, prod.id).run();
         return json({ product: publicProduct(await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(prod.id).first()) });
       }
     }
@@ -954,6 +1028,25 @@ async function api(req, env, path, ctx) {
         "SELECT o.id, o.number, o.status, o.payment, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
       ).bind(shop.id).all();
       return json({ orders: results });
+    }
+    if ((m = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/proofs$/)) && method === "POST") {
+      const o = await env.DB.prepare("SELECT o.*, c.name AS customer, c.email FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ? AND o.shop_id = ?").bind(m[1], shop.id).first();
+      if (!o) return fail("Order not found.", 404);
+      if (await limited(env, "proofsend:" + shop.id, 60, 60)) return fail("Too many proofs sent. Try again in an hour.", 429);
+      const b = await readJson(req); if (!b) return fail("Bad request.");
+      let fileId = null;
+      if (b.data) { const f = await saveArt(env, shop.id, b.data); if (f.error) return fail(f.error); fileId = f.id; }
+      else if (b.file && /^[a-f0-9-]{36}$/.test(b.file) && (await env.DB.prepare("SELECT 1 FROM files WHERE id = ? AND shop_id = ?").bind(b.file, shop.id).first())) fileId = b.file;
+      if (!fileId) return fail("Add a proof image first.");
+      await env.DB.prepare("UPDATE proofs SET status = 'changes', reply = CASE WHEN reply = '' THEN '(replaced by a newer proof)' ELSE reply END WHERE order_id = ? AND status = 'pending'").bind(o.id).run();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO proofs (id, order_id, shop_id, file_id, note, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)").bind(crypto.randomUUID(), o.id, shop.id, fileId, str(b.note, 1000), now()),
+        env.DB.prepare("UPDATE orders SET status = 'proof_sent', updated_at = ? WHERE id = ? AND status IN ('new', 'proof_sent', 'approved')").bind(now(), o.id)
+      ]);
+      const trackUrl = o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : "";
+      later(sendMail(env, { to: o.email, replyTo: u.email, subject: `Your proof for order #${o.number} from ${shop.name} is ready`,
+        text: `Hi ${o.customer},\n\n${shop.name} sent a proof for order #${o.number}. Take a look and approve it, or ask for changes:\n${trackUrl}${b.note ? "\n\nNote from the shop:\n" + str(b.note, 1000) : ""}\n\nNothing prints until you approve.` }));
+      return json({ ok: true });
     }
     if ((m = path.match(/^\/api\/orders\/([a-f0-9-]{36})$/))) {
       const o = await env.DB.prepare("SELECT o.*, c.name AS customer, c.email, c.phone FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ? AND o.shop_id = ?").bind(m[1], shop.id).first();
@@ -980,7 +1073,7 @@ async function api(req, env, path, ctx) {
       return json({ order: { id: o.id, number: o.number, status: o.status, payment: o.payment, paid_at: o.paid_at, total_cents: o.total_cents, notes: o.notes, created_at: o.created_at, customer: o.customer, email: o.email, phone: o.phone,
         subtotal_cents: o.subtotal_cents ?? o.total_cents, discount_cents: o.discount_cents || 0, shipping_cents: o.shipping_cents || 0, tax_cents: o.tax_cents || 0, tax_label: cfgO.tax_label, coupon_code: o.coupon_code,
         ship_method: o.ship_method, ship_address: o.ship_address ? JSON.parse(o.ship_address) : null, tracking_number: o.tracking_number, carrier: o.carrier,
-        track_url: o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : null,
+        track_url: o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : null, proofs: await trackProofs(env, o.id),
         items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes), design: r.design ? JSON.parse(r.design) : null, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null })) } });
     }
     if (path === "/api/checkout") {

@@ -131,6 +131,10 @@ function wizard(isNew) {
 const C = Inka.CATALOG, money = Inka.money;
 function storeUrl() { return Inka.live ? location.origin + "/s/" + shop.slug : new URL("store.html?s=" + encodeURIComponent(shop.slug), location.href).href; }
 function storeLabel() { return Inka.live ? location.host + "/s/" + shop.slug : "store.html?s=" + shop.slug; }
+function designPic(it) {
+  const b = it.design.box, base = it.image || (Inka.CATALOG[it.blank] ? Inka.colorOf({ blank: it.blank }, it.color).img : "");
+  return `<div class="pt" style="background:#eceae6;position:relative">${base ? `<img src="${esc(base)}" alt="">` : ""}<img src="${esc(it.mockup_url)}" alt="Customer design" style="position:absolute;left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%;object-fit:fill"></div>`;
+}
 function prodPic(prod, color, art) {
   const c = Inka.colorOf(prod, color), dk = /^#([0-4][0-9a-f]){3}$/i.test(c.hex || "");
   return `<div class="pt${Inka.spec(prod).tote ? " tote" : ""}${dk ? " dk" : ""}" style="background:#eceae6"><img src="${esc(c.img)}" alt="">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
@@ -216,6 +220,9 @@ function editProduct(p) {
   view = "product-edit";
   const isNew = !p;
   const d = p ? { ...p, colors: [...p.colors], supplier: p.supplier ? JSON.parse(JSON.stringify(p.supplier)) : null } : { name: "", description: "", blank: "classic-tee", colors: ["white"], price_cents: C["classic-tee"].suggested, art_url: null, active: 1, supplier: null };
+  const AREAS = { full: ["Full front", 12, [32, 26, 36, 44]], chest: ["Center chest", 10, [36, 27, 28, 22]], left: ["Left chest", 4, [54, 26, 10, 10]], hoodie: ["Hoodie front", 11, [35, 33, 30, 24]], tote: ["Tote bag", 12, [31, 46, 38, 36]] };
+  const defArea = () => (d.blank === "tote" ? "tote" : d.blank === "hoodie" ? "hoodie" : "full");
+  d.dz = p && p.designer ? { on: true, area: p.designer.area, inches: p.designer.inches } : { on: false, area: defArea(), inches: AREAS[defArea()][1] };
   let art = null, source = d.supplier ? "ss" : "builtin", ssq = "", ssResults = null, ssBusy = false, ssMsg = "", ssFull = null, connected = false;
   const sp = () => Inka.spec(d);
   const ssPanel = () => {
@@ -251,18 +258,24 @@ function editProduct(p) {
         <div class="field"><label for="pdsc">Description <span class="note">(optional)</span></label><textarea id="pdsc" maxlength="600" placeholder="Front print, soft hand feel. Ships in 7 to 10 days.">${esc(d.description)}</textarea></div>
         <div class="field"><span style="font-weight:650;font-size:14.5px">Artwork</span>
           <div class="drop">${art || d.art_url ? `<img src="${esc(art || d.art_url)}" alt="Your artwork">` : ""}<div style="display:grid;gap:6px"><label class="btn ghost sm" for="pa" style="cursor:pointer">${art || d.art_url ? "Replace artwork" : "Upload artwork"}</label><input id="pa" type="file" accept="image/png,image/jpeg,image/webp" hidden><span class="hint">PNG with a transparent background works best.</span></div></div></div>
+        ${source === "ss" && !d.supplier ? "" : `<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">Customer designer</legend>
+          <div class="colors"><label><input type="checkbox" id="pdz" ${d.dz.on ? "checked" : ""}><i style="background:${d.dz.on ? "var(--ok)" : "#ccc"}"></i>Let customers add their own artwork and text</label></div>
+          ${d.dz.on ? `<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:10px"><div class="field"><label for="pdza">Print area</label><select id="pdza">${Object.entries(AREAS).map(([k, v]) => `<option value="${k}" ${d.dz.area === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div><div class="field"><label for="pdzi">Print width</label><div class="money"><input id="pdzi" inputmode="decimal" value="${d.dz.inches}" style="padding-left:14px"><span style="left:auto;right:14px">in</span></div></div></div><span class="hint">The dashed box on the preview shows where customers can place their design. We warn them when a picture is too small to print sharp at this width.</span>` : ""}
+        </fieldset>`}
         <div class="field"><label for="pp">Price for one</label><div class="money"><span>$</span><input id="pp" inputmode="decimal" value="${(d.price_cents / 100).toFixed(2)}"></div><span class="hint">${c0 ? `Your S&S cost starts at ${money(Math.round(c0 * 100))} a piece. ` : ""}Bulk discounts apply on your store automatically.</span></div>
         ${isNew ? "" : `<div class="colors"><label><input type="checkbox" id="pact" ${d.active ? "checked" : ""}><i style="background:${d.active ? "var(--ok)" : "#ccc"}"></i>Show on my store</label></div>`}
         <div class="wiz-foot">${isNew ? "<span></span>" : '<button type="button" class="btn ghost" id="pdel">Delete</button>'}<button type="submit" class="btn" id="psave">${isNew ? "Add to store" : "Save changes"}</button></div>
       </form>
-      <aside class="side-card"><div class="panel" style="padding:14px">${source === "ss" && !d.supplier ? '<div class="pt" style="background:#eceae6;display:grid;place-items:center;color:var(--mute);font-size:14px">Pick a style</div>' : prodPic(d, d.colors[0], art || d.art_url)}<div style="padding:12px 4px 2px"><b>${esc(d.name || "Product name")}</b><div class="note">${source === "ss" && !d.supplier ? "S&S Activewear" : esc(s0.name) + (d.supplier && s0.sub ? " · " + esc(s0.sub) : "")}</div></div></div>
+      <aside class="side-card"><div class="panel" style="padding:14px;position:relative">${source === "ss" && !d.supplier ? '<div class="pt" style="background:#eceae6;display:grid;place-items:center;color:var(--mute);font-size:14px">Pick a style</div>' : prodPic(d, d.colors[0], art || d.art_url).replace(/<\/div>$/, d.dz.on ? `<span class="dzbox" style="left:${AREAS[d.dz.area][2][0]}%;top:${AREAS[d.dz.area][2][1]}%;width:${AREAS[d.dz.area][2][2]}%;height:${AREAS[d.dz.area][2][3]}%"></span></div>` : "</div>")}<div style="padding:12px 4px 2px"><b>${esc(d.name || "Product name")}</b><div class="note">${source === "ss" && !d.supplier ? "S&S Activewear" : esc(s0.name) + (d.supplier && s0.sub ? " · " + esc(s0.sub) : "")}</div></div></div>
         <div class="panel" style="padding:16px"><b style="font-size:14px">Bulk pricing on your store</b><div class="tiers" style="margin-top:10px">${Inka.TIERS.slice().reverse().map((t) => `<div>${t[0]}+<b>${money(Inka.unitPrice(d.price_cents, t[0]))}</b></div>`).join("")}</div></div></aside>
     </div>`;
     const f = $("pf");
     f.addEventListener("change", (e) => {
-      if (e.target.name === "blank") { sync(); d.blank = e.target.value; d.colors = d.colors.filter((c) => C[d.blank].colors.includes(c)); if (!d.colors.length) d.colors = [C[d.blank].colors[0]]; if (isNew) d.price_cents = C[d.blank].suggested; render(); }
+      if (e.target.name === "blank") { sync(); d.blank = e.target.value; if (!d.dz.on) { d.dz.area = defArea(); d.dz.inches = AREAS[d.dz.area][1]; } d.colors = d.colors.filter((c) => C[d.blank].colors.includes(c)); if (!d.colors.length) d.colors = [C[d.blank].colors[0]]; if (isNew) d.price_cents = C[d.blank].suggested; render(); }
       else if (e.target.name === "color") { sync(); render(); }
       else if (e.target.id === "pact") { d.active = e.target.checked ? 1 : 0; sync(); render(); }
+      else if (e.target.id === "pdz") { sync(); d.dz.on = e.target.checked; render(); }
+      else if (e.target.id === "pdza") { sync(); d.dz.area = e.target.value; d.dz.inches = AREAS[d.dz.area][1]; render(); }
     });
     f.addEventListener("click", async (e) => {
       const t = e.target.closest("[data-src]");
@@ -288,6 +301,7 @@ function editProduct(p) {
         const pool = ssFull || d.supplier.colors;
         body.supplier = { ...d.supplier, colors: pool.filter((c) => d.colors.includes(c.name)).map((c) => ({ name: c.name, hex: c.hex, img: c.img, sizes: c.sizes.map((z) => (typeof z === "string" ? z : z.name)) })) };
       }
+      body.designer = d.dz.on ? { on: true, area: d.dz.area, inches: d.dz.inches } : null;
       if (art) body.art = art; if (!isNew) body.active = !!d.active;
       const r = await Inka.api.saveProduct(isNew ? null : p.id, body);
       Inka.busy($("psave"), false);
@@ -327,6 +341,7 @@ function editProduct(p) {
     if ($("pf").querySelector("input[name=color]")) d.colors = [...$("pf").querySelectorAll("input[name=color]:checked")].map((x) => x.value);
     if ($("ssq")) ssq = $("ssq").value;
     const v = parseFloat(String($("pp").value).replace(/[^0-9.]/g, "")); d.price_cents = isFinite(v) ? Math.round(v * 100) : 0;
+    if ($("pdzi")) { const iv = parseFloat($("pdzi").value); if (iv > 0) d.dz.inches = Math.min(20, Math.max(2, iv)); }
   };
   render(); $("view").focus({ preventScroll: true }); scrollTo(0, 0);
   supplierState().then((st) => { connected = !!(st.ss && st.ss.connected); if (view === "product-edit" && (source === "ss" || connected)) { sync(); render(); } });
@@ -413,7 +428,8 @@ async function orderDetail(id) {
   $("view").innerHTML = `<button type="button" class="back" data-go="orders">← Orders</button>
     <div class="head"><div><h1>Order #${o.number}</h1><p class="note">Placed ${when(o.created_at)} · <span class="pill ${o.status}">${statusName(o.status)}</span> ${payTag(o)}</p></div></div>
     <div class="grid2">
-      <section class="panel"><h2>Items</h2>${o.items.map((it) => `<div class="line-item">${it.image ? `<div class="pt" style="background:#eceae6"><img src="${esc(it.image)}" alt="">${it.art_url || it.art_file_id ? `<img class="u" src="${esc(it.art_url || "/api/files/" + it.art_file_id)}" alt="">` : ""}</div>` : prodPic({ blank: it.blank }, it.color, it.art_url || (it.art_file_id ? "/api/files/" + it.art_file_id : null))}<div><b>${esc(it.product_name)}</b><small>${esc(C[it.blank] ? C[it.blank].name : it.blank === "supplier" ? "S&S Activewear" : it.blank)} · ${(Inka.COLOR_NAMES[it.color] || it.color) || esc(it.color)}</small><small>${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(" · ")}</small>${it.art_file_id ? `<small><a href="/api/files/${it.art_file_id}" target="_blank" rel="noopener">Download artwork</a></small>` : ""}</div><div class="num" style="text-align:right"><b>${money(it.unit_cents * it.qty)}</b><small>${it.qty} × ${money(it.unit_cents)}</small></div></div>`).join("")}
+      <section class="panel"><h2>Items</h2>${o.items.map((it) => `<div class="line-item">${it.design ? designPic(it) : it.image ? `<div class="pt" style="background:#eceae6"><img src="${esc(it.image)}" alt="">${it.art_url || it.art_file_id ? `<img class="u" src="${esc(it.art_url || "/api/files/" + it.art_file_id)}" alt="">` : ""}</div>` : prodPic({ blank: it.blank }, it.color, it.art_url || (it.art_file_id ? "/api/files/" + it.art_file_id : null))}<div><b>${esc(it.product_name)}</b><small>${esc(C[it.blank] ? C[it.blank].name : it.blank === "supplier" ? "S&S Activewear" : it.blank)} · ${(Inka.COLOR_NAMES[it.color] || it.color) || esc(it.color)}</small><small>${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(" · ")}</small>${it.art_file_id ? `<small><a href="/api/files/${it.art_file_id}" target="_blank" rel="noopener">Download artwork</a></small>` : ""}</div><div class="num" style="text-align:right"><b>${money(it.unit_cents * it.qty)}</b><small>${it.qty} × ${money(it.unit_cents)}</small></div></div>`).join("")}
+        ${o.items.some((it) => it.design) ? `<div class="dzfiles"><b>Customer designs</b>${o.items.map((it, n) => it.design ? `<div><span>${esc(it.product_name)} (${esc(Inka.COLOR_NAMES[it.color] || it.color)})</span><span><a href="${esc(it.mockup_url)}" download="order-${o.number}-item-${n + 1}-print.webp">Print file</a>${it.design.layers.filter((l) => l.t === "img").map((l, k) => ` · <a href="/api/files/${esc(l.file)}" download="order-${o.number}-item-${n + 1}-art-${k + 1}">Artwork ${k + 1}</a>`).join("")}${it.design.layers.some((l) => l.t === "text") ? ` · Text: ${it.design.layers.filter((l) => l.t === "text").map((l) => `“${esc(l.text)}” in ${esc(l.font)}`).join(", ")}` : ""}</span></div>` : "").join("")}<small class="note">The print file is the customer’s design at full print size, with a see-through background.</small></div>` : ""}
         <div class="otot">${o.discount_cents || o.shipping_cents || o.tax_cents || o.ship_method === "ship" ? `<div><span>Subtotal</span><span>${money(o.subtotal_cents)}</span></div>` : ""}${o.discount_cents ? `<div><span>Discount${o.coupon_code ? " (" + esc(o.coupon_code) + ")" : ""}</span><span>−${money(o.discount_cents)}</span></div>` : ""}${o.ship_method === "ship" ? `<div><span>Shipping</span><span>${o.shipping_cents ? money(o.shipping_cents) : "Free"}</span></div>` : ""}${o.tax_cents ? `<div><span>${esc(o.tax_label || "Sales tax")}</span><span>${money(o.tax_cents)}</span></div>` : ""}</div>
         <div style="display:flex;justify-content:space-between;padding-top:14px;border-top:2px solid var(--ink);margin-top:4px;font-size:17px"><b>Total</b><b>${money(o.total_cents)}</b></div>
         <p class="note" style="margin:10px 0 0">Payment: ${o.payment === "paid" ? "paid by card." : o.payment === "pending" ? "card payment not finished." : "invoice later."}</p></section>
@@ -421,12 +437,31 @@ async function orderDetail(id) {
         <section class="panel"><h2>Status</h2><p class="note" style="margin:0 0 12px">Tap the step this order is at.</p>
           <div class="flow" id="flow">${flow.map((s, i) => `<button type="button" data-s="${s[0]}" class="${o.status !== "canceled" && i < at ? "done" : ""}" ${s[0] === o.status ? 'aria-current="step"' : ""}>${s[1]}</button>`).join("")}</div>
           <div style="margin-top:12px">${o.status === "canceled" ? '<button type="button" class="btn ghost sm" data-s="new">Reopen order</button>' : '<button type="button" class="btn ghost sm" data-s="canceled">Cancel order</button>'}</div></section>
+        <section class="panel"><h2>Proofs</h2>
+          ${(o.proofs || []).length ? `<div class="proofs">${o.proofs.map((pf) => `<div class="proof"><a href="${esc(pf.url)}" target="_blank" rel="noopener"><img src="${esc(pf.url)}" alt="Proof sent ${when(pf.created_at)}"></a><div><span class="${pf.status === "approved" ? "pill-ok" : pf.status === "changes" ? "soon" : "soon"}">${pf.status === "approved" ? "Approved" : pf.status === "changes" ? "Changes asked" : "Waiting"}</span><small class="note"> sent ${when(pf.created_at)}</small>${pf.note ? `<p class="note" style="margin:4px 0 0">You: ${esc(pf.note)}</p>` : ""}${pf.reply ? `<p style="margin:4px 0 0"><b>Customer:</b> ${esc(pf.reply)}</p>` : ""}</div></div>`).join("")}</div>` : `<p class="note" style="margin:6px 0 0">Send a proof and the customer approves it on their tracking page. Nothing should print until they do.</p>`}
+          <form id="pff" style="display:grid;gap:8px;margin-top:12px" novalidate>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">${o.items.some((it) => it.design) ? `<button type="button" class="btn ghost sm" id="pfuse">Use the customer’s design</button>` : ""}<label class="btn ghost sm" for="pfimg" style="cursor:pointer">Upload a proof image</label><input id="pfimg" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+            <div id="pfprev" class="note" style="font-size:13.5px"></div>
+            <textarea id="pfnote" maxlength="1000" placeholder="Note for the customer (optional): ink colors, placement, size" style="min-height:70px;border-radius:10px;border:1.5px solid var(--line);padding:10px 12px;font:inherit"></textarea>
+            <button class="btn sm" type="submit" id="pfsend" style="justify-self:start">Send proof</button></form></section>
         <section class="panel"><h2>Delivery</h2><p style="margin:8px 0 0">${o.ship_method === "ship" && o.ship_address ? `<b>Ship to</b><br>${esc(o.ship_address.line1)}${o.ship_address.line2 ? "<br>" + esc(o.ship_address.line2) : ""}<br>${esc(o.ship_address.city)}, ${esc(o.ship_address.state)} ${esc(o.ship_address.zip)}` : o.ship_method === "pickup" ? "<b>Local pickup</b>" : "Arrange with the customer"}</p>
           ${o.ship_method === "pickup" ? "" : `<form id="trkf" style="display:grid;gap:8px;margin-top:14px" novalidate><label for="trn" style="font-weight:650;font-size:14px">Tracking number</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="trc" aria-label="Carrier" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit">${[["usps", "USPS"], ["ups", "UPS"], ["fedex", "FedEx"], ["dhl", "DHL"], ["other", "Other"]].map(([v, l]) => `<option value="${v}" ${o.carrier === v ? "selected" : ""}>${l}</option>`).join("")}</select><input id="trn" value="${esc(o.tracking_number || "")}" maxlength="60" style="flex:1;min-width:150px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 12px;font:inherit"><button class="btn ghost sm" type="submit">Save</button></div><span class="note" style="font-size:13px">Saved numbers show on the customer’s tracking page and in the shipped email.</span></form>`}
           ${o.track_url ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost sm" href="${esc(o.track_url)}" target="_blank" rel="noopener">Open tracking page</a><button type="button" class="btn ghost sm" id="trcopy">Copy link</button></div>` : ""}</section>
         <section class="panel"><h2>Customer</h2><dl class="kv" style="margin-top:10px"><div><dt>Name</dt><dd>${esc(o.customer)}</dd></div><div><dt>Email</dt><dd><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Your order #" + o.number + " from " + shop.name)}">${esc(o.email)}</a></dd></div>${o.phone ? `<div><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd></div>` : ""}${o.notes ? `<div><dt>Notes from the customer</dt><dd style="white-space:pre-wrap;font-weight:500">${esc(o.notes)}</dd></div>` : ""}</dl></section>
       </div>
     </div>`;
+  let pfData = null, pfFile = null;
+  if ($("pfuse")) $("pfuse").onclick = () => { const it = o.items.find((x) => x.design); pfFile = it.design.print; pfData = null; $("pfprev").textContent = "The customer’s print file will be sent as the proof."; };
+  $("pfimg").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { pfData = await shrinkImage(f); pfFile = null; $("pfprev").textContent = "Ready to send: " + f.name; } catch (err) { toast(err.message); } };
+  $("pff").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!pfData && !pfFile) return toast("Pick the customer’s design or upload a proof image first.");
+    Inka.busy($("pfsend"), true, "Sending…");
+    const x = await Inka.api.sendProof(o.id, { data: pfData, file: pfFile, note: $("pfnote").value.trim() });
+    Inka.busy($("pfsend"), false);
+    if (x.error) return toast(x.error.message);
+    toast("Proof sent. The customer gets an email with a link to approve it."); orderDetail(o.id);
+  };
   if ($("trkf")) $("trkf").onsubmit = async (e) => { e.preventDefault(); const x = await Inka.api.setTracking(o.id, $("trn").value.trim(), $("trc").value); if (x.error) return toast(x.error.message); toast("Tracking number saved."); };
   if ($("trcopy")) $("trcopy").onclick = () => { navigator.clipboard.writeText(o.track_url).then(() => toast("Link copied.")); };
   $("view").querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => {
