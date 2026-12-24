@@ -247,7 +247,7 @@ async function markPaid(env, sessionId) {
 
 
 /* ---------- plan billing (shops pay Inkasaurus) ---------- */
-const PLAN_CENTS = { starter: 7000, growth: 14900, pro: 24900 };
+const PLAN_CENTS = { starter: 7900, growth: 14900, pro: 24900 };
 const PLAN_NAMES = { starter: "Starter", growth: "Growth", pro: "Pro" };
 async function planPrice(env, plan, interval) {
   const cents = interval === "year" ? PLAN_CENTS[plan] * 10 : PLAN_CENTS[plan];
