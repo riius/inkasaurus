@@ -90,6 +90,11 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .paynote{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;width:min(520px,calc(100% - 28px));background:#111;color:#fff;border-radius:14px;padding:14px 14px 14px 18px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:15px;line-height:1.45}
 .paynote button{background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;min-width:32px;min-height:32px}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;margin-bottom:6px}
+.opt:has(input:checked){border-color:var(--b)}
+.opt input{margin:3px 0 0;accent-color:var(--b);width:18px;height:18px;flex:none}
+.opt span{display:grid}.opt small{color:var(--sub);font-size:13.5px}
+.tots{display:grid;gap:4px}
 </style>
 </head>
 <body>
@@ -173,6 +178,55 @@ function product(id) {
   };
   scrollTo(0, 0);
 }
+
+/* ---------- checkout: delivery, address, coupon and live totals ---------- */
+const checkoutState = { method: null, coupon: "", address: {} };
+const cartItems = () => cart.map((i) => ({ product_id: i.product_id, color: i.color, sizes: i.sizes, design: i.design || undefined }));
+function ckOptions() { return (shop.checkout && shop.checkout.options) || [{ id: "arrange", label: "Delivery arranged with the shop", cents: 0 }]; }
+function deliveryFields() {
+  const opts = ckOptions();
+  if (!opts.some((o) => o.id === checkoutState.method)) checkoutState.method = opts[0].id;
+  const a = checkoutState.address;
+  return `<fieldset class="f dlv" style="border:0;padding:0;margin:0"><legend style="font-weight:650;margin-bottom:6px">Delivery</legend>
+    ${opts.length > 1 || opts[0].id !== "arrange" ? opts.map((o) => `<label class="opt"><input type="radio" name="dlv" value="${o.id}" ${o.id === checkoutState.method ? "checked" : ""}><span><b>${esc(o.label)}</b><small>${o.id === "ship" ? (o.cents ? money(o.cents) : "Free") + (o.free_over_cents && o.cents ? `, free on orders over ${money(o.free_over_cents)}` : "") : o.id === "pickup" ? (o.note ? esc(o.note) : "Pick it up from the shop") : ""}</small></span></label>`).join("") : `<p style="margin:0;color:var(--sub);font-size:14.5px">The shop will arrange pickup or delivery with you.</p>`}
+  </fieldset>
+  <div id="addr" ${checkoutState.method === "ship" ? "" : "hidden"} style="display:grid;gap:10px">
+    <div class="f"><label for="a1">Street address</label><input id="a1" autocomplete="address-line1" maxlength="120" value="${esc(a.line1 || "")}"></div>
+    <div class="f"><label for="a2">Apt, suite <span style="color:var(--sub);font-weight:500">(optional)</span></label><input id="a2" autocomplete="address-line2" maxlength="120" value="${esc(a.line2 || "")}"></div>
+    <div style="display:grid;grid-template-columns:1.4fr .7fr 1fr;gap:8px"><div class="f"><label for="ac">City</label><input id="ac" autocomplete="address-level2" maxlength="80" value="${esc(a.city || "")}"></div><div class="f"><label for="as">State</label><input id="as" autocomplete="address-level1" maxlength="2" value="${esc(a.state || "")}" style="text-transform:uppercase"></div><div class="f"><label for="az">ZIP</label><input id="az" autocomplete="postal-code" inputmode="numeric" maxlength="10" value="${esc(a.zip || "")}"></div></div>
+  </div>
+  ${shop.coupons ? `<div class="f"><label for="cc">Discount code <span style="color:var(--sub);font-weight:500">(optional)</span></label><div style="display:flex;gap:8px"><input id="cc" maxlength="40" autocomplete="off" value="${esc(checkoutState.coupon)}" style="text-transform:uppercase"><button type="button" class="btn ghost" id="ccgo" style="min-height:48px;padding:0 16px">Apply</button></div><small id="ccmsg" style="font-size:13.5px"></small></div>` : ""}`;
+}
+function readAddress() { const v = (id) => ($(id) ? $(id).value.trim() : ""); return (checkoutState.address = { line1: v("a1"), line2: v("a2"), city: v("ac"), state: v("as").toUpperCase(), zip: v("az") }); }
+function totalsHtml(q) {
+  const row = (l, v, big) => `<div style="display:flex;justify-content:space-between;${big ? "font-size:18px;font-weight:800;margin-top:4px" : "color:var(--sub);font-size:14.5px"}"><span>${l}</span><span>${v}</span></div>`;
+  const tl = (shop.checkout && shop.checkout.tax_label) || "Sales tax";
+  return `${q.discount || q.shipping || q.tax || q.method === "ship" ? row("Subtotal", money(q.subtotal)) : ""}${q.discount ? row(`Discount${q.code ? " (" + esc(q.code) + ")" : ""}`, "−" + money(q.discount)) : ""}${q.method === "ship" ? row("Shipping", q.shipping ? money(q.shipping) : "Free") : ""}${q.tax ? row(esc(tl), money(q.tax)) : ""}${row("Total", money(q.total), true)}`;
+}
+let quoteTimer = 0, quoteSeq = 0;
+function requote() {
+  clearTimeout(quoteTimer);
+  quoteTimer = setTimeout(async () => {
+    const seq = ++quoteSeq;
+    const r = await Inka.api.quote(slug, { items: cartItems(), method: checkoutState.method, coupon: checkoutState.coupon });
+    if (seq !== quoteSeq || !$("tots")) return;
+    if (r.error) return;
+    $("tots").innerHTML = totalsHtml(r.quote);
+    const msg = $("ccmsg");
+    if (msg) { if (!checkoutState.coupon) msg.textContent = ""; else if (r.quote.coupon_error) { msg.textContent = r.quote.coupon_error; msg.style.color = "#b42318"; } else { msg.textContent = `${r.quote.code} applied: you save ${money(r.quote.discount)}.`; msg.style.color = "#0a7a46"; } }
+  }, 150);
+}
+function wireCheckout() {
+  const co = $("co");
+  co.addEventListener("change", (e) => { if (e.target.name === "dlv") { checkoutState.method = e.target.value; $("addr").hidden = checkoutState.method !== "ship"; requote(); } });
+  if ($("ccgo")) {
+    const apply = () => { checkoutState.coupon = $("cc").value.trim().toUpperCase(); requote(); };
+    $("ccgo").onclick = apply;
+    $("cc").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); apply(); } });
+  }
+  ["a1", "a2", "ac", "as", "az"].forEach((id) => $(id) && $(id).addEventListener("input", readAddress));
+  requote();
+}
 function lineTotal(i) { const p = products.find((x) => x.id === i.product_id); return p ? Inka.unitPrice(p.price_cents, i.qty) * i.qty : 0; }
 function openCart(custom) {
   cart = cart.filter((i) => products.some((p) => p.id === i.product_id));
@@ -184,28 +238,31 @@ function openCart(custom) {
         <div class="f"><label for="cn">Your name</label><input id="cn" autocomplete="name" maxlength="80"></div>
         <div class="f"><label for="ce">Email</label><input id="ce" type="email" autocomplete="email" maxlength="254"></div>
         <div class="f"><label for="cp">Phone <span style="color:var(--sub);font-weight:500">(optional)</span></label><input id="cp" type="tel" autocomplete="tel" maxlength="40"></div>
-        <div class="f"><label for="cnote">${custom ? "What do you need?" : "Notes for the shop"} <span style="color:var(--sub);font-weight:500">${custom ? "" : "(optional)"}</span></label><textarea id="cnote" maxlength="1000" placeholder="${custom ? "Quantity, colors, where the print goes, when you need it" : "Deadline, names on the back, pickup or shipping"}"></textarea></div>
+        ${custom ? "" : deliveryFields()}
+        <div class="f"><label for="cnote">${custom ? "What do you need?" : "Notes for the shop"} <span style="color:var(--sub);font-weight:500">${custom ? "" : "(optional)"}</span></label><textarea id="cnote" maxlength="1000" placeholder="${custom ? "Quantity, colors, where the print goes, when you need it" : "Deadline, names on the back, anything the shop should know"}"></textarea></div>
         <div class="err" id="cerr" role="alert" hidden></div></div>` : ""}
     </form>
-    ${custom ? `<div class="foot"><a class="btn" id="mail" href="#">Email the shop</a><small style="color:var(--sub);text-align:center">Opens your email app with your request filled in.</small></div>` : cart.length ? `<div class="foot"><div style="display:flex;justify-content:space-between;font-size:18px"><b>Total</b><b>${money(total)}</b></div><button class="btn" type="submit" form="co" id="send">${shop.cards ? "Continue to payment" : "Send my order"}</button><small style="color:var(--sub);text-align:center">${shop.cards ? "You’ll pay by card on a secure Stripe page." : "No payment now. The shop confirms your order and sends an invoice."}</small></div>` : ""}`;
+    ${custom ? `<div class="foot"><a class="btn" id="mail" href="#">Email the shop</a><small style="color:var(--sub);text-align:center">Opens your email app with your request filled in.</small></div>` : cart.length ? `<div class="foot"><div class="tots" id="tots">${totalsHtml({ subtotal: total, discount: 0, shipping: 0, tax: 0, total, method: checkoutState.method })}</div><button class="btn" type="submit" form="co" id="send">${shop.cards ? "Continue to payment" : "Send my order"}</button><small style="color:var(--sub);text-align:center">${shop.cards ? "You’ll pay by card on a secure Stripe page." : "No payment now. The shop confirms your order and sends an invoice."}</small></div>` : ""}`;
   d.classList.add("on"); $("scrim").classList.add("on"); d.setAttribute("aria-hidden", "false");
   $("cx").onclick = closeCart; $("cx").focus();
   d.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { cart.splice(+b.dataset.rm, 1); saveCart(); openCart(false); refreshCount(); }));
   const err = (m) => { $("cerr").textContent = m; $("cerr").hidden = !m; };
   if (custom) { $("mail").onclick = (e) => { e.preventDefault(); err("Quote requests by email arrive in the next update. For now, add a product to your cart and use the notes box."); }; return; }
   if (!cart.length) return;
+  wireCheckout();
   $("co").onsubmit = async (e) => {
     e.preventDefault();
     const name = $("cn").value.trim(), email = $("ce").value.trim();
     if (!name) return err("Please enter your name.");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Please enter a valid email address.");
     err(""); const b = $("send"); b.disabled = true; b.textContent = "Sending…";
-    const r = await Inka.api.placeOrder(slug, { name, email, phone: $("cp").value.trim(), notes: $("cnote").value.trim(), items: cart.map((i) => ({ product_id: i.product_id, color: i.color, sizes: i.sizes })) });
+    if (checkoutState.method === "ship") { const ad = readAddress(); if (!ad.line1 || !ad.city || !ad.state || !/^\d{5}(-\d{4})?$/.test(ad.zip)) { b.disabled = false; b.textContent = shop.cards ? "Continue to payment" : "Send my order"; return err("Enter your full shipping address, including a 5-digit ZIP code."); } }
+    const r = await Inka.api.placeOrder(slug, { name, email, phone: $("cp").value.trim(), notes: $("cnote").value.trim(), method: checkoutState.method, address: checkoutState.method === "ship" ? readAddress() : null, coupon: checkoutState.coupon, items: cartItems() });
     if (r.error) { b.disabled = false; b.textContent = shop.cards ? "Continue to payment" : "Send my order"; return err(r.error.message); }
     cart = []; saveCart(); refreshCount();
     if (r.checkout_url) { b.textContent = "Opening payment…"; location.assign(r.checkout_url); return; }
     b.disabled = false; b.textContent = "Send my order";
-    d.querySelector(".body").outerHTML = `<div class="body"><div class="done"><span class="ck"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><h2 style="font-size:26px">Order #${r.order.number} sent</h2><p style="color:var(--sub);margin:0;max-width:32ch">${esc(shop.name)} has your order for ${money(r.order.total_cents)}. They’ll contact you at ${esc(email)} to confirm the details.</p>${r.payment_note ? `<p style="color:var(--sub);margin:0;max-width:32ch">${esc(r.payment_note)}</p>` : ""}</div></div>`;
+    d.querySelector(".body").outerHTML = `<div class="body"><div class="done"><span class="ck"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><h2 style="font-size:26px">Order #${r.order.number} sent</h2><p style="color:var(--sub);margin:0;max-width:32ch">${esc(shop.name)} has your order for ${money(r.order.total_cents)}. They’ll contact you at ${esc(email)} to confirm the details.</p>${r.order.track_url ? `<a class="btn ghost" href="${esc(new URL(r.order.track_url, location.href).pathname)}">Track this order</a>` : ""}${r.payment_note ? `<p style="color:var(--sub);margin:0;max-width:32ch">${esc(r.payment_note)}</p>` : ""}</div></div>`;
     d.querySelector(".foot").innerHTML = `<button class="btn ghost" type="button" id="cx2">Keep shopping</button>`;
     $("cx2").onclick = closeCart;
   };

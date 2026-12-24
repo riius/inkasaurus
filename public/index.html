@@ -32,6 +32,7 @@ a{color:inherit;text-underline-offset:.2em}::selection{background:var(--y);color
 .pt.dk img.a{mix-blend-mode:normal;opacity:.96;filter:saturate(.92)}
 .sec-p{font-size:clamp(17px,1.4vw,19px);color:var(--mute);max-width:52ch;margin:16px 0 0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.soon-t{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.02em;color:#8a5a00;background:#fff1cc;border-radius:5px;padding:2px 6px;margin-left:4px;vertical-align:2px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -337,7 +338,7 @@ header.top.solid{border-color:var(--line)}
       </form>
       <div class="prevwrap">
         <div class="frame" id="frame">
-          <div class="chrome"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="url" id="url">northside-print-co.inkasaurus.shop</div>
+          <div class="chrome"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="url" id="url">inkasaurus.com/s/northside-print-co</div>
             <div class="dev" role="group" aria-label="Preview size">
               <button type="button" id="d-desk" aria-pressed="true" aria-label="Desktop preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></button>
               <button type="button" id="d-phone" aria-pressed="false" aria-label="Phone preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button>
@@ -457,7 +458,7 @@ header.top.solid{border-color:var(--line)}
     <div class="plans" id="plans"></div>
     <div class="extras"><span>Extra staff seats <b>$5/mo each</b></span><span>Payments through Stripe at standard card rates, <b>no Inkasaurus fee on top</b></span><span>Cancel anytime</span></div>
     <details class="cmp"><summary>Compare every feature</summary><div class="tbl"><table><thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Growth</th><th scope="col">Pro</th></tr></thead><tbody id="cmpbody"></tbody></table></div></details>
-    <p class="note" style="margin-top:18px;text-align:center">Every plan starts with a 14-day free trial. No card needed to start. Some tools are still on the way; the list above shows what’s live today.</p>
+    <p class="note" style="margin-top:18px;text-align:center">Every plan starts with a 14-day free trial. No card needed to start. Items marked Soon are being built now and come to every plan at no extra cost.</p>
   </div>
 </section>
 
@@ -587,18 +588,20 @@ const I={
  code:'<path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>'
 };
 const ROWS=[
- ['var(--ink)','brush','Drag-and-drop store builder','Banners, product grids, bulk pricing, order deadlines, questions and more. Arrange blocks, pick colors and fonts, preview on phone and desktop, then publish.',1],
+ ['var(--ink)','brush','Drag-and-drop store builder','Over 20 blocks, any Google Font and color, textures and photo backgrounds, and motion like sliding text and parallax. Preview on phone and desktop, then publish.',1],
  ['var(--m)','tag','Bulk pricing','Price breaks by quantity are built into every store and applied automatically, so customers see the deal as they add sizes.',1],
  ['var(--c)','box','Blank catalog','Classic tees, long sleeves, hoodies and totes ready to sell today. Connect S&S Activewear to sell from their full catalog with live stock. SanMar is next.',1],
  ['#d9a800','board','Order board','Every order moves from new to proof, approved, paid, printing and shipped, with sizes, artwork and customer notes in one place.',1],
  ['var(--ink)','user','Customer list','Everyone who orders from your store, with their order history and what they’ve spent.',1],
  ['var(--c)','doc','Order emails','New-order alerts for you, plus confirmation and shipping emails for your customers.',1],
- ['var(--m)','card','Payments','Cards and Apple Pay through Stripe, paid out straight to your bank, with no extra Inkasaurus fee.',0],
+ ['var(--c)','box','Shipping and sales tax','Flat-rate shipping, free shipping over an amount, local pickup and your sales tax rate, added at checkout.',1],
+ ['var(--m)','card','Payments','Customers pay by card through Stripe, paid out straight to your bank, with no extra Inkasaurus fee.',1],
  ['#d9a800','pen','Online designer and proofs','Customers design on real mockups, then approve the proof online. The signed file goes straight onto the job.',0],
- ['var(--ink)','doc','Quotes and invoices','Quotes your customers accept online, deposits, partial payments and branded invoices.',0],
+ ['var(--ink)','doc','Order tracking','A private page for every order, with its status, proofs to approve and the tracking number.',1],
  ['var(--c)','shelf','Inventory tracking','Blanks, inks, thread and supplies counted as jobs use them, with low-stock alerts before you run out.',0],
  ['var(--m)','store','Stores for every team and event','A separate store for each school, team, business and fundraiser, with its own products and deadline.',0],
- ['#d9a800','chart','Coupons','Discount codes and abandoned cart emails.',0],
+ ['#d9a800','chart','Coupons','Percent or dollar-off codes with limits, minimums and end dates.',1],
+ ['var(--c)','user','Staff accounts','Invite your team with their own logins. Billing and payouts stay with the owner.',0],
  ['var(--ink)','tag2','Your own domain','Run your store on an address you own, like shop.yourname.com, with the security certificate handled for you.',0],
  ['var(--c)','link','Works with what you use','Shopify and Etsy orders in the same queue, books synced to QuickBooks, shipping labels for USPS, UPS and FedEx.',0]];
 $('rows').innerHTML=ROWS.map(r=>`<li class="rowi" style="--pc:${r[0]}"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[r[1]]}</svg></span><h3>${r[2]} <span class="lv ${r[4]?'on':''}">${r[4]?'Live':'Coming soon'}</span></h3><p>${r[3]}</p></li>`).join('');
@@ -606,18 +609,21 @@ $('rows').innerHTML=ROWS.map(r=>`<li class="rowi" style="--pc:${r[0]}"><span cla
 
 /* ---------- Pricing ---------- */
 const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const SOON=new Set(['designer','domain','staff']);
+const soonTag=k=>k&&SOON.has(k)?' <em class="soon-t">Soon</em>':'';
 const PLANS=[
- {n:'Starter',f:'For small and new shops',m:79,staff:'3',stores:'5',on:['Every core tool included','Online designer and proofs','Inventory and production board','Coupons, custom CSS and emails','Email support and setup call']},
- {n:'Growth',f:'For busy shops running many stores',m:149,hot:1,staff:'10',stores:'Unlimited',on:['Everything in Starter','Team, fundraiser and company stores','Conversion tracking and abandoned cart','White-label stores included','Dropbox and Google Drive sync','Priority support, 2 setup calls']},
- {n:'Pro',f:'For multi-press and multi-location shops',m:249,staff:'30',stores:'Unlimited',on:['Everything in Growth','Open API and webhooks','Multiple shop locations','Advanced reports and permissions','Dedicated onboarding specialist']}
+ {n:'Starter',f:'For small and new shops',m:79,staff:'3',stores:'1',on:[['Drag-and-drop store builder'],['Card payments, no Inkasaurus fee'],['S&S Activewear catalog and stock'],['Online designer and proofs','designer'],['Order tracking for customers','tracking'],['Coupons and discount codes','coupons'],['Email support']]},
+ {n:'Growth',f:'For busy shops with a team',m:149,hot:1,staff:'10',stores:'1',on:[['Everything in Starter'],['Your own domain','domain'],['10 staff seats','staff'],['Priority email support']]},
+ {n:'Pro',f:'For larger shops and big teams',m:249,staff:'30',stores:'1',on:[['Everything in Growth'],['30 staff seats','staff'],['Hands-on setup help from our team']]}
 ];
 let yearly=false;
-function drawPlans(){$('plans').innerHTML=PLANS.map(p=>{const v=yearly?Math.round(p.m*10/12):p.m;return `<article class="plan${p.hot?' hot':''}">${p.hot?'<span class="badge">Most popular</span>':''}<div><h3>${p.n}</h3><p class="for">${p.f}</p></div><div class="price"><b>$${v}</b><span>/month</span><small>${yearly?`$${p.m*10} billed yearly`:'Billed monthly'}</small></div><div class="keys"><div><b>${p.staff}</b><span>staff seats</span></div><div><b>${p.stores}</b><span>online stores</span></div></div><ul>${p.on.map(x=>`<li>${ck}${x}</li>`).join('')}</ul><a class="btn" href="signup.html?plan=${p.n.toLowerCase()}">Start 14-day free trial</a></article>`}).join('')}
+function drawPlans(){$('plans').innerHTML=PLANS.map(p=>{const v=yearly?Math.round(p.m*10/12):p.m;return `<article class="plan${p.hot?' hot':''}">${p.hot?'<span class="badge">Most popular</span>':''}<div><h3>${p.n}</h3><p class="for">${p.f}</p></div><div class="price"><b>$${v}</b><span>/month</span><small>${yearly?`$${p.m*10} billed yearly`:'Billed monthly'}</small></div><div class="keys"><div><b>${p.staff}</b><span>staff seats${soonTag('staff')}</span></div><div><b>Unlimited</b><span>products and orders</span></div></div><ul>${p.on.map(([x,k])=>`<li>${ck}<span>${x}${soonTag(k)}</span></li>`).join('')}</ul><a class="btn" href="signup.html?plan=${p.n.toLowerCase()}">Start 14-day free trial</a></article>`}).join('')}
 drawPlans();
 $('billing').addEventListener('click',e=>{yearly=!yearly;e.currentTarget.setAttribute('aria-checked',yearly);drawPlans()});
 const Y=ck,N='<span class="no" aria-label="Not included">–</span>';
-const CMP=[['Selling',null],['Online stores','5','Unlimited','Unlimited'],['Online designer with mockups',Y,Y,Y],['Supplier catalog sync',Y,Y,Y],['Bulk pricing tables',Y,Y,Y],['Team, fundraiser and company stores',N,Y,Y],['White-label stores',N,Y,Y],['Running the shop',null],['Unlimited quotes and orders',Y,Y,Y],['Artwork proofs and approvals',Y,Y,Y],['Production board and scheduling',Y,Y,Y],['Inventory tracking',Y,Y,Y],['Customer management',Y,Y,Y],['Staff seats included','3','10','30'],['Multiple shop locations',N,N,Y],['Branding and marketing',null],['Custom domain, CSS and HTML',Y,Y,Y],['Custom emails and invoices',Y,Y,Y],['Coupons and custom checkout fields',Y,Y,Y],['Conversion tracking',N,Y,Y],['Connections',null],['Stripe payments, no Inkasaurus fee',Y,Y,Y],['Shopify, Etsy and QuickBooks',Y,Y,Y],['Dropbox and Google Drive sync',N,Y,Y],['Open API and webhooks',N,N,Y],['Help',null],['Setup calls','1','2','Dedicated specialist'],['Support','Email','Priority','Priority and phone']];
-$('cmpbody').innerHTML=CMP.map(r=>r[1]===null?`<tr class="grp"><td colspan="4">${r[0]}</td></tr>`:`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('');
+const CMP=[['Selling',null],['Drag-and-drop store builder with fonts, textures and motion',Y,Y,Y],['Bulk pricing tables',Y,Y,Y],['Card payments through Stripe, no Inkasaurus fee',Y,Y,Y],['S&S Activewear catalog, colors and stock',Y,Y,Y],['Newsletter sign-ups',Y,Y,Y],['Online designer with mockups','designer',Y,Y,Y],['Coupons and discount codes','coupons',Y,Y,Y],['Running the shop',null],['Unlimited products and orders',Y,Y,Y],['Order board with status emails',Y,Y,Y],['Customer list',Y,Y,Y],['Artwork proofs and approvals','designer',Y,Y,Y],['Order tracking page for customers','tracking',Y,Y,Y],['Staff seats included','staff','3','10','30'],['Branding',null],['Your own domain','domain',N,Y,Y],['Help',null],['Email support',Y,Y,Y],['Priority email support',N,Y,Y],['Hands-on setup help',N,N,Y]];
+const cmpRow=r=>{const k=typeof r[1]==='string'&&r.length===5?r[1]:null;const v=k?r.slice(2):r.slice(1);return `<tr><td>${r[0]}${soonTag(k)}</td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]}</td></tr>`};
+$('cmpbody').innerHTML=CMP.map(r=>r[1]===null?`<tr class="grp"><td colspan="4">${r[0]}</td></tr>`:cmpRow(r)).join('');
 
 /* ---------- Store builder ---------- */
 const LOOKS=[['clean','Clean'],['bold','Bold'],['team','Team store']];
@@ -662,7 +668,7 @@ function renderSite(){
   if(has('about'))h+=`<div style="padding:0 ${pad} 26px;color:${sub};font-size:14px;max-width:60ch"><b style="color:${fg}">About us.</b> A four-press shop printing for local teams, schools and small brands since 2014.</div>`;
   if(!S.sections.length)h+=`<div style="padding:80px 28px;text-align:center;color:${sub}">Turn on a section to start building your page.</div>`;
   h+=`<div style="padding:16px ${pad};font-size:12px;color:${sub};border-top:1px solid ${rule}">© ${n} · Powered by Inkasaurus</div></div>`;
-  $('site').innerHTML=h;$('url').textContent=slug(S.name)+'.inkasaurus.shop';
+  $('site').innerHTML=h;$('url').textContent='inkasaurus.com/s/'+slug(S.name);
 }
 const snap=()=>window.claude?.hot?.snapshot?.(()=>S);
 function render(){renderControls();renderSite();snap()}

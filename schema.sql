@@ -152,3 +152,33 @@ ALTER TABLE shops ADD COLUMN sub_status TEXT;
 ALTER TABLE shops ADD COLUMN billing_interval TEXT;
 ALTER TABLE shops ADD COLUMN period_end INTEGER;
 ALTER TABLE shops ADD COLUMN cancel_at_end INTEGER NOT NULL DEFAULT 0;
+
+-- Checkout: shipping, tax, coupons and order tracking (added December 2026)
+ALTER TABLE shops ADD COLUMN checkout TEXT;
+ALTER TABLE orders ADD COLUMN subtotal_cents INTEGER;
+ALTER TABLE orders ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN shipping_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN tax_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN coupon_code TEXT;
+ALTER TABLE orders ADD COLUMN ship_method TEXT;
+ALTER TABLE orders ADD COLUMN ship_address TEXT;
+ALTER TABLE orders ADD COLUMN track_token TEXT;
+ALTER TABLE orders ADD COLUMN tracking_number TEXT;
+ALTER TABLE orders ADD COLUMN carrier TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_track ON orders (track_token);
+CREATE TABLE IF NOT EXISTS coupons (
+  id         TEXT PRIMARY KEY,
+  shop_id    TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  code       TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('percent', 'amount')),
+  value      INTEGER NOT NULL,
+  min_cents  INTEGER NOT NULL DEFAULT 0,
+  max_uses   INTEGER,
+  uses       INTEGER NOT NULL DEFAULT 0,
+  ends_at    INTEGER,
+  active     INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  UNIQUE (shop_id, code)
+);
+ALTER TABLE order_items ADD COLUMN design TEXT;
+ALTER TABLE order_items ADD COLUMN mockup_file_id TEXT;

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your order</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..900&display=swap" rel="stylesheet">
+<style>
+:root{--b:#e0216f;--on-b:#fff;--bg:#f6f5f2;--fg:#17171b;--sub:#5e5b56;--card:#fff;--line:#e8e5df;--ok:#0a7a46}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.55 Archivo,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}h1,h2,h3{margin:0;letter-spacing:-.03em;line-height:1.08}
+:focus-visible{outline:3px solid var(--b);outline-offset:3px;border-radius:6px}
+.wrap{width:min(760px,100% - 32px);margin-inline:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header .wrap{display:flex;justify-content:space-between;align-items:center;min-height:64px;gap:12px}
+header b{font-size:17px;font-weight:800}header a{font-size:14.5px;font-weight:600;text-decoration:none;color:var(--sub)}header a:hover{color:var(--fg)}
+main{padding:32px 0 64px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.kick{font-size:13px;font-weight:700;color:var(--sub);letter-spacing:.02em}
+h1{font-size:clamp(28px,6vw,40px);font-weight:850;margin-top:4px}
+.lead{color:var(--sub);margin:8px 0 0;max-width:52ch}
+.steps{list-style:none;margin:22px 0 4px;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.steps li{display:grid;gap:8px;font-size:12.5px;font-weight:650;color:var(--sub)}
+.steps li i{display:block;height:6px;border-radius:3px;background:var(--line)}
+.steps li.done i{background:var(--b)}.steps li.now{color:var(--fg)}.steps li.now i{background:var(--b)}
+.canc{margin-top:16px;padding:12px 14px;border-radius:10px;background:#fdecea;color:#8f1d12;font-weight:650}
+.trk{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.trk code{font:600 15px ui-monospace,Menlo,monospace;background:var(--bg);padding:6px 10px;border-radius:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--b);color:var(--on-b);font:700 15px Archivo,sans-serif;text-decoration:none;cursor:pointer}
+.btn.ghost{background:#fff;color:var(--fg);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.6;cursor:default}
+h2{font-size:20px;font-weight:800;margin-bottom:12px}
+.li{display:grid;grid-template-columns:72px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.li:first-of-type{border-top:0}
+.pic{width:72px;height:72px;border-radius:10px;background:#eceae6;overflow:hidden;display:grid;place-items:center}
+.pic img{width:100%;height:100%;object-fit:cover}
+.li small{display:block;color:var(--sub);font-size:13.5px}
+.tot{display:grid;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
+.tot div{display:flex;justify-content:space-between;color:var(--sub)}.tot div.big{color:var(--fg);font-weight:800;font-size:18px;margin-top:4px}
+.pill{display:inline-block;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:7px;background:#e3f6ec;color:#0a6b3d}
+.pill.wait{background:#fff1cc;color:#7a5200}.pill.chg{background:#fdecea;color:#8f1d12}
+.proof{display:grid;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.proof:first-of-type{border-top:0;padding-top:0}
+.proof img{width:100%;max-height:520px;object-fit:contain;background:#f1efeb;border-radius:12px}
+.proof textarea{width:100%;min-height:90px;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.note{color:var(--sub);font-size:14.5px;margin:0}
+.err{background:#fdecea;color:#8f1d12;border-radius:10px;padding:10px 12px;font-size:14.5px}
+footer{color:var(--sub);font-size:13px;text-align:center;padding-bottom:32px}
+@media (max-width:600px){.steps{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}.li{grid-template-columns:60px 1fr}.li>b{grid-column:2}.pic{width:60px;height:60px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b id="sname">Your order</b><a id="back" href="/" hidden>Visit the store</a></div></header>
+<main class="wrap" id="app" aria-live="polite"><div class="card"><p class="note">Loading your order…</p></div></main>
+<footer>Powered by Inkasaurus</footer>
+<script src="app/app.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = Inka.money;
+const token = (location.pathname.match(/\/track\/([A-Za-z0-9_-]{20,40})/) || [])[1];
+const STEPS = [["new", "Received"], ["proof_sent", "Proof"], ["approved", "Approved"], ["paid", "Paid"], ["printing", "Printing"], ["shipped", "Shipped"]];
+const HEAD = { new: ["We got your order", "The shop is reviewing it and will be in touch soon."], proof_sent: ["Your proof is ready", "Take a look below and approve it, or ask for changes."], approved: ["Proof approved", "Thanks. Your order is lined up for printing."], paid: ["Payment received", "Your order is lined up for printing."], printing: ["Now printing", "Your order is on the press."], shipped: ["On its way", "Your order has left the shop."], canceled: ["Order canceled", "This order was canceled. Reply to your order email with any questions."] };
+const CARRIER = { usps: ["USPS", "https://tools.usps.com/go/TrackConfirmAction?tLabels="], ups: ["UPS", "https://www.ups.com/track?tracknum="], fedex: ["FedEx", "https://www.fedex.com/fedextrack/?trknbr="], dhl: ["DHL", "https://www.dhl.com/us-en/home/tracking/tracking-express.html?submit=1&tracking-id="] };
+const onColor = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 165 ? "#17171b" : "#fff"; };
+function itemPic(it) {
+  if (it.mockup_url) return `<img src="${esc(it.mockup_url)}" alt="">`;
+  if (it.image) return `<img src="${esc(it.image)}" alt="">`;
+  if (Inka.CATALOG[it.blank]) return `<img src="${esc(Inka.colorOf({ blank: it.blank }, it.color).img)}" alt="">`;
+  return "";
+}
+async function load() {
+  if (!token) { $("app").innerHTML = `<div class="card"><h1>Order not found</h1><p class="lead">Open the link from your order email.</p></div>`; return; }
+  const r = await fetch("/api/track/" + token).then((x) => x.json()).catch(() => ({ error: { message: "We couldn’t load your order. Check your connection and refresh." } }));
+  if (r.error) { $("app").innerHTML = `<div class="card"><h1>Order not found</h1><p class="lead">${esc(r.error.message)}</p></div>`; return; }
+  const o = r.order, s = r.shop;
+  if (/^#[0-9a-f]{6}$/i.test(s.color)) { document.documentElement.style.setProperty("--b", s.color); document.documentElement.style.setProperty("--on-b", onColor(s.color)); }
+  document.title = `Order #${o.number} from ${s.name}`;
+  $("sname").textContent = s.name; $("back").href = "/s/" + s.slug; $("back").hidden = false;
+  const idx = STEPS.findIndex((x) => x[0] === o.status), head = HEAD[o.status] || HEAD.new;
+  const car = CARRIER[o.carrier];
+  const delivery = o.ship_method === "ship" ? `Shipping to ${esc(o.city)}` : o.ship_method === "pickup" ? `Local pickup${o.pickup_note ? ": " + esc(o.pickup_note) : ""}` : "Delivery arranged with the shop";
+  $("app").innerHTML = `
+    <section class="card"><span class="kick">Order #${o.number} · placed ${new Date(o.created_at).toLocaleDateString(undefined, { month: "long", day: "numeric" })}</span>
+      <h1>${head[0]}</h1><p class="lead">${head[1]}</p>
+      ${o.status === "canceled" ? "" : `<ol class="steps" aria-label="Order progress">${STEPS.map(([k, l], i) => `<li class="${i < idx ? "done" : i === idx ? "now" : ""}"${i === idx ? ' aria-current="step"' : ""}><i></i>${l}</li>`).join("")}</ol>`}
+    </section>
+    ${o.tracking_number ? `<section class="card trk"><div><h2 style="margin:0 0 6px">Tracking</h2><code>${esc(o.tracking_number)}</code>${car ? ` <span class="note" style="display:inline">${car[0]}</span>` : ""}</div>${car ? `<a class="btn" href="${car[1]}${encodeURIComponent(o.tracking_number)}" target="_blank" rel="noopener">Track with ${car[0]}</a>` : ""}</section>` : ""}
+    <section class="card" id="proofs" ${o.proofs && o.proofs.length ? "" : "hidden"}></section>
+    <section class="card"><h2>What you ordered</h2>
+      ${o.items.map((it) => `<div class="li"><div class="pic">${itemPic(it)}</div><div><b>${esc(it.name)}</b><small>${esc(Inka.COLOR_NAMES[it.color] || it.color)} · ${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(", ")}</small></div><b>${money(it.unit_cents * it.qty)}</b></div>`).join("")}
+      <div class="tot"><div><span>Subtotal</span><span>${money(o.subtotal_cents)}</span></div>
+        ${o.discount_cents ? `<div><span>Discount${o.coupon_code ? " (" + esc(o.coupon_code) + ")" : ""}</span><span>−${money(o.discount_cents)}</span></div>` : ""}
+        ${o.ship_method === "ship" ? `<div><span>Shipping</span><span>${o.shipping_cents ? money(o.shipping_cents) : "Free"}</span></div>` : ""}
+        ${o.tax_cents ? `<div><span>${esc(o.tax_label)}</span><span>${money(o.tax_cents)}</span></div>` : ""}
+        <div class="big"><span>Total</span><span>${money(o.total_cents)}</span></div>
+        <div><span>${delivery}</span><span>${o.payment === "paid" ? '<span class="pill">Paid</span>' : ""}</span></div></div>
+    </section>`;
+  if (window.renderProofs && o.proofs && o.proofs.length) window.renderProofs(o, $("proofs"), token, load);
+}
+load();
+}
+</script>
+</body>
+</html>

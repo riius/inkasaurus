@@ -33,13 +33,14 @@ const ICON = {
   list: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
   truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2M12 6.5v11"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -413,21 +414,111 @@ async function orderDetail(id) {
     <div class="head"><div><h1>Order #${o.number}</h1><p class="note">Placed ${when(o.created_at)} · <span class="pill ${o.status}">${statusName(o.status)}</span> ${payTag(o)}</p></div></div>
     <div class="grid2">
       <section class="panel"><h2>Items</h2>${o.items.map((it) => `<div class="line-item">${it.image ? `<div class="pt" style="background:#eceae6"><img src="${esc(it.image)}" alt="">${it.art_url || it.art_file_id ? `<img class="u" src="${esc(it.art_url || "/api/files/" + it.art_file_id)}" alt="">` : ""}</div>` : prodPic({ blank: it.blank }, it.color, it.art_url || (it.art_file_id ? "/api/files/" + it.art_file_id : null))}<div><b>${esc(it.product_name)}</b><small>${esc(C[it.blank] ? C[it.blank].name : it.blank === "supplier" ? "S&S Activewear" : it.blank)} · ${(Inka.COLOR_NAMES[it.color] || it.color) || esc(it.color)}</small><small>${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(" · ")}</small>${it.art_file_id ? `<small><a href="/api/files/${it.art_file_id}" target="_blank" rel="noopener">Download artwork</a></small>` : ""}</div><div class="num" style="text-align:right"><b>${money(it.unit_cents * it.qty)}</b><small>${it.qty} × ${money(it.unit_cents)}</small></div></div>`).join("")}
+        <div class="otot">${o.discount_cents || o.shipping_cents || o.tax_cents || o.ship_method === "ship" ? `<div><span>Subtotal</span><span>${money(o.subtotal_cents)}</span></div>` : ""}${o.discount_cents ? `<div><span>Discount${o.coupon_code ? " (" + esc(o.coupon_code) + ")" : ""}</span><span>−${money(o.discount_cents)}</span></div>` : ""}${o.ship_method === "ship" ? `<div><span>Shipping</span><span>${o.shipping_cents ? money(o.shipping_cents) : "Free"}</span></div>` : ""}${o.tax_cents ? `<div><span>${esc(o.tax_label || "Sales tax")}</span><span>${money(o.tax_cents)}</span></div>` : ""}</div>
         <div style="display:flex;justify-content:space-between;padding-top:14px;border-top:2px solid var(--ink);margin-top:4px;font-size:17px"><b>Total</b><b>${money(o.total_cents)}</b></div>
-        <p class="note" style="margin:10px 0 0">Payment: invoice later. Card payments arrive with Stripe.</p></section>
+        <p class="note" style="margin:10px 0 0">Payment: ${o.payment === "paid" ? "paid by card." : o.payment === "pending" ? "card payment not finished." : "invoice later."}</p></section>
       <div style="display:grid;gap:20px">
         <section class="panel"><h2>Status</h2><p class="note" style="margin:0 0 12px">Tap the step this order is at.</p>
           <div class="flow" id="flow">${flow.map((s, i) => `<button type="button" data-s="${s[0]}" class="${o.status !== "canceled" && i < at ? "done" : ""}" ${s[0] === o.status ? 'aria-current="step"' : ""}>${s[1]}</button>`).join("")}</div>
           <div style="margin-top:12px">${o.status === "canceled" ? '<button type="button" class="btn ghost sm" data-s="new">Reopen order</button>' : '<button type="button" class="btn ghost sm" data-s="canceled">Cancel order</button>'}</div></section>
+        <section class="panel"><h2>Delivery</h2><p style="margin:8px 0 0">${o.ship_method === "ship" && o.ship_address ? `<b>Ship to</b><br>${esc(o.ship_address.line1)}${o.ship_address.line2 ? "<br>" + esc(o.ship_address.line2) : ""}<br>${esc(o.ship_address.city)}, ${esc(o.ship_address.state)} ${esc(o.ship_address.zip)}` : o.ship_method === "pickup" ? "<b>Local pickup</b>" : "Arrange with the customer"}</p>
+          ${o.ship_method === "pickup" ? "" : `<form id="trkf" style="display:grid;gap:8px;margin-top:14px" novalidate><label for="trn" style="font-weight:650;font-size:14px">Tracking number</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="trc" aria-label="Carrier" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit">${[["usps", "USPS"], ["ups", "UPS"], ["fedex", "FedEx"], ["dhl", "DHL"], ["other", "Other"]].map(([v, l]) => `<option value="${v}" ${o.carrier === v ? "selected" : ""}>${l}</option>`).join("")}</select><input id="trn" value="${esc(o.tracking_number || "")}" maxlength="60" style="flex:1;min-width:150px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 12px;font:inherit"><button class="btn ghost sm" type="submit">Save</button></div><span class="note" style="font-size:13px">Saved numbers show on the customer’s tracking page and in the shipped email.</span></form>`}
+          ${o.track_url ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost sm" href="${esc(o.track_url)}" target="_blank" rel="noopener">Open tracking page</a><button type="button" class="btn ghost sm" id="trcopy">Copy link</button></div>` : ""}</section>
         <section class="panel"><h2>Customer</h2><dl class="kv" style="margin-top:10px"><div><dt>Name</dt><dd>${esc(o.customer)}</dd></div><div><dt>Email</dt><dd><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Your order #" + o.number + " from " + shop.name)}">${esc(o.email)}</a></dd></div>${o.phone ? `<div><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd></div>` : ""}${o.notes ? `<div><dt>Notes from the customer</dt><dd style="white-space:pre-wrap;font-weight:500">${esc(o.notes)}</dd></div>` : ""}</dl></section>
       </div>
     </div>`;
+  if ($("trkf")) $("trkf").onsubmit = async (e) => { e.preventDefault(); const x = await Inka.api.setTracking(o.id, $("trn").value.trim(), $("trc").value); if (x.error) return toast(x.error.message); toast("Tracking number saved."); };
+  if ($("trcopy")) $("trcopy").onclick = () => { navigator.clipboard.writeText(o.track_url).then(() => toast("Link copied.")); };
   $("view").querySelectorAll("[data-s]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.s === "canceled" && !confirm("Cancel order #" + o.number + "?")) return;
     const x = await Inka.api.setOrderStatus(o.id, b.dataset.s); if (x.error) return toast(x.error.message);
     toast("Marked " + statusName(b.dataset.s).toLowerCase() + "."); orderDetail(o.id);
   }));
   $("view").focus({ preventScroll: true }); scrollTo(0, 0);
+}
+
+/* ---------- Shipping and tax ---------- */
+async function checkoutSettings() {
+  $("view").innerHTML = `<h1>Shipping & tax</h1><p class="note">Choose how customers get their order and whether your store adds sales tax.</p><div id="ckv"><p class="note">Loading…</p></div>`;
+  const r = await Inka.api.getCheckout(); if (view !== "checkout") return;
+  const c = r.checkout || {};
+  const dollars2 = (cents) => (cents ? (cents / 100).toFixed(2) : "");
+  $("ckv").innerHTML = `<form id="ckf" class="panel" style="display:grid;gap:18px;max-width:640px" novalidate>
+    <div class="err" id="ckerr" role="alert" hidden></div>
+    <div><h2>Delivery options</h2><p class="note" style="margin:4px 0 0">Turn on at least one. With none on, customers see “delivery arranged with the shop”.</p></div>
+    <div class="colors"><label><input type="checkbox" id="kflat" ${c.flat ? "checked" : ""}><i style="background:${c.flat ? "var(--ok)" : "#ccc"}"></i>Ship orders</label></div>
+    <div id="kflatbox" style="display:grid;gap:12px;grid-template-columns:1fr 1fr" ${c.flat ? "" : "hidden"}>
+      <div class="field"><label for="kfc">Shipping price per order</label><div class="money"><span>$</span><input id="kfc" inputmode="decimal" value="${dollars2(c.flat_cents) || "0.00"}"></div></div>
+      <div class="field"><label for="kfo">Free shipping over <span class="note">(optional)</span></label><div class="money"><span>$</span><input id="kfo" inputmode="decimal" value="${dollars2(c.free_over_cents)}" placeholder="No free shipping"></div></div>
+    </div>
+    <div class="colors"><label><input type="checkbox" id="kpick" ${c.pickup ? "checked" : ""}><i style="background:${c.pickup ? "var(--ok)" : "#ccc"}"></i>Local pickup</label></div>
+    <div class="field" id="kpickbox" ${c.pickup ? "" : "hidden"}><label for="kpn">Pickup details <span class="note">(optional)</span></label><input id="kpn" maxlength="200" value="${esc(c.pickup_note || "")}" placeholder="123 Main St, weekdays 9 to 5"></div>
+    <div style="border-top:1px solid var(--line);padding-top:18px"><h2>Sales tax</h2><p class="note" style="margin:4px 0 0">Look up your rate with your state’s tax office. Tax is worked out on the order after any discount.</p></div>
+    <div class="src-tabs" role="group" aria-label="Sales tax"><button type="button" data-tm="none" aria-pressed="${c.tax_mode !== "rate"}">Don’t add tax</button><button type="button" data-tm="rate" aria-pressed="${c.tax_mode === "rate"}">Add a tax rate</button></div>
+    <div id="ktaxbox" style="display:grid;gap:12px;grid-template-columns:1fr 1fr" ${c.tax_mode === "rate" ? "" : "hidden"}>
+      <div class="field"><label for="ktr">Rate</label><div class="money"><input id="ktr" inputmode="decimal" value="${c.tax_rate || ""}" placeholder="6.625" style="padding-left:14px"><span style="left:auto;right:14px">%</span></div></div>
+      <div class="field"><label for="ktl">Name on receipts</label><input id="ktl" maxlength="40" value="${esc(c.tax_label || "Sales tax")}"></div>
+    </div>
+    <button class="btn" type="submit" id="cksave" style="justify-self:start">Save</button>
+  </form>`;
+  let taxMode = c.tax_mode === "rate" ? "rate" : "none";
+  const f = $("ckf");
+  f.addEventListener("change", (e) => {
+    if (e.target.id === "kflat") { $("kflatbox").hidden = !e.target.checked; e.target.nextElementSibling.style.background = e.target.checked ? "var(--ok)" : "#ccc"; }
+    if (e.target.id === "kpick") { $("kpickbox").hidden = !e.target.checked; e.target.nextElementSibling.style.background = e.target.checked ? "var(--ok)" : "#ccc"; }
+  });
+  f.addEventListener("click", (e) => { const t = e.target.closest("[data-tm]"); if (!t) return; taxMode = t.dataset.tm; f.querySelectorAll("[data-tm]").forEach((x) => x.setAttribute("aria-pressed", x === t)); $("ktaxbox").hidden = taxMode !== "rate"; });
+  const cents = (v) => { const n = parseFloat(String(v).replace(/[^0-9.]/g, "")); return isFinite(n) ? Math.round(n * 100) : 0; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const rate = parseFloat($("ktr").value);
+    if (taxMode === "rate" && !(rate >= 0 && rate <= 20)) return Inka.showError($("ckerr"), "Set a tax rate between 0% and 20%.");
+    Inka.busy($("cksave"), true, "Saving…");
+    const x = await Inka.api.saveCheckout({ flat: $("kflat").checked, flat_cents: cents($("kfc").value), free_over_cents: cents($("kfo").value), pickup: $("kpick").checked, pickup_note: $("kpn").value, tax_mode: taxMode, tax_rate: rate || 0, tax_label: $("ktl").value });
+    Inka.busy($("cksave"), false);
+    if (x.error) return Inka.showError($("ckerr"), x.error.message);
+    toast("Shipping and tax saved.");
+  };
+}
+
+/* ---------- Coupons ---------- */
+async function coupons() {
+  $("view").innerHTML = `<h1>Coupons</h1><p class="note">Discount codes customers enter at checkout.</p><div id="cpv"><p class="note">Loading…</p></div>`;
+  const r = await Inka.api.listCoupons(); if (view !== "coupons") return;
+  const list = r.coupons || [];
+  const describe = (c) => `${c.kind === "percent" ? c.value + "% off" : money(c.value) + " off"}${c.min_cents ? `, orders over ${money(c.min_cents)}` : ""}`;
+  const state = (c) => !c.active ? ["Paused", "soon"] : c.ends_at && c.ends_at < Date.now() ? ["Expired", "soon"] : c.max_uses !== null && c.uses >= c.max_uses ? ["Used up", "soon"] : ["Active", "pill-ok"];
+  $("cpv").innerHTML = `<form id="cpf" class="panel" style="display:grid;gap:14px;max-width:720px" novalidate><h2>New code</h2><div class="err" id="cperr" role="alert" hidden></div>
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px">
+        <div class="field"><label for="cpc">Code</label><input id="cpc" maxlength="24" placeholder="SPRING10" style="text-transform:uppercase" autocomplete="off"></div>
+        <div class="field"><label for="cpk">Type</label><select id="cpk"><option value="percent">Percent off</option><option value="amount">Dollars off</option></select></div>
+        <div class="field"><label for="cpv2">Amount</label><input id="cpv2" inputmode="decimal" placeholder="10"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div class="field"><label for="cpm">Minimum order <span class="note">(optional)</span></label><div class="money"><span>$</span><input id="cpm" inputmode="decimal" placeholder="None"></div></div>
+        <div class="field"><label for="cpu">Limit uses <span class="note">(optional)</span></label><input id="cpu" inputmode="numeric" placeholder="Unlimited"></div>
+        <div class="field"><label for="cpe">Ends <span class="note">(optional)</span></label><input id="cpe" type="date"></div>
+      </div>
+      <button class="btn" type="submit" id="cpsave" style="justify-self:start">Create code</button></form>
+    <section class="panel" style="margin-top:18px;max-width:720px"><h2>Your codes</h2>
+      ${list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Code</th><th>Discount</th><th class="num">Used</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${list.map((c) => { const st = state(c); return `<tr><td><b style="font-family:ui-monospace,Menlo,monospace">${esc(c.code)}</b>${c.ends_at ? `<br><small class="note">Ends ${new Date(c.ends_at).toLocaleDateString()}</small>` : ""}</td><td>${describe(c)}</td><td class="num">${c.uses}${c.max_uses !== null ? " of " + c.max_uses : ""}</td><td><span class="${st[1]}">${st[0]}</span></td><td style="white-space:nowrap;text-align:right"><button type="button" class="btn ghost sm" data-cpt="${c.id}" data-on="${c.active ? 0 : 1}">${c.active ? "Pause" : "Resume"}</button> <button type="button" class="btn ghost sm" data-cpd="${c.id}">Delete</button></td></tr>`; }).join("")}</tbody></table></div>` : `<p class="note" style="margin:0">No codes yet. The discount box only shows at checkout once you have an active code.</p>`}
+    </section>`;
+  $("cpf").onsubmit = async (e) => {
+    e.preventDefault();
+    const kind = $("cpk").value, raw = parseFloat(String($("cpv2").value).replace(/[^0-9.]/g, ""));
+    const body = { code: $("cpc").value, kind, value: kind === "percent" ? Math.round(raw) : Math.round(raw * 100), min_cents: Math.round((parseFloat($("cpm").value) || 0) * 100),
+      max_uses: $("cpu").value ? parseInt($("cpu").value, 10) : null, ends_at: $("cpe").value ? new Date($("cpe").value + "T23:59:59").getTime() : null };
+    if (!(raw > 0)) return Inka.showError($("cperr"), "Enter how much the code takes off.");
+    Inka.busy($("cpsave"), true, "Creating…");
+    const x = await Inka.api.createCoupon(body); Inka.busy($("cpsave"), false);
+    if (x.error) return Inka.showError($("cperr"), x.error.message);
+    toast("Code created."); coupons();
+  };
+  $("cpv").onclick = async (e) => {
+    const t = e.target.closest("[data-cpt]"), d = e.target.closest("[data-cpd]");
+    if (t) { await Inka.api.setCoupon(t.dataset.cpt, t.dataset.on === "1"); coupons(); }
+    if (d && confirm("Delete this code? Orders that used it keep their discount.")) { await Inka.api.deleteCoupon(d.dataset.cpd); toast("Code deleted."); coupons(); }
+  };
 }
 
 /* ---------- Customers ---------- */
@@ -451,9 +542,9 @@ async function customers() {
 }
 let billState = null;
 const PLAN_INFO = {
-  starter: ["For small and new shops", ["3 staff seats", "5 online stores", "Every core tool"]],
-  growth: ["For busy shops running many stores", ["10 staff seats", "Unlimited stores", "Everything in Starter"]],
-  pro: ["For multi-press and multi-location shops", ["30 staff seats", "Unlimited stores", "Everything in Growth"]]
+  starter: ["For small and new shops", ["3 staff seats", "Every store and selling tool", "Email support"]],
+  growth: ["For busy shops with a team", ["10 staff seats", "Your own domain", "Priority email support"]],
+  pro: ["For larger shops and big teams", ["30 staff seats", "Everything in Growth", "Hands-on setup help"]]
 };
 const dollars = (c) => "$" + Math.round(c / 100).toLocaleString("en-US");
 const longDate = (t) => new Date(t).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
@@ -561,6 +652,8 @@ function go(v) {
   else if (v === "orders") orders();
   else if (v === "customers") customers();
   else if (v === "suppliers") suppliers();
+  else if (v === "checkout") checkoutSettings();
+  else if (v === "coupons") coupons();
   else if (v === "payments") payments();
   else if (v === "billing") billing();
   else settings();
