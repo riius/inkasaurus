@@ -216,6 +216,22 @@ async function stripe(env, method, path, params, account) {
   if (!r.ok) { const e = new Error((data.error && data.error.message) || "Stripe error"); e.stripe = true; throw e; }
   return data;
 }
+/* Stripe's newer JSON API (used for connected accounts since late 2026). */
+const STRIPE_V2 = "2026-12-16.endive";
+async function stripeV2(env, method, path, body) {
+  const r = await fetch((env.STRIPE_BASE || "https://api.stripe.com") + path, {
+    method, headers: { authorization: "Bearer " + env.STRIPE_SECRET_KEY, "stripe-version": STRIPE_V2, "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((data.error && data.error.message) || "Stripe error"); e.stripe = true; throw e; }
+  return data;
+}
+async function cardStatus(env, acct) {
+  const a = await stripeV2(env, "GET", "/v2/core/accounts/" + encodeURIComponent(acct) + "?include[0]=configuration.merchant&include[1]=requirements");
+  const cap = (((a.configuration || {}).merchant || {}).capabilities || {}).card_payments || {};
+  return { on: cap.status === "active", status: cap.status || "pending" };
+}
 async function verifyStripeSig(secret, payload, header) {
   const parts = Object.fromEntries((header || "").split(",").map((x) => x.split("=")).filter((x) => x.length === 2).map(([k, v]) => [k.trim(), v]));
   const sigs = (header || "").split(",").filter((x) => x.trim().startsWith("v1=")).map((x) => x.trim().slice(3));
@@ -582,8 +598,8 @@ async function api(req, env, path, ctx) {
       const out = { available: !!env.STRIPE_SECRET_KEY, connected: !!shop.stripe_account, on: !!shop.payments_on };
       if (shop.stripe_account && env.STRIPE_SECRET_KEY) {
         try {
-          const a = await stripe(env, "GET", "/v1/accounts/" + shop.stripe_account);
-          out.on = !!a.charges_enabled; out.details_submitted = !!a.details_submitted; out.payouts = !!a.payouts_enabled;
+          const st = await cardStatus(env, shop.stripe_account);
+          out.on = st.on; out.status = st.status;
           if (out.on !== !!shop.payments_on) await env.DB.prepare("UPDATE shops SET payments_on = ? WHERE id = ?").bind(out.on ? 1 : 0, shop.id).run();
         } catch (e) { out.error = "We couldn’t check your Stripe account just now."; }
       }
@@ -594,15 +610,19 @@ async function api(req, env, path, ctx) {
       try {
         let acct = shop.stripe_account;
         if (!acct) {
-          const a = await stripe(env, "POST", "/v1/accounts", {
-            email: u.email, business_profile: { name: shop.name, url: origin + "/s/" + shop.slug }, metadata: { shop_id: shop.id },
-            controller: { fees: { payer: "account" }, losses: { payments: "stripe" }, stripe_dashboard: { type: "full" } },
-            capabilities: { card_payments: { requested: true }, transfers: { requested: true } }
+          const a = await stripeV2(env, "POST", "/v2/core/accounts", {
+            display_name: shop.name, contact_email: u.email, identity: { country: "US" }, dashboard: "full",
+            defaults: { responsibilities: { fees_collector: "stripe", losses_collector: "stripe" } },
+            configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+            metadata: { shop_id: shop.id }
           });
           acct = a.id;
           await env.DB.prepare("UPDATE shops SET stripe_account = ? WHERE id = ?").bind(acct, shop.id).run();
         }
-        const link = await stripe(env, "POST", "/v1/account_links", { account: acct, type: "account_onboarding", refresh_url: origin + "/dashboard?payments=retry", return_url: origin + "/dashboard?payments=back" });
+        const link = await stripeV2(env, "POST", "/v2/core/account_links", {
+          account: acct,
+          use_case: { type: "account_onboarding", account_onboarding: { refresh_url: origin + "/dashboard?payments=retry", return_url: origin + "/dashboard?payments=back" } }
+        });
         return json({ url: link.url });
       } catch (e) { console.error("connect", e.message); return fail("Stripe couldn’t start the setup: " + e.message, 502); }
     }
