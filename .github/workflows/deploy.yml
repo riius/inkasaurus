@@ -45,13 +45,6 @@ jobs:
           else
             openssl rand -base64 32 | tr -d '\n' | npx --yes wrangler@4 secret put APP_KEY >/dev/null && echo "Created APP_KEY"
           fi
-      - name: Remove the old morning-block Worker (one time)
-        if: steps.key.outputs.ready == 'yes'
-        continue-on-error: true
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 895708b4bdc3419e163419cdb51e204a
-        run: npx --yes wrangler@4 delete --name morning-block-c2d5 --force
       - name: Pass app keys to the site
         if: steps.key.outputs.ready == 'yes'
         env:
