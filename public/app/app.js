@@ -155,7 +155,7 @@
     async connectSS() { return { error: { message: "Supplier connections work on the live site, not in this preview." } }; },
     async disconnectSS() { return {}; }, async searchSS() { return { styles: [] }; }, async styleSS() { return { error: { message: "Preview only." } }; },
     async payments() { return { available: false, connected: false, on: false, demo: true }; },
-    async billing() { const s = LS.get("inka_shop_" + this._sid(), null) || {}; return { available: false, plan: s.plan || "starter", subscribed: false, open: true, trial_ends_at: s.trial_ends_at, prices: { starter: { month: 7900, year: 79000 }, growth: { month: 14900, year: 149000 }, pro: { month: 24900, year: 249000 } } }; },
+    async billing() { const s = LS.get("inka_shop_" + this._sid(), null) || {}; return { available: false, plan: s.plan || "starter", subscribed: false, open: true, trial_ends_at: s.trial_ends_at, prices: { starter: { month: 7000, year: 70000 }, growth: { month: 14900, year: 149000 }, pro: { month: 24900, year: 249000 } } }; },
     async billingCheckout() { return { error: { message: "Plans can be bought on the live site, not in this preview." } }; },
     async billingChange() { return { error: { message: "Preview only." } }; }, async billingPortal() { return { error: { message: "Preview only." } }; }, async billingConfirm() { return { error: { message: "Preview only." } }; },
     async connectPayments() { return { error: { message: "Card payments work on the live site, not in this preview." } }; },

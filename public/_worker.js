@@ -247,14 +247,15 @@ async function markPaid(env, sessionId) {
 
 
 /* ---------- plan billing (shops pay Inkasaurus) ---------- */
-const PLAN_CENTS = { starter: 7900, growth: 14900, pro: 24900 };
+const PLAN_CENTS = { starter: 7000, growth: 14900, pro: 24900 };
 const PLAN_NAMES = { starter: "Starter", growth: "Growth", pro: "Pro" };
 async function planPrice(env, plan, interval) {
-  const key = `inka_${plan}_${interval}`;
+  const cents = interval === "year" ? PLAN_CENTS[plan] * 10 : PLAN_CENTS[plan];
+  const key = `inka_${plan}_${interval}_${cents}`;
   const found = await stripe(env, "GET", "/v1/prices", { lookup_keys: [key], active: "true", limit: 1 });
   if (found.data && found.data[0]) return found.data[0].id;
   const p = await stripe(env, "POST", "/v1/prices", {
-    currency: "usd", unit_amount: interval === "year" ? PLAN_CENTS[plan] * 10 : PLAN_CENTS[plan], recurring: { interval }, lookup_key: key,
+    currency: "usd", unit_amount: cents, recurring: { interval }, lookup_key: key,
     product_data: { name: `Inkasaurus ${PLAN_NAMES[plan]}`, tax_code: "txcd_10103001" }
   });
   return p.id;
@@ -267,7 +268,7 @@ function subStatus(raw) {
 async function syncSub(env, shopId, sub) {
   const item = (sub.items && sub.items.data && sub.items.data[0]) || {};
   const price = item.price || {};
-  const lk = /^inka_(starter|growth|pro)_(month|year)$/.exec(price.lookup_key || "");
+  const lk = /^inka_(starter|growth|pro)_(month|year)(?:_\d+)?$/.exec(price.lookup_key || "");
   const plan = lk ? lk[1] : (sub.metadata && PLAN_NAMES[sub.metadata.plan] ? sub.metadata.plan : null);
   const interval = (price.recurring && price.recurring.interval) || (lk && lk[2]) || null;
   const end = item.current_period_end || sub.current_period_end || null;
