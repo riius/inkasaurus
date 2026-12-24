@@ -58,7 +58,7 @@ body{margin:0;background:#eeece8;overflow:hidden}
 .frame{margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 12px 40px -12px rgba(0,0,0,.18);overflow:hidden;transition:width .45s var(--ease);width:100%;max-width:1240px;position:relative}
 .frame.phone{width:390px;border-radius:30px;border:10px solid #1b1b1f}
 .fhead{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding:0 20px;border-bottom:1px solid var(--line);font-weight:800;letter-spacing:-.02em;background:var(--bg);color:var(--fg)}
-.fhead span{font-size:13px;font-weight:700;background:var(--b);color:var(--on-b);border-radius:999px;padding:6px 12px;letter-spacing:0}
+.fhead span{font-size:13px;font-weight:700;background:var(--b);color:var(--on-b);border-radius:8px;padding:6px 12px;letter-spacing:0}
 .ffoot{border-top:1px solid var(--line);padding:16px 20px;color:var(--sub);font-size:13px;background:var(--bg)}
 .sf-block{position:relative;cursor:pointer;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .15s}
 .sf-block:hover{outline-color:color-mix(in srgb,var(--m) 45%,transparent)}
@@ -90,8 +90,8 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 .tog{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:650;font-size:14px;cursor:pointer}
 .tog input{position:absolute;opacity:0;width:1px;height:1px}
 .tog>span{display:block;position:relative}
-.tog i{display:block;width:42px;height:24px;border-radius:12px;background:#d6d3cc;position:relative;transition:background .2s;flex:none}
-.tog i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:translate .25s var(--ease)}
+.tog i{display:block;width:42px;height:24px;border-radius:7px;background:#d6d3cc;position:relative;transition:background .2s;flex:none}
+.tog i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:5px;background:#fff;transition:translate .25s var(--ease)}
 .tog input:checked+i{background:var(--m)}.tog input:checked+i::after{translate:18px 0}
 .tog input:focus-visible+i{outline:3px solid var(--c);outline-offset:2px}
 .imgs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -124,7 +124,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 .fl{border:1.5px solid var(--ink);border-radius:12px;padding:12px;margin:-4px 0 14px;display:grid;gap:10px;background:#fff}
 .fl-top{display:flex;justify-content:space-between;align-items:center}.fl-x{border:0;background:none;font-size:16px;cursor:pointer;width:30px;height:30px;border-radius:8px}.fl-x:hover{background:var(--soft)}
 .fl-q{min-height:40px!important}
-.fl-g{display:flex;flex-wrap:wrap;gap:4px}.fl-g button{border:1px solid var(--line);background:#fff;border-radius:999px;font:650 12px Archivo,sans-serif;padding:5px 10px;cursor:pointer;color:var(--mute)}
+.fl-g{display:flex;flex-wrap:wrap;gap:4px}.fl-g button{border:1px solid var(--line);background:#fff;border-radius:8px;font:650 12px Archivo,sans-serif;padding:5px 10px;cursor:pointer;color:var(--mute)}
 .fl-g button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .fl-l{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;display:grid;gap:2px}
 .fl-l button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;background:none;border-radius:8px;padding:8px 10px;cursor:pointer;text-align:left}

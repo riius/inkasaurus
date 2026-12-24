@@ -59,7 +59,7 @@ function preview(s) {
   const bl = s.blanks.length ? s.blanks : ["#ffffff"], name = esc(s.name || "Your shop");
   const pill = (bgc, c, t) => `<span style="display:inline-block;background:${bgc};color:${c};padding:9px 15px;border-radius:9px;font-weight:700;font-size:13px">${t}</span>`;
   let h = `<div style="background:${bg};color:${fg};font-family:Archivo,sans-serif">`;
-  h += `<div style="display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid ${dark ? "#2e2e33" : "#ebe9e4"}"><b style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</b><span style="margin-left:auto;background:${b};color:#fff;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700">Cart 0</span></div>`;
+  h += `<div style="display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid ${dark ? "#2e2e33" : "#ebe9e4"}"><b style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</b><span style="margin-left:auto;background:${b};color:#fff;padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700">Cart 0</span></div>`;
   if (s.look === "team") h += `<div style="background:${b};color:#fff;padding:8px 18px;font-size:12.5px;font-weight:700">Team store · orders close Friday</div>`;
   if (has("hero")) h += s.look === "clean"
     ? `<div style="padding:36px 18px;text-align:center"><div style="font-weight:800;letter-spacing:-.035em;font-size:30px;line-height:1.02">Shirts printed<br>right here in town.</div><p style="color:${sub};font-size:13.5px;margin:10px 0 14px">Screen print, embroidery and DTF.</p>${pill(b, "#fff", "Start a design")}</div>`
