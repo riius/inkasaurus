@@ -94,6 +94,22 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 .tog i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:5px;background:#fff;transition:translate .25s var(--ease)}
 .tog input:checked+i{background:var(--m)}.tog input:checked+i::after{translate:18px 0}
 .tog input:focus-visible+i{outline:3px solid var(--c);outline-offset:2px}
+.bgbox{border-top:1px solid var(--line);margin-top:10px;padding-top:12px;display:block}
+.bgbox summary{cursor:pointer;font-weight:700;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.bgbox summary::-webkit-details-marker{display:none}
+.bgbox summary::after{content:"+";font-size:18px;color:var(--mute)}.bgbox[open] summary::after{content:"–"}
+.bgbox .lbl{display:block;font-weight:650;font-size:13px;margin:8px 0 6px}
+.bgsws{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.bgsw{aspect-ratio:1/1;border-radius:9px;border:2px solid var(--line);padding:0;overflow:hidden;cursor:pointer;background:#fff;font:650 11.5px Archivo,sans-serif;color:var(--mute)}
+.bgsw i{display:block;width:100%;height:100%;background-size:cover;background-position:center}
+.bgsw.tx i{background-size:auto;background-repeat:repeat;background-color:#f4f2ee}
+.bgsw[aria-pressed=true]{border-color:var(--m)}
+.bgsw:focus-visible{outline:3px solid color-mix(in srgb,var(--m) 40%,transparent);outline-offset:1px}
+.bgmodes{display:flex;margin-top:12px}.bgmodes button{flex:1;justify-content:center;padding:0 6px}
+.hint3{font-size:12.5px;color:var(--mute);margin:8px 0 4px;line-height:1.4}
+.rng{display:grid;gap:4px;margin-top:10px}
+.rng span{display:flex;justify-content:space-between;font-weight:650;font-size:13px}.rng b{font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
+.rng input{width:100%;accent-color:var(--m);height:24px;margin:0}
 .imgs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .imgs button{aspect-ratio:1/1;border-radius:9px;border:2px solid transparent;padding:0;overflow:hidden;cursor:pointer;background:#eee}
 .imgs button img{width:100%;height:100%;object-fit:cover;display:block}
@@ -228,7 +244,7 @@ function redo() { if (!future.length) return; past.push(snap()); L = JSON.parse(
 const ctx = () => ({ products, base: "", editing: true, allowAnyArt: true });
 function drawCanvas() {
   const f = $("frame");
-  f.className = "frame sf" + (device === "phone" ? " phone" : "") + (L.theme.dark ? " dark" : "");
+  f.className = "frame sf" + (device === "phone" ? " phone" : "") + (L.theme.dark ? " dark" : "") + InkaBlocks.themeClass(L.theme);
   f.setAttribute("style", themeStyle(L.theme)); InkaBlocks.loadFonts(L.theme);
   const inner = L.blocks.length ? renderBlocks(L, ctx(), { editing: true }) : `<div class="empty-c">Drag a block here from the Add panel, or tap one to add it.</div>`;
   f.innerHTML = `<div class="fhead"><div>${esc(shop.name)}</div><span>Cart 0</span></div>${inner}<div class="ffoot">© ${new Date().getFullYear()} ${esc(shop.name)} · Powered by Inkasaurus</div>`;
@@ -288,6 +304,7 @@ function drawLeft() {
       <div class="field"><span class="lbl">Body text</span><button type="button" class="fpick" data-fp="body"><span style="font-family:'${esc(F.body)}',system-ui">${esc(F.body)}</span><small>Change</small></button></div>
       <div id="flist"></div>
       <div class="field"><span class="lbl">Corners</span><div class="seg">${THEMES.corners.map(([v, l]) => `<button type="button" data-corner="${v}" aria-pressed="${(t.corners || "soft") === v}">${l}</button>`).join("")}</div></div>
+      ${bgPanel(t.bg, "theme")}
     </div>`;
     InkaBlocks.loadFonts(t);
     const pv = document.createElement("link"); pv.rel = "stylesheet"; pv.href = InkaBlocks.fontHref(InkaBlocks.PAIRINGS.map((x) => x[1]), "Aa"); if (!document.querySelector(`link[href="${pv.href}"]`)) document.head.appendChild(pv);
@@ -344,6 +361,7 @@ function drawIns() {
   if (!b) { box.innerHTML = `<h2>Edit your store</h2><p class="sub">Click any block in the preview to change its words, pictures and layout.</p><p class="sub">Changes save as a draft automatically. Customers see them after you press <b>Publish</b>.</p>`; return; }
   const def = B[b.type], p = { ...def.defaults(), ...b.props };
   box.innerHTML = `<h2>${esc(def.label)}</h2><p class="sub">${b.hidden ? "Hidden from customers" : "Shown on your store"}</p>${def.fields.filter((f) => !f.when || f.when(p)).map((f) => field(f, p[f.k], f.k)).join("")}
+    ${bgPanel(b.props && b.props.bg, "block")}
     <div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn ghost sm" data-a="dup">Duplicate</button><button type="button" class="btn ghost sm" data-a="del">Delete</button></div>`;
 }
 function field(f, v, path) {
@@ -351,6 +369,7 @@ function field(f, v, path) {
   const L2 = `<label for="${id}">${esc(f.label)}</label>`;
   if (f.t === "text") return `<div class="field">${L2}<input type="text" id="${id}" data-k="${path}" value="${esc(v)}" maxlength="300"></div>`;
   if (f.t === "textarea") return `<div class="field">${L2}<textarea id="${id}" data-k="${path}" rows="${f.rows || 3}" maxlength="2000">${esc(v)}</textarea></div>`;
+  if (f.t === "range") { const val = v === undefined || v === "" ? f.min : v; return `<label class="rng field"><span>${esc(f.label)}<b data-out="${path}">${esc(val)}${f.unit || ""}</b></span><input type="range" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${esc(val)}" data-rk="${path}" data-unit="${f.unit || ""}"></label>`; }
   if (f.t === "date") return `<div class="field">${L2}<input type="date" id="${id}" data-k="${path}" value="${esc(v)}"></div>`;
   if (f.t === "toggle") return `<div class="field"><label class="tog">${esc(f.label)}<span><input type="checkbox" data-k="${path}" ${v ? "checked" : ""}><i></i></span></label></div>`;
   if (f.t === "select") return f.options.length <= 3 && f.options.every((o) => o[1].length <= 9)
@@ -381,7 +400,13 @@ function setProp(path, val) {
   if (parts.length === 1) b.props[parts[0]] = val;
   else { const arr = b.props[parts[0]] = (b.props[parts[0]] || def.defaults()[parts[0]] || []).slice(); arr[+parts[1]] = { ...arr[+parts[1]], [parts[2]]: val }; }
 }
-let typeBefore = null;
+let typeBefore = null, rangeBefore = null;
+$("ins").addEventListener("input", (e) => {
+  const r = e.target.closest("[data-rk]"); if (!r) return;
+  if (!rangeBefore) rangeBefore = snap();
+  setProp(r.dataset.rk, +r.value); const out = r.closest(".rng").querySelector("[data-out]"); if (out) out.textContent = r.value + r.dataset.unit; drawCanvas();
+});
+$("ins").addEventListener("change", (e) => { if (e.target.closest("[data-rk]") && rangeBefore) { commit(rangeBefore); rangeBefore = null; } });
 $("ins").addEventListener("focusin", (e) => { if (e.target.matches("input[type=text],input[type=url],textarea")) typeBefore = snap(); });
 $("ins").addEventListener("input", (e) => {
   const k = e.target.dataset.k; if (!k || !e.target.matches("input[type=text],input[type=url],textarea")) return;
@@ -428,6 +453,62 @@ function shrink(file) {
     img.src = url;
   });
 }
+
+/* ---------- backgrounds: textures and photos (Fill / Fit / Crop / Tile) ---------- */
+const { TEXTURES, isTex, BG_MODES, bgMode } = InkaBlocks;
+const MODE_HINT = { fill: "Covers the whole area. Move it to pick what stays in view.", fit: "Shows the whole picture. Empty space stays your background color.", crop: "Zoom in and move to frame exactly the part you want.", tile: "Repeats the picture like wallpaper. Best for textures." };
+function rng(k, label, min, max, step, v, unit, scope) {
+  return `<label class="rng"><span>${label}<b data-out="${k}">${v}${unit}</b></span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-bgk="${k}" data-scope="${scope}" data-unit="${unit}"></label>`;
+}
+function bgPanel(bg, scope) {
+  bg = bg || {};
+  const src = safeImg(bg.src), mode = src ? bgMode(bg) : "fill", num = (k, d) => (bg[k] === undefined || bg[k] === "" ? d : +bg[k]);
+  const sw = (u, l, kind) => `<button type="button" class="bgsw${kind ? " " + kind : ""}" data-bgsrc="${u}" data-scope="${scope}" aria-pressed="${src === u}" aria-label="${esc(l)}" title="${esc(l)}">${u ? `<i style="background-image:url('${u}')"></i>` : "None"}</button>`;
+  return `<details class="bgbox" ${src || scope === "theme" ? "open" : ""}><summary>${scope === "theme" ? "Page texture" : "Background"}</summary>
+    <span class="lbl">Textures</span><div class="bgsws">${sw("", "None", "none")}${TEXTURES.map(([u, l]) => sw(u, l, "tx")).join("")}</div>
+    <span class="lbl">Photos</span><div class="bgsws">${PRESET_IMAGES.map(([u, l]) => sw(u, l, "ph")).join("")}${src && !isTex(src) && !src.startsWith("img/") ? sw(src, "Your upload", "ph") : ""}</div>
+    <label class="up">Upload a texture or photo<input type="file" accept="image/png,image/jpeg,image/webp" data-bgup="${scope}" hidden></label>
+    ${src ? `<div class="seg bgmodes" role="group" aria-label="How the picture fits">${BG_MODES.map(([m, l]) => `<button type="button" data-bgmode="${m}" data-scope="${scope}" aria-pressed="${mode === m}">${l}</button>`).join("")}</div>
+      <p class="hint3">${MODE_HINT[mode]}</p>
+      ${mode === "tile" ? rng("size", "Tile size", 16, 800, 4, num("size", isTex(src) ? 200 : 320), "px", scope) : ""}
+      ${mode === "crop" ? rng("zoom", "Zoom", 100, 400, 5, num("zoom", 150), "%", scope) : ""}
+      ${mode !== "tile" ? rng("x", "Left to right", 0, 100, 1, num("x", 50), "%", scope) + rng("y", "Top to bottom", 0, 100, 1, num("y", 50), "%", scope) : ""}
+      ${rng("op", "Strength", 5, 100, 5, num("op", 100), "%", scope)}
+      ${scope === "block" ? rng("dim", "Darken for text", 0, 80, 5, num("dim", 0), "%", scope) + `<span class="lbl" style="margin-top:4px">Text color</span><div class="seg" role="group" aria-label="Text color">${[["", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-bgtone="${v}" data-scope="block" aria-pressed="${(bg.tone || "") === v}">${l}</button>`).join("")}</div>` : ""}` : ""}
+  </details>`;
+}
+function bgObj(scope, create) {
+  if (scope === "theme") { if (create && !L.theme.bg) L.theme.bg = {}; return L.theme.bg || null; }
+  const b = L.blocks.find((x) => x.id === sel); if (!b) return null;
+  if (!b.props) b.props = {}; if (create && !b.props.bg) b.props.bg = {};
+  return b.props.bg || null;
+}
+function bgClear(scope) { if (scope === "theme") delete L.theme.bg; else { const b = L.blocks.find((x) => x.id === sel); if (b && b.props) delete b.props.bg; } }
+let bgBefore = null;
+function bgClickHandler(e) {
+  const s = e.target.closest("[data-bgsrc]");
+  if (s) { const sc = s.dataset.scope, u = s.dataset.bgsrc; mutate(() => { if (!u) return bgClear(sc); const o = bgObj(sc, true); o.src = u; o.mode = isTex(u) ? "tile" : "fill"; if (o.op === undefined) o.op = isTex(u) ? 60 : 100; }); return; }
+  const m = e.target.closest("[data-bgmode]"); if (m) { mutate(() => (bgObj(m.dataset.scope, true).mode = m.dataset.bgmode)); return; }
+  const t = e.target.closest("[data-bgtone]"); if (t) mutate(() => (bgObj("block", true).tone = t.dataset.bgtone));
+}
+function bgInputHandler(e) {
+  const r = e.target.closest("[data-bgk]"); if (!r) return;
+  if (!bgBefore) bgBefore = snap();
+  const o = bgObj(r.dataset.scope, true); o[r.dataset.bgk] = +r.value;
+  const out = r.closest(".rng").querySelector("[data-out]"); if (out) out.textContent = r.value + r.dataset.unit;
+  drawCanvas();
+}
+async function bgChangeHandler(e) {
+  const r = e.target.closest("[data-bgk]");
+  if (r) { if (bgBefore) { commit(bgBefore); bgBefore = null; } return; }
+  const up = e.target.closest("[data-bgup]"); if (!up) return;
+  const file = up.files[0]; if (!file) return;
+  try {
+    status("Uploading image…"); const data = await shrink(file); const res = await Inka.api.uploadImage(data); if (res.error) throw new Error(res.error.message);
+    mutate(() => { const o = bgObj(up.dataset.bgup, true); o.src = res.url; o.mode = "fill"; });
+  } catch (err) { status(err.message, true); toast(err.message); }
+}
+["ins", "lpane"].forEach((id) => { const el = $(id); el.addEventListener("click", bgClickHandler); el.addEventListener("input", bgInputHandler); el.addEventListener("change", bgChangeHandler); });
 
 /* ---------- drag and drop (pointer events: mouse, pen and touch) ---------- */
 let drag = null, dragJustEnded = false;

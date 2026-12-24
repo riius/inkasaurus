@@ -17,6 +17,7 @@
     u = String(u || "");
     if (/^\/api\/files\/[a-f0-9-]{36}$/.test(u)) return u;
     if (/^img\/[a-z0-9-]+\.webp$/.test(u)) return u;
+    if (/^img\/tex\/[a-z-]+\.svg$/.test(u)) return u;
     if (/^https:\/\/www\.ssactivewear\.com\/Images\/[A-Za-z0-9_\/.-]{3,200}$/.test(u)) return u;
     if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(u)) return u;
     return "";
@@ -143,9 +144,11 @@
   };
   B.spacer = {
     label: "Space", group: "Basics", icon: "M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4",
-    fields: [{ k: "size", t: "select", label: "Height", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]] }, { k: "line", t: "toggle", label: "Show a divider line" }],
-    defaults: () => ({ size: "m", line: false }),
-    render: (p) => `<div class="sf-space ${esc(p.size || "m")}">${p.line ? '<hr class="sf-wrap">' : ""}</div>`
+    fields: [{ k: "size", t: "select", label: "Height", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"], ["c", "Custom"]] },
+      { k: "h", t: "range", label: "Custom height", min: 8, max: 800, step: 4, unit: "px", when: (p) => p.size === "c" },
+      { k: "line", t: "toggle", label: "Show a divider line" }],
+    defaults: () => ({ size: "m", h: 240, line: false }),
+    render: (p) => { const h = Math.min(800, Math.max(8, parseInt(p.h, 10) || 240)); return `<div class="sf-space ${esc(p.size || "m")}"${p.size === "c" ? ` style="height:${h}px"` : ""}>${p.line ? '<hr class="sf-wrap">' : ""}</div>`; }
   };
 
 
@@ -284,13 +287,38 @@
     return { v: 1, theme: { color: shop.brand_color || "#e0216f", dark: shop.look === "bold", font: shop.look === "bold" ? "bold" : "modern", corners: "soft" }, blocks };
   }
 
+
+  /* ---------- backgrounds: textures and photos behind a block or the whole page ---------- */
+  const TEXTURES = [["img/tex/paper.svg", "Paper"], ["img/tex/canvas.svg", "Canvas"], ["img/tex/dots.svg", "Halftone"], ["img/tex/grid.svg", "Grid"], ["img/tex/lines.svg", "Lines"], ["img/tex/speckle.svg", "Speckle"]];
+  const isTex = (u) => /^img\/tex\/[a-z-]+\.svg$/.test(String(u || ""));
+  const BG_MODES = [["fill", "Fill"], ["fit", "Fit"], ["crop", "Crop"], ["tile", "Tile"]];
+  function bgMode(bg) { return BG_MODES.some((m) => m[0] === bg.mode) ? bg.mode : isTex(bg.src) ? "tile" : "fill"; }
+  function bgVars(bg, pre) {
+    if (!bg || typeof bg !== "object") return "";
+    const src = safeImg(bg.src); if (!src) return "";
+    const n = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) && v !== null && bg !== null ? Math.min(hi, Math.max(lo, v)) : d; };
+    const has = (k) => bg[k] !== undefined && bg[k] !== "" && bg[k] !== null;
+    const mode = bgMode(bg);
+    /* A url() inside a CSS variable resolves against the stylesheet's folder, so give it the full address. */
+    const url = typeof document !== "undefined" && !/^data:/.test(src) ? new URL(src, document.baseURI).href : src;
+    const size = mode === "fill" ? "cover" : mode === "fit" ? "contain" : mode === "crop" ? n(bg.zoom, 100, 400, 150) + "% auto" : n(bg.size, 16, 800, isTex(src) ? 200 : 320) + "px auto";
+    const x = has("x") ? n(bg.x, 0, 100, 50) : 50, y = has("y") ? n(bg.y, 0, 100, 50) : 50;
+    return `--${pre}i:url('${url.replace(/'/g, "%27")}');--${pre}s:${size};--${pre}p:${x}% ${y}%;--${pre}r:${mode === "tile" ? "repeat" : "no-repeat"};--${pre}o:${(has("op") ? n(bg.op, 5, 100, 100) : 100) / 100};--${pre}d:${(has("dim") ? n(bg.dim, 0, 80, 0) : 0) / 100};`;
+  }
+  function wrapBg(bg, inner) {
+    const v = bgVars(bg, "bg"); if (!v) return inner;
+    const tone = bg.tone === "light" ? " lt" : bg.tone === "dark" ? " dk" : "";
+    return `<div class="sf-bgw${isTex(bg.src) ? " tex" : ""}${tone}" style="${v}">${inner}</div>`;
+  }
+  function themeClass(t) { t = t || {}; return bgVars(t.bg, "tx") ? " sf-tex" + (isTex(t.bg.src) ? " tex" : "") : ""; }
+
   function themeStyle(theme) {
     const t = theme || {}, color = /^#[0-9a-f]{6}$/i.test(t.color || "") ? t.color : "#e0216f";
     const f = themeFonts(t);
     const r = { soft: "14px", round: "26px", sharp: "2px" }[t.corners] || "14px";
     const n = parseInt(color.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
     const q = (x) => `'${x}', ${fallback(x)}`;
-    return `--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"}`;
+    return `--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"};${bgVars(t.bg, "tx")}`;
   }
 
   function renderBlocks(layout, ctx, opts) {
@@ -298,9 +326,10 @@
     return (layout.blocks || []).filter((b) => B[b.type] && (opts.editing || !b.hidden)).map((b) => {
       let inner = "";
       try { inner = B[b.type].render({ ...B[b.type].defaults(), ...(b.props || {}) }, ctx); } catch (e) { inner = ""; }
+      inner = wrapBg(b.props && b.props.bg, inner);
       return opts.editing ? `<div class="sf-block${b.hidden ? " is-hidden" : ""}" data-block="${esc(b.id)}">${inner}</div>` : inner;
     }).join("");
   }
 
-  window.InkaBlocks = { videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
+  window.InkaBlocks = { TEXTURES, isTex, BG_MODES, bgMode, bgVars, themeClass, videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
 })();

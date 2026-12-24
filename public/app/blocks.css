@@ -122,3 +122,13 @@
   .sf-count-n{text-align:left}
 }
 @media(prefers-reduced-motion:reduce){.sf *{transition:none!important}}
+
+/* backgrounds behind a block, and a texture behind the whole page */
+.sf-bgw,.sf.sf-tex{position:relative;isolation:isolate}
+.sf-bgw::before,.sf-bgw::after,.sf.sf-tex::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+.sf-bgw::before{background:var(--bgi) var(--bgp)/var(--bgs) var(--bgr);opacity:var(--bgo)}
+.sf-bgw::after{background:#000;opacity:var(--bgd)}
+.sf.sf-tex::before{background:var(--txi) var(--txp)/var(--txs) var(--txr);opacity:var(--txo)}
+.sf.dark .sf-bgw.tex::before,.sf.dark.sf-tex.tex::before{filter:invert(1)}
+.sf-bgw.lt{--fg:#fff;--sub:rgba(255,255,255,.82);color:var(--fg)}
+.sf-bgw.dk{--fg:#17171b;--sub:#4a4741;color:var(--fg)}

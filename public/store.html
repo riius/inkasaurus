@@ -119,7 +119,7 @@ const fromPrice = (p) => money(Inka.unitPrice(p.price_cents, 144));
 function home() {
   onProduct = false;
   const L = layout && layout.blocks ? layout : InkaBlocks.defaultLayout(shop);
-  render(`<div class="sf${L.theme && L.theme.dark ? " dark" : ""}" style="${InkaBlocks.themeStyle(L.theme)}">${InkaBlocks.renderBlocks(L, { products, base: "", editing: false })}</div>`);
+  render(`<div class="sf${L.theme && L.theme.dark ? " dark" : ""}${InkaBlocks.themeClass(L.theme)}" style="${InkaBlocks.themeStyle(L.theme)}">${InkaBlocks.renderBlocks(L, { products, base: "", editing: false })}</div>`);
   $("app").querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { history.pushState({ p: b.dataset.p }, "", "#p-" + b.dataset.p); product(b.dataset.p); }));
   $("app").querySelectorAll("form[data-news]").forEach((f) => (f.onsubmit = async (e) => {
     e.preventDefault();
