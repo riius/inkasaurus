@@ -405,6 +405,22 @@ async function trackProofs(env, orderId) {
 }
 
 
+
+/* ---------- staff: shop owners invite their team ---------- */
+const PLAN_SEATS = { starter: 3, growth: 10, pro: 30 };
+const INVITE_DAYS = 14;
+async function shopForUser(env, u) {
+  const own = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ?").bind(u.id).first();
+  if (own) return { shop: own, role: "owner" };
+  const m = await env.DB.prepare("SELECT s.* FROM shop_members m JOIN shops s ON s.id = m.shop_id WHERE m.user_id = ?").bind(u.id).first();
+  return m ? { shop: m, role: "staff" } : { shop: null, role: null };
+}
+async function seatsUsed(env, shopId) {
+  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM shop_members WHERE shop_id = ? AND (user_id IS NOT NULL OR invited_at > ?)").bind(shopId, Date.now() - INVITE_DAYS * 864e5).first();
+  return 1 + r.n;
+}
+const ownerOnly = () => fail("Only the shop owner can do this.", 403);
+
 /* ---------- email (Resend) ---------- */
 async function sendMail(env, { to, subject, text, replyTo }) {
   if (!env.RESEND_API_KEY || !to) return false;
@@ -463,8 +479,8 @@ async function api(req, env, path, ctx) {
   if (path === "/api/me" && method === "GET") {
     const u = await currentUser(env, req);
     if (!u) return json({ user: null, shop: null });
-    const s = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ?").bind(u.id).first();
-    return json({ user: publicUser(u), shop: publicShop(s) });
+    const sf = await shopForUser(env, u);
+    return json({ user: publicUser(u), shop: publicShop(sf.shop), role: sf.role });
   }
 
   if (path === "/api/signup" && method === "POST") {
@@ -545,7 +561,9 @@ async function api(req, env, path, ctx) {
     if (!u) return fail("Please log in again.", 401);
     const b = await readJson(req); if (!b) return fail("Bad request.");
     const c = cleanShop(b); if (c.error) return fail(c.error);
-    const existing = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const sf0 = await shopForUser(env, u);
+    if (sf0.role === "staff") { if (method === "POST") return json({ shop: publicShop(sf0.shop) }); return ownerOnly(); }
+    const existing = sf0.shop;
 
     if (method === "POST") {
       if (existing) return json({ shop: publicShop(existing) });
@@ -767,8 +785,10 @@ async function api(req, env, path, ctx) {
   if (path.startsWith("/api/billing")) {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
-    let shop = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const sfB = await shopForUser(env, u);
+    let shop = sfB.shop;
     if (!shop) return fail("Set up your store first.", 404);
+    if (sfB.role !== "owner") return ownerOnly();
     const origin = new URL(req.url).origin;
     const reload = async () => (shop = await env.DB.prepare("SELECT * FROM shops WHERE id = ?").bind(shop.id).first());
     const view = () => ({ available: !!env.STRIPE_SECRET_KEY, plan: shop.plan, interval: shop.billing_interval, status: shop.status, sub_status: shop.sub_status,
@@ -832,8 +852,9 @@ async function api(req, env, path, ctx) {
   if (path.startsWith("/api/suppliers") || path.startsWith("/api/payments")) {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
-    const shop = await env.DB.prepare("SELECT id, name, slug, stripe_account, payments_on FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const sfS = await shopForUser(env, u), shop = sfS.shop;
     if (!shop) return fail("Set up your store first.", 404);
+    if (sfS.role !== "owner" && method !== "GET") return ownerOnly();
     const origin = new URL(req.url).origin;
 
     if (path === "/api/suppliers" && method === "GET") {
@@ -930,7 +951,7 @@ async function api(req, env, path, ctx) {
   if (path === "/api/layout" || path === "/api/layout/publish" || (path === "/api/files" && method === "POST")) {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
-    const shop = await env.DB.prepare("SELECT id, layout, layout_draft FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const shop = (await shopForUser(env, u)).shop;
     if (!shop) return fail("Set up your store first.", 404);
     if (path === "/api/files") {
       if (await limited(env, "upload:" + u.id, 60, 60)) return fail("Too many uploads. Try again in an hour.", 429);
@@ -963,6 +984,7 @@ async function api(req, env, path, ctx) {
     const check = await hashPassword(String(b.password || "").slice(0, 200), row.password_salt);
     if (!safeEqual(check.hash, row.password_hash)) return fail("That password isn’t right.", 401);
     const shop = await env.DB.prepare("SELECT id, stripe_sub FROM shops WHERE owner_id = ?").bind(u.id).first();
+    await env.DB.prepare("DELETE FROM shop_members WHERE user_id = ?").bind(u.id).run();
     if (shop && shop.stripe_sub && env.STRIPE_SECRET_KEY) {
       try { await stripe(env, "DELETE", "/v1/subscriptions/" + shop.stripe_sub); }
       catch (e) { console.error("cancel on delete", e.message); return fail("We couldn’t cancel your plan with Stripe, so nothing was deleted. Try again, or email hello@inkasaurus.com.", 502); }
@@ -977,6 +999,7 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM supplier_accounts WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM coupons WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM proofs WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM shop_members WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM files WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM shops WHERE id = ?").bind(shop.id));
     q.push(
@@ -987,11 +1010,67 @@ async function api(req, env, path, ctx) {
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", req, 0) });
   }
 
+  /* ---------- staff: team list, invites and joining ---------- */
+  if ((m = path.match(/^\/api\/invite\/([A-Za-z0-9_-]{20,60})(\/accept)?$/))) {
+    if (await limited(env, "invite:" + ip, 60, 60)) return fail("Too many tries. Wait a few minutes.", 429);
+    const inv = await env.DB.prepare("SELECT m.*, s.name AS shop_name FROM shop_members m JOIN shops s ON s.id = m.shop_id WHERE m.token_hash = ? AND m.user_id IS NULL").bind(await sha256(m[1])).first();
+    if (!inv || inv.invited_at < Date.now() - INVITE_DAYS * 864e5) return fail("This invite has expired or was already used. Ask the shop owner for a new one.", 404);
+    if (!m[2] && method === "GET") return json({ invite: { shop: inv.shop_name, email: inv.email } });
+    if (m[2] && method === "POST") {
+      const u = await currentUser(env, req);
+      if (!u) return fail("Please log in first.", 401);
+      if (u.email.toLowerCase() !== inv.email.toLowerCase()) return fail(`This invite is for ${inv.email}. Log in with that email to join.`, 403);
+      const sf = await shopForUser(env, u);
+      if (sf.shop) return fail(sf.role === "owner" ? "Your login already has its own shop. Use a different email to join this team." : "Your login is already on another shop’s team.", 409);
+      await env.DB.prepare("UPDATE shop_members SET user_id = ?, token_hash = NULL, joined_at = ? WHERE id = ?").bind(u.id, now(), inv.id).run();
+      return json({ ok: true });
+    }
+  }
+  if (path === "/api/staff" || path.startsWith("/api/staff/")) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sf = await shopForUser(env, u), shop = sf.shop;
+    if (!shop) return fail("Set up your store first.", 404);
+    const owner = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?").bind(shop.owner_id).first();
+    const seats = PLAN_SEATS[shop.plan] || 3;
+    if (path === "/api/staff" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT id, email, user_id, invited_at, joined_at FROM shop_members WHERE shop_id = ? ORDER BY invited_at").bind(shop.id).all();
+      const cutoff = Date.now() - INVITE_DAYS * 864e5;
+      return json({ role: sf.role, seats, used: await seatsUsed(env, shop.id), owner: owner.email, me: u.email,
+        members: results.map((r) => ({ id: r.id, email: r.email, status: r.user_id ? "active" : r.invited_at > cutoff ? "invited" : "expired", invited_at: r.invited_at, joined_at: r.joined_at })) });
+    }
+    if (path === "/api/staff" && method === "POST") {
+      if (sf.role !== "owner") return ownerOnly();
+      if (await limited(env, "staffinv:" + shop.id, 30, 60)) return fail("Too many invites. Try again in an hour.", 429);
+      const b = await readJson(req); const email = str(b && b.email, 254).toLowerCase();
+      if (!emailOk(email)) return fail("Enter a valid email address.");
+      if (email === owner.email.toLowerCase()) return fail("That’s your own email.");
+      const ex = await env.DB.prepare("SELECT id, user_id FROM shop_members WHERE shop_id = ? AND email = ?").bind(shop.id, email).first();
+      if (ex && ex.user_id) return fail("That person is already on your team.", 409);
+      if (!ex && (await seatsUsed(env, shop.id)) >= seats) return fail(`Your ${PLAN_NAMES[shop.plan] || "Starter"} plan includes ${seats} seats, and they’re all taken. Remove someone or move to a bigger plan under Billing.`, 409);
+      const token = b64url(crypto.getRandomValues(new Uint8Array(24)));
+      if (ex) await env.DB.prepare("UPDATE shop_members SET token_hash = ?, invited_at = ? WHERE id = ?").bind(await sha256(token), now(), ex.id).run();
+      else await env.DB.prepare("INSERT INTO shop_members (id, shop_id, email, token_hash, invited_at) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), shop.id, email, await sha256(token), now()).run();
+      const link = `${new URL(req.url).origin}/join?t=${token}`;
+      later(sendMail(env, { to: email, replyTo: owner.email, subject: `Join ${shop.name} on Inkasaurus`, text: `Hi,\n\n${owner.email} invited you to help run ${shop.name} on Inkasaurus.\n\nAccept the invite here (the link works for ${INVITE_DAYS} days):\n${link}\n\nIf you weren’t expecting this, you can ignore it.` }));
+      return json({ ok: true, link, emailed: !!env.RESEND_API_KEY });
+    }
+    if ((m = path.match(/^\/api\/staff\/([a-f0-9-]{36})$/)) && method === "DELETE") {
+      const mem = await env.DB.prepare("SELECT id, user_id FROM shop_members WHERE id = ? AND shop_id = ?").bind(m[1], shop.id).first();
+      if (!mem) return fail("Not found.", 404);
+      if (sf.role !== "owner" && mem.user_id !== u.id) return ownerOnly();
+      const q = [env.DB.prepare("DELETE FROM shop_members WHERE id = ?").bind(mem.id)];
+      if (mem.user_id && mem.user_id !== u.id) q.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(mem.user_id)); // removed by the owner: sign them out
+      await env.DB.batch(q);
+      return json({ ok: true });
+    }
+  }
+
   /* ---------- shop owner: products, orders, customers ---------- */
   if (path.startsWith("/api/products") || path.startsWith("/api/orders") || path === "/api/customers" || path === "/api/subscribers" || path === "/api/checkout" || path.startsWith("/api/coupons")) {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
-    const shop = await env.DB.prepare("SELECT id, name, checkout FROM shops WHERE owner_id = ?").bind(u.id).first();
+    const shop = (await shopForUser(env, u)).shop;
     if (!shop) return fail("Set up your store first.", 404);
 
     if (path === "/api/products" && method === "GET") {

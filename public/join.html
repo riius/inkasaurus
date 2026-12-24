@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join a team, Inkasaurus</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app/app.css">
+<style>
+.joinwrap{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--soft)}
+.joincard{width:min(460px,100%);background:#fff;border:1px solid var(--line);border-radius:18px;padding:28px;display:grid;gap:14px}
+.joincard h1{font-size:28px;letter-spacing:-.03em;margin:0}
+.joincard .row{display:flex;gap:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<main class="joinwrap"><div class="joincard" id="card" aria-live="polite">
+  <a class="logo" href="index.html" aria-label="Inkasaurus home" style="font-weight:800;text-decoration:none;color:var(--m);font-size:20px">Inkasaurus</a>
+  <p class="note">Checking your invite…</p>
+</div></main>
+<script src="app/app.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const token = new URLSearchParams(location.search).get("t") || "";
+const card = $("card"), logo = card.firstElementChild.outerHTML;
+const show = (html) => { card.innerHTML = logo + html; };
+(async () => {
+  await Inka.ready;
+  if (!/^[A-Za-z0-9_-]{20,60}$/.test(token)) return show(`<h1>This link isn’t complete</h1><p class="note">Open the invite link from your email again, or ask the shop owner to send a new one.</p>`);
+  const inv = await Inka.api.getInvite(token);
+  if (inv.error) return show(`<h1>Invite not found</h1><p class="note">${esc(inv.error.message)}</p><div class="row"><a class="btn ghost" href="index.html">Go to Inkasaurus</a></div>`);
+  const { shop, email } = inv.invite, back = encodeURIComponent("/join?t=" + token);
+  const user = await Inka.api.user();
+  if (!user) return show(`<h1>Join ${esc(shop)}</h1><p class="note">You’ve been invited to help run ${esc(shop)} on Inkasaurus. Create a login with <b>${esc(email)}</b>, or log in if you already have one.</p>
+    <div class="row"><a class="btn" href="signup.html?next=${back}&email=${encodeURIComponent(email)}">Create my login</a><a class="btn ghost" href="login.html?next=${back}">I have a login</a></div>`);
+  show(`<h1>Join ${esc(shop)}</h1><p class="note">You’re signed in as <b>${esc(user.email)}</b>.${user.email.toLowerCase() !== email.toLowerCase() ? ` This invite is for <b>${esc(email)}</b>, so log out and sign in with that email.` : ""}</p>
+    <div class="err" id="err" role="alert" hidden></div>
+    <div class="row">${user.email.toLowerCase() === email.toLowerCase() ? `<button class="btn" type="button" id="go">Join the team</button>` : `<button class="btn" type="button" id="out">Log out</button>`}<a class="btn ghost" href="dashboard.html">Not now</a></div>`);
+  if ($("out")) $("out").onclick = async () => { await Inka.api.signOut(); location.reload(); };
+  if ($("go")) $("go").onclick = async () => {
+    Inka.busy($("go"), true, "Joining…");
+    const r = await Inka.api.acceptInvite(token);
+    if (r.error) { Inka.busy($("go"), false); return Inka.showError($("err"), r.error.message); }
+    location.assign("dashboard.html");
+  };
+})();
+}
+</script>
+</body>
+</html>

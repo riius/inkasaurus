@@ -40,7 +40,7 @@ const ICON = {
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -165,7 +165,7 @@ function overview() {
   $("view").innerHTML = `
     <div><h1>Hi ${esc(firstName())}</h1><p class="note" style="font-size:15.5px;margin:6px 0 0">${esc(shop.name)} · ${shop.kind === "brand" ? "Brand" : "Print shop"}</p></div>
     ${(() => { const pc = planCard(); return pc ? `<div class="trial${pc.cls ? " " + pc.cls : ""}"><div class="days"><div><b>${esc(pc.title)}</b><br><span>${esc(pc.sub)}</span></div></div><button class="btn ghost" type="button" data-go="${pc.btn[0]}">${pc.btn[1]}</button></div>` : ""; })()}
-    <div class="trial" ${planCard() ? "hidden" : ""}><div class="days"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#eee" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="var(--m)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(113 * pct / 100).toFixed(1)} 113" transform="rotate(-90 22 22)"/></svg><div><b>${d} ${d === 1 ? "day" : "days"} left in your ${plan} trial</b><br><span>Everything is unlocked while you try it.</span></div></div><button class="btn ghost" type="button" data-go="billing">Choose a plan</button></div>
+    <div class="trial" ${planCard() || role === "staff" ? "hidden" : ""}><div class="days"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#eee" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="var(--m)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(113 * pct / 100).toFixed(1)} 113" transform="rotate(-90 22 22)"/></svg><div><b>${d} ${d === 1 ? "day" : "days"} left in your ${plan} trial</b><br><span>Everything is unlocked while you try it.</span></div></div><button class="btn ghost" type="button" data-go="billing">Choose a plan</button></div>
     <div class="grid2">
       <section class="panel"><h2>Get your shop ready</h2><p class="note" style="margin:0">${tasks.filter((t) => t[0]).length} of ${tasks.length} done</p>
         <ul class="steps">${tasks.map((t) => `<li class="${t[0] ? "done" : ""}"><span class="tick">${t[0] ? check : ""}</span><div><b>${t[1]}</b><small>${t[2]}</small></div>${act(t)}</li>`).join("")}</ul></section>
@@ -351,6 +351,7 @@ async function suppliers() {
   $("view").innerHTML = `<h1>Suppliers</h1><p class="note">Connect your blank supplier to pull their catalog, colors and live stock into your products.</p><div id="supv"><p class="note">Loading…</p></div>`;
   const st = await supplierState(true);
   const ss = st.ss || {};
+  if (role === "staff") { $("supv").innerHTML = `<section class="panel" style="max-width:680px"><b>S&S Activewear</b><p class="note" style="margin:6px 0 0">${ss.connected ? "Connected. You can add S&S products from the Products page." : "Not connected. Ask the shop owner to connect it."}</p></section>`; return; }
   $("supv").innerHTML = `<section class="panel" style="display:grid;gap:14px;max-width:680px">
       <div class="sup-row"><div><span class="lg">S&S</span><div><b>S&S Activewear</b><div class="note">Search their full catalog, see stock in every warehouse, and use their photos.</div></div></div>${ss.connected ? '<span class="pill-ok">Connected</span>' : ""}</div>
       ${ss.connected ? `<p class="note" style="margin:0">Account ${esc(ss.account)} · connected ${when(ss.connected_at)}</p>
@@ -381,6 +382,7 @@ async function suppliers() {
 async function payments() {
   $("view").innerHTML = `<h1>Payments</h1><p class="note">Take card payments on your store through Stripe. Money goes straight to your own Stripe account.</p><div id="payv"><p class="note">Loading…</p></div>`;
   const st = await Inka.api.payments();
+  if (role === "staff") { $("payv").innerHTML = `<section class="panel" style="max-width:620px"><p class="note" style="margin:0">${st.on ? "Card payments are on for this store." : "Card payments aren’t set up yet. Only the shop owner can set up Stripe."}</p></section>`; return; }
   const back = new URLSearchParams(location.search).get("payments");
   const body = st.error ? `<div class="err" role="alert">${esc(st.error.message)}</div>`
     : st.demo ? `<p class="note" style="margin:0">Card payments work on the live site, not in this preview.</p>`
@@ -575,7 +577,7 @@ async function customers() {
     document.body.appendChild(a); a.click(); a.remove();
   };
 }
-let billState = null;
+let billState = null, role = "owner";
 const PLAN_INFO = {
   starter: ["For small and new shops", ["3 staff seats", "Every store and selling tool", "Email support"]],
   growth: ["For busy shops with a team", ["10 staff seats", "Your own domain", "Priority email support"]],
@@ -584,6 +586,7 @@ const PLAN_INFO = {
 const dollars = (c) => "$" + Math.round(c / 100).toLocaleString("en-US");
 const longDate = (t) => new Date(t).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
 function planCard() {
+  if (role === "staff") return null;
   const b = billState, plan = Inka.PLANS[(b && b.plan) || shop.plan] || "Starter";
   if (b && b.subscribed && b.status === "past_due") return { cls: "warn", title: `Your last ${plan} payment didn’t go through`, sub: "Update your card to keep your store open.", btn: ["billing", "Update card"] };
   if (b && b.subscribed) {
@@ -647,6 +650,47 @@ async function billing() {
     }
   };
 }
+/* ---------- Team ---------- */
+async function team() {
+  $("view").innerHTML = `<h1>Team</h1><p class="note">People who help run ${esc(shop.name)}. Each person gets their own login.</p><div id="tmv"><p class="note">Loading…</p></div>`;
+  const r = await Inka.api.listStaff(); if (view !== "team") return;
+  if (r.error) { $("tmv").innerHTML = `<div class="err">${esc(r.error.message)}</div>`; return; }
+  const owner = r.role === "owner", free = r.seats - r.used;
+  const row = (m) => `<tr><td>${esc(m.email)}</td><td>${m.status === "active" ? '<span class="pill-ok">Active</span>' : m.status === "invited" ? '<span class="soon">Invited</span>' : '<span class="soon">Invite expired</span>'}</td><td class="hide-s">${m.joined_at ? "Joined " + when(m.joined_at) : "Invited " + when(m.invited_at)}</td>
+    <td style="text-align:right;white-space:nowrap">${owner && m.status !== "active" ? `<button type="button" class="btn ghost sm" data-resend="${esc(m.email)}">Resend</button> ` : ""}${owner ? `<button type="button" class="btn ghost sm" data-rm="${m.id}" data-email="${esc(m.email)}">Remove</button>` : m.email === r.me ? `<button type="button" class="btn ghost sm" data-rm="${m.id}" data-self="1">Leave team</button>` : ""}</td></tr>`;
+  $("tmv").innerHTML = `${owner ? `<form id="tmf" class="panel" style="display:grid;gap:12px;max-width:720px" novalidate>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h2>Invite someone</h2><span class="note">${r.used} of ${r.seats} seats used on your ${esc(Inka.PLANS[shop.plan] || "Starter")} plan</span></div>
+      <div class="err" id="tmerr" role="alert" hidden></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tme" type="email" autocomplete="off" placeholder="name@example.com" aria-label="Email to invite" style="flex:1;min-width:220px;min-height:48px;border-radius:12px;border:1.5px solid var(--line);padding:0 14px;font:inherit" ${free > 0 ? "" : "disabled"}><button class="btn" type="submit" id="tmgo" ${free > 0 ? "" : "disabled"}>Send invite</button></div>
+      ${free > 0 ? "" : `<p class="note" style="margin:0">All seats are taken. Remove someone, or move to a bigger plan under <a href="#" data-go="billing">Billing</a>.</p>`}
+      <div id="tmlink" hidden class="sharebox"><div class="url" id="tmurl"></div><button class="btn ghost sm" type="button" id="tmcopy">Copy link</button></div>
+      <p class="note" style="margin:0;font-size:13.5px">Staff can handle orders, products, proofs, coupons, shipping and the store builder. Only you can change billing, payouts, supplier logins, shop settings and the team.</p>
+    </form>` : `<section class="panel" style="max-width:720px"><p class="note" style="margin:0">You’re on the team for ${esc(shop.name)}. The owner is ${esc(r.owner)}.</p></section>`}
+    <section class="panel" style="margin-top:18px;max-width:720px"><h2>People</h2>
+      <div class="twrap"><table class="table"><thead><tr><th>Email</th><th>Status</th><th class="hide-s">Since</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
+        <tr><td>${esc(r.owner)}</td><td><span class="pill-ok">Owner</span></td><td class="hide-s"></td><td></td></tr>${r.members.map(row).join("")}</tbody></table></div></section>`;
+  const invite = async (email, btn) => {
+    if (btn) Inka.busy(btn, true, "Sending…");
+    const x = await Inka.api.inviteStaff(email);
+    if (btn) Inka.busy(btn, false);
+    if (x.error) { Inka.showError($("tmerr"), x.error.message); return false; }
+    await team();
+    $("tmurl").textContent = x.link; $("tmlink").hidden = false;
+    $("tmcopy").onclick = () => navigator.clipboard.writeText(x.link).then(() => toast("Invite link copied."));
+    toast(x.emailed ? `Invite emailed to ${email}.` : `Invite ready. Send ${email} the link below.`);
+    return true;
+  };
+  if ($("tmf")) $("tmf").onsubmit = (e) => { e.preventDefault(); const em = $("tme").value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return Inka.showError($("tmerr"), "Enter a valid email address."); invite(em, $("tmgo")); };
+  $("tmv").onclick = async (e) => {
+    const rs = e.target.closest("[data-resend]"); if (rs) return invite(rs.dataset.resend, rs);
+    const rm = e.target.closest("[data-rm]"); if (!rm) return;
+    if (rm.dataset.self) { if (!confirm(`Leave the ${shop.name} team? You’ll lose access right away.`)) return; await Inka.api.removeStaff(rm.dataset.rm); location.assign("dashboard.html"); return; }
+    if (!confirm(`Remove ${rm.dataset.email}? They’ll be signed out and lose access right away.`)) return;
+    const x = await Inka.api.removeStaff(rm.dataset.rm); if (x.error) return toast(x.error.message);
+    toast("Removed."); team();
+  };
+}
+
 function settings() {
   $("view").innerHTML = `<h1>Settings</h1><section class="panel" style="display:grid;gap:14px;max-width:560px"><h2>Account</h2>
     <div class="field"><label>Name</label><input value="${esc((user.user_metadata && user.user_metadata.full_name) || "")}" disabled></div>
@@ -658,7 +702,7 @@ function settings() {
     <div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Use your own domain</b><span class="soon">Coming soon</span></div><p class="note" style="margin:0">Point a domain you own, like shop.yourname.com, at your store. We’ll handle the security certificate for you.</p></div></section>`;
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText(storeUrl()); toast("Link copied."); } catch (e) { toast(storeUrl()); } };
   $("view").insertAdjacentHTML("beforeend", `<section class="panel" style="display:grid;gap:12px;max-width:560px;border-color:#f1c9c5"><h2>Delete account</h2>
-    <p class="note" style="margin:0">This permanently deletes your account, your store, products, orders, customer list and uploaded artwork. It can’t be undone. Your store link stops working right away.</p>
+    <p class="note" style="margin:0">${role === "staff" ? `This deletes your login and removes you from the ${esc(shop.name)} team. The shop and its orders stay as they are.</p><p class="note" style="margin:0;display:none">` : ""}This permanently deletes your account, your store, products, orders, customer list and uploaded artwork. It can’t be undone. Your store link stops working right away.</p>
     <button class="btn ghost" type="button" id="delopen" style="justify-self:start;color:#b42318">Delete my account</button>
     <form id="delform" hidden style="display:grid;gap:12px" novalidate><div class="err" id="delerr" role="alert" hidden></div>
       <div class="field"><label for="delpw">Enter your password to confirm</label><input id="delpw" type="password" autocomplete="current-password"></div>
@@ -688,6 +732,7 @@ function go(v) {
   else if (v === "customers") customers();
   else if (v === "suppliers") suppliers();
   else if (v === "checkout") checkoutSettings();
+  else if (v === "team") team();
   else if (v === "coupons") coupons();
   else if (v === "payments") payments();
   else if (v === "billing") billing();
@@ -706,6 +751,8 @@ function setNav(v) { $("nav").querySelectorAll("button").forEach((b) => { if (b.
   $("view").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
   $("out").onclick = async () => { await Inka.api.signOut(); location.assign("index.html"); };
   shop = await Inka.api.getShop(user.id);
+  role = shop ? await Inka.api.getRole() : "owner";
+  if (role === "staff") { ["billing"].forEach((v) => { const b = $("nav").querySelector(`[data-v="${v}"]`); if (b) b.remove(); }); }
   $("shell").hidden = false;
   if (shop) { await refreshCounts(); const q0 = new URLSearchParams(location.search); return go(q0.get("payments") ? "payments" : q0.get("billing") ? "billing" : "overview"); }
   const meta = user.user_metadata || {};

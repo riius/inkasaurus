@@ -86,6 +86,10 @@
       return { error: null };
     },
     async getShop(id) { return LS.get("inka_shop_" + id, null); },
+    async getRole() { return "owner"; },
+    async listStaff() { return { role: "owner", seats: 3, used: 1, owner: "you", me: "you", members: [], demo: true }; },
+    async inviteStaff() { return { error: { message: "Team invites work on the live site, not in this preview." } }; },
+    async removeStaff() { return {}; }, async getInvite() { return { error: { message: "Invites work on the live site." } }; }, async acceptInvite() { return { error: { message: "Invites work on the live site." } }; },
     async createShop(id, shop) {
       const s = LS.get("inka_session", {}) || {};
       const row = { ...pick(shop, EDITABLE), slug: slugify(shop.name), plan: (s.user_metadata && s.user_metadata.plan) || shop.plan || "starter", status: "trialing", trial_ends_at: new Date(Date.now() + 14 * 864e5).toISOString(), created_at: new Date().toISOString() };
@@ -200,6 +204,12 @@
     async requestReset(email) { const r = await call("/api/password/forgot", "POST", { email }); return { error: r.error || null, emailConfigured: !!r.email_configured }; },
     async updatePassword(password, token) { const r = await call("/api/password/reset", "POST", { password, token: token || "" }); me = null; return { error: r.error || null }; },
     async getShop() { const r = await loadMe(); return (r && r.shop) || null; },
+    async getRole() { const r = await loadMe(); return (r && r.role) || "owner"; },
+    async listStaff() { return call("/api/staff"); },
+    async inviteStaff(email) { return call("/api/staff", "POST", { email }); },
+    async removeStaff(id) { return call("/api/staff/" + id, "DELETE"); },
+    async getInvite(token) { return call("/api/invite/" + encodeURIComponent(token)); },
+    async acceptInvite(token) { me = null; return call("/api/invite/" + encodeURIComponent(token) + "/accept", "POST", {}); },
     async createShop(id, shop) { const r = await call("/api/shop", "POST", pick(shop, EDITABLE)); me = null; return { data: r.shop, error: r.error || null }; },
     async updateShop(id, changes) { const r = await call("/api/shop", "PATCH", pick(changes, EDITABLE)); me = null; return { data: r.shop, error: r.error || null }; },
     async listProducts() { return call("/api/products"); },

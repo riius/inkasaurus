@@ -58,7 +58,9 @@
 {
   const $ = (id) => document.getElementById(id);
   Inka.demoBanner();
-  Inka.redirectIfSignedIn();
+  const nextUrl = (() => { const n = new URLSearchParams(location.search).get("next") || ""; return /^\/join\?t=[A-Za-z0-9_-]{20,60}$/.test(n) ? n : ""; })();
+  if (!nextUrl) Inka.redirectIfSignedIn();
+  { const pe = new URLSearchParams(location.search).get("email"); if (nextUrl && pe) { $("email").value = pe; } }
   const q = new URLSearchParams(location.search);
   const plan = Inka.PLANS[q.get("plan")] ? q.get("plan") : "starter";
   $("planname").textContent = Inka.PLANS[plan];
@@ -78,7 +80,7 @@
     Inka.busy($("go"), false);
     if (r.error) return Inka.showError($("err"), r.error.message);
     try { sessionStorage.setItem("inka_signup", JSON.stringify({ kind, plan })); } catch (e) {}
-    if (r.session) return location.assign("dashboard.html");
+    if (r.session) return location.assign(nextUrl || "dashboard.html");
     $("sentto").textContent = email; $("form").hidden = true; $("check").hidden = false;
   });
 }

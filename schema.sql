@@ -197,3 +197,17 @@ CREATE TABLE IF NOT EXISTS proofs (
   answered_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS proofs_order ON proofs (order_id);
+
+-- Staff accounts (added December 2026)
+CREATE TABLE IF NOT EXISTS shop_members (
+  id         TEXT PRIMARY KEY,
+  shop_id    TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  user_id    TEXT REFERENCES users (id) ON DELETE CASCADE,
+  email      TEXT NOT NULL,
+  token_hash TEXT,
+  invited_at INTEGER NOT NULL,
+  joined_at  INTEGER,
+  UNIQUE (shop_id, email)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shop_members_user ON shop_members (user_id);
+CREATE INDEX IF NOT EXISTS shop_members_token ON shop_members (token_hash);
