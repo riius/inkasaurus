@@ -397,7 +397,7 @@ header.top.solid{border-color:var(--line)}
     <h2 class="sec-h" id="h-ways">Sell your own shirts, or run your shop on it.</h2>
     <div class="grid">
       <div class="way a"><h3>For your brand</h3><p>Open a shirt store with a built-in designer, checkout and production, ready the day you launch.</p><ul><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Store live in minutes</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Print in house or send to a partner</li></ul><a class="btn" href="signup.html?kind=brand">Start your store</a></div>
-      <div class="way b"><h3>For print shops</h3><p>Quotes, proofs, team stores, production and payouts for every customer you print for, in one place.</p><ul><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Unlimited stores per shop</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Works alongside Shopify and Etsy</li></ul><a class="btn ghost" href="#passes">See how a job flows</a></div>
+      <div class="way b"><h3>For print shops</h3><p>Quotes, proofs, team stores, production and payouts for every customer you print for, in one place.</p><ul><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Proofs your customers approve online</li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>A login for everyone on your team</li></ul><a class="btn ghost" href="#passes">See how a job flows</a></div>
     </div>
   </div>
 </section>
@@ -456,7 +456,7 @@ header.top.solid{border-color:var(--line)}
       <div class="bill"><span>Monthly</span><button type="button" role="switch" aria-checked="false" id="billing" aria-label="Bill yearly"></button><span>Yearly</span><em>2 months free</em></div>
     </div>
     <div class="plans" id="plans"></div>
-    <div class="extras"><span>Extra staff seats <b>$5/mo each</b></span><span>Payments through Stripe at standard card rates, <b>no Inkasaurus fee on top</b></span><span>Cancel anytime</span></div>
+    <div class="extras"><span>14-day free trial, <b>no card needed</b></span><span>Payments through Stripe at standard card rates, <b>no Inkasaurus fee on top</b></span><span>Cancel anytime</span></div>
     <details class="cmp"><summary>Compare every feature</summary><div class="tbl"><table><thead><tr><th scope="col">Feature</th><th scope="col">Starter</th><th scope="col">Growth</th><th scope="col">Pro</th></tr></thead><tbody id="cmpbody"></tbody></table></div></details>
     <p class="note" style="margin-top:18px;text-align:center">Every plan starts with a 14-day free trial. No card needed to start. Items marked Soon are being built now and come to every plan at no extra cost.</p>
   </div>
@@ -546,7 +546,7 @@ const PASSES=[
  ['var(--c)','Pass 1, cyan','Design','Customers design their own shirt right on your site. They upload art or type a name, drag it into place and see it on the actual blank they’re buying.',['Print areas set per product','Live mockup on every color in stock','Low resolution art flagged before checkout']],
  ['var(--m)','Pass 2, magenta','Sell','A store in five decisions, not five days. Team stores with deadlines, fundraiser stores, and bulk pricing that drops as the quantity climbs.',['Price breaks by quantity, ink colors and locations','Card, Apple Pay and bank payments through Stripe','Your own domain']],
  ['#d9a800','Pass 3, yellow','Make','Every paid order lands on the production board as a job ticket, with the approved proof attached and the blanks already on order.',['Artwork proofs customers approve online','Purchase orders sent to your supplier','Jobs grouped by press, color and due date']],
- ['var(--ink)','Pass 4, black','Ship','Print the label, close the job, and the customer gets tracking without anyone writing an email. Orders from Shopify or Etsy land in the same queue.',['Shipping labels and tracking','Shopify, Etsy and QuickBooks sync','Payouts to your bank on a schedule']]
+ ['var(--ink)','Pass 4, black','Ship','Add the tracking number, mark it shipped, and the customer gets an email and a tracking page without you writing a thing.',['Tracking numbers on every order','A tracking page for every customer','Payouts to your bank on a schedule']]
 ];
 $('stack').innerHTML=PASSES.map(p=>`<article class="pass" style="--pc:${p[0]}"><div class="who"><i></i>${p[1]}</div><h3>${p[2]}</h3><p>${p[3]}</p><ul>${p[4].map(x=>`<li>${check}${x}</li>`).join('')}</ul></article>`).join('');
 const sec=$('passes'),lays=[...document.querySelectorAll('.bed .lay')],passes=[...document.querySelectorAll('.pass')],meters=[...document.querySelectorAll('.meter i')],sq=$('squee'),bed=$('bed'),tag=$('bedtag');
