@@ -117,3 +117,30 @@ CREATE INDEX IF NOT EXISTS order_items_order ON order_items (order_id);
 -- Store builder (added December 2026)
 ALTER TABLE shops ADD COLUMN layout TEXT;
 ALTER TABLE shops ADD COLUMN layout_draft TEXT;
+
+-- Newsletter sign-ups from store pages (added December 2026)
+CREATE TABLE IF NOT EXISTS subscribers (
+  shop_id    TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  email      TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (shop_id, email)
+);
+
+-- Supplier connections and supplier products (added December 2026)
+CREATE TABLE IF NOT EXISTS supplier_accounts (
+  shop_id      TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  supplier     TEXT NOT NULL,
+  account      TEXT NOT NULL,
+  key_enc      TEXT NOT NULL,
+  connected_at INTEGER NOT NULL,
+  PRIMARY KEY (shop_id, supplier)
+);
+ALTER TABLE products ADD COLUMN supplier TEXT;
+
+-- Card payments through Stripe (added December 2026)
+ALTER TABLE shops ADD COLUMN stripe_account TEXT;
+ALTER TABLE shops ADD COLUMN payments_on INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN payment TEXT NOT NULL DEFAULT 'invoice';
+ALTER TABLE orders ADD COLUMN paid_at INTEGER;
+ALTER TABLE orders ADD COLUMN stripe_session TEXT;
+ALTER TABLE order_items ADD COLUMN image TEXT;

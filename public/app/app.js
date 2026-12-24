@@ -19,8 +19,40 @@
   const COLOR_HEX = { white: "#ffffff", black: "#1a1a1a", royal: "#2f55c9", natural: "#efe8d8" };
   const TIERS = [[144, 0.30], [48, 0.20], [12, 0.10], [1, 0]];
   const unitPrice = (base, qty) => Math.round(base * (1 - (TIERS.find((t) => qty >= t[0]) || [1, 0])[1]));
+  /* Describes any product, built-in blank or supplier style, the same way: colors with photo and sizes. */
+  function spec(p) {
+    const sup = p && p.supplier;
+    if (sup && sup.colors) return { name: (sup.brand + " " + sup.style).trim(), sub: sup.title || "", supplier: true, colors: sup.colors.map((c) => ({ key: c.name, name: c.name, hex: c.hex, img: c.img, sizes: c.sizes })) };
+    const c = CATALOG[p && p.blank] || CATALOG["classic-tee"];
+    return { name: c.name, sub: c.sub, supplier: false, tote: p && p.blank === "tote", colors: c.colors.map((k) => ({ key: k, name: COLOR_NAMES[k], hex: COLOR_HEX[k], img: "img/" + c.img[k] + ".webp", sizes: c.sizes })) };
+  }
+  const colorOf = (p, key) => { const sp = spec(p); return sp.colors.find((c) => c.key === key) || sp.colors[0]; };
   const money = (c) => "$" + (c / 100).toFixed(2).replace(/\.00$/, "");
   const STATUSES = [["new", "New"], ["proof_sent", "Proof sent"], ["approved", "Approved"], ["paid", "Paid"], ["printing", "Printing"], ["shipped", "Shipped"], ["canceled", "Canceled"]];
+
+
+  /* ---------- Color picker: preset swatches, full color wheel and hex box ---------- */
+  const PALETTE = ["#e0216f", "#ff4f8b", "#e5501b", "#f5a524", "#f5c518", "#1f7a4d", "#2fb57a", "#0b8fd6", "#2f55c9", "#6b4ce0", "#7a3e1d", "#17171b"];
+  function colorPicker(host, value, onChange, label) {
+    const id = "cp" + Math.random().toString(36).slice(2, 7);
+    const norm = (v) => (/^#?[0-9a-f]{6}$/i.test(v || "") ? "#" + v.replace("#", "").toLowerCase() : null);
+    let cur = norm(value) || "#e0216f";
+    host.innerHTML = `<div class="cp" role="group" aria-label="${label || "Color"}">
+      <div class="cp-sw">${PALETTE.map((c) => `<button type="button" data-c="${c}" style="--s:${c}" aria-label="${c}" title="${c}"></button>`).join("")}
+        <label class="cp-any" title="Pick any color"><input type="color" id="${id}" value="${cur}" aria-label="Pick any color"></label></div>
+      <div class="cp-row"><span class="cp-now" style="background:${cur}"></span><label for="${id}h">Hex</label><input id="${id}h" class="cp-hex" value="${cur}" maxlength="7" spellcheck="false" autocomplete="off"></div></div>`;
+    const wheel = host.querySelector("input[type=color]"), hex = host.querySelector(".cp-hex"), now = host.querySelector(".cp-now");
+    const set = (v, from) => {
+      const c = norm(v); if (!c) return;
+      cur = c; now.style.background = c; if (from !== "hex") hex.value = c; if (from !== "wheel") wheel.value = c;
+      host.querySelectorAll("[data-c]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.c === c));
+      hex.classList.remove("bad"); onChange(c, from);
+    };
+    host.querySelectorAll("[data-c]").forEach((b) => { b.setAttribute("aria-pressed", b.dataset.c === cur); b.onclick = () => set(b.dataset.c, "swatch"); });
+    wheel.addEventListener("input", () => set(wheel.value, "wheel"));
+    hex.addEventListener("input", () => { if (norm(hex.value)) set(hex.value, "hex"); else hex.classList.add("bad"); });
+    hex.addEventListener("blur", () => { hex.value = cur; hex.classList.remove("bad"); });
+  }
 
   /* ---------- Demo mode: saved in this browser only ---------- */
   const LS = {
@@ -72,12 +104,12 @@
     async listProducts() { return { products: LS.get("inka_products_" + this._sid(), []) }; },
     async saveProduct(id, p) {
       const k = "inka_products_" + this._sid(), all = LS.get(k, []);
-      const cat = CATALOG[p.blank]; if (!cat) return { error: { message: "Pick a blank from the catalog." } };
+      const cat = p.supplier ? { colors: p.supplier.colors.map((c) => c.name) } : CATALOG[p.blank]; if (!cat) return { error: { message: "Pick a blank from the catalog." } };
       if (!p.name || p.name.trim().length < 2) return { error: { message: "Give the product a name." } };
       const colors = (p.colors || []).filter((c) => cat.colors.includes(c)); if (!colors.length) return { error: { message: "Pick at least one color." } };
       if (!(p.price_cents >= 100 && p.price_cents <= 100000)) return { error: { message: "Set a price between $1 and $1,000." } };
       const old = all.find((x) => x.id === id);
-      const row = { ...(old || { id: uid(), active: 1, art_url: null }), name: p.name.trim(), description: (p.description || "").trim(), blank: p.blank, colors, price_cents: Math.round(p.price_cents) };
+      const row = { ...(old || { id: uid(), active: 1, art_url: null }), name: p.name.trim(), description: (p.description || "").trim(), blank: p.supplier ? "supplier" : p.blank, colors, price_cents: Math.round(p.price_cents), supplier: p.supplier ? { ...p.supplier, colors: p.supplier.colors.filter((c) => colors.includes(c.name)) } : null };
       if (p.art) row.art_url = p.art; if ("active" in p) row.active = p.active ? 1 : 0;
       LS.set(k, old ? all.map((x) => (x.id === id ? row : x)) : [row, ...all]);
       return { product: row };
@@ -111,10 +143,24 @@
       ["inka_shop_", "inka_products_", "inka_orders_", "inka_layout_draft_", "inka_layout_pub_"].forEach((k) => LS.del(k + s.id));
       LS.del("inka_session"); return { ok: true };
     },
+    async subscribe(slug, email) {
+      const st = await this.getStore(slug); if (st.error) return st;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: { message: "Please enter a valid email address." } };
+      const k = "inka_subs_" + st.owner, all = LS.get(k, []);
+      if (!all.some((x) => x.email === email.toLowerCase())) all.unshift({ email: email.toLowerCase(), created_at: Date.now() });
+      LS.set(k, all); return { ok: true };
+    },
+    async listSubscribers() { return { subscribers: LS.get("inka_subs_" + this._sid(), []) }; },
+    async suppliers() { return { ss: { connected: false }, ready: false, demo: true }; },
+    async connectSS() { return { error: { message: "Supplier connections work on the live site, not in this preview." } }; },
+    async disconnectSS() { return {}; }, async searchSS() { return { styles: [] }; }, async styleSS() { return { error: { message: "Preview only." } }; },
+    async payments() { return { available: false, connected: false, on: false, demo: true }; },
+    async connectPayments() { return { error: { message: "Card payments work on the live site, not in this preview." } }; },
+    async confirmPaid() { return { error: { message: "Preview only." } }; },
     async placeOrder(slug, order) {
       const st = await this.getStore(slug); if (st.error) return st;
       const items = []; let total = 0;
-      for (const it of order.items) { const p = st.products.find((x) => x.id === it.product_id); if (!p) return { error: { message: "One of those products is no longer available." } }; const qty = Object.values(it.sizes).reduce((a, n) => a + n, 0); const unit = unitPrice(p.price_cents, qty); total += unit * qty; items.push({ product_name: p.name, blank: p.blank, color: it.color, sizes: it.sizes, qty, unit_cents: unit, art_file_id: null, art_url: p.art_url }); }
+      for (const it of order.items) { const p = st.products.find((x) => x.id === it.product_id); if (!p) return { error: { message: "One of those products is no longer available." } }; const qty = Object.values(it.sizes).reduce((a, n) => a + n, 0); const unit = unitPrice(p.price_cents, qty); total += unit * qty; items.push({ product_name: p.name, blank: p.blank, color: it.color, sizes: it.sizes, qty, unit_cents: unit, art_file_id: null, art_url: p.art_url, image: colorOf(p, it.color).img }); }
       const k = "inka_orders_" + st.owner, all = LS.get(k, []);
       const number = all.reduce((a, o) => Math.max(a, o.number), 1000) + 1;
       all.unshift({ id: uid(), number, status: "new", total_cents: total, notes: order.notes || "", created_at: Date.now(), customer: order.name, email: order.email.toLowerCase(), phone: order.phone || "", items });
@@ -157,11 +203,21 @@
     async publishLayout(layout) { return call("/api/layout/publish", "POST", layout); },
     async uploadImage(dataUrl) { return call("/api/files", "POST", { data: dataUrl }); },
     async deleteAccount(password) { const r = await call("/api/account", "DELETE", { password }); me = null; return r; },
-    async placeOrder(slug, order) { return call("/api/store/" + encodeURIComponent(slug) + "/orders", "POST", order); }
+    async placeOrder(slug, order) { return call("/api/store/" + encodeURIComponent(slug) + "/orders", "POST", order); },
+    async suppliers() { return call("/api/suppliers"); },
+    async connectSS(account, key) { return call("/api/suppliers/ss", "POST", { account, key }); },
+    async disconnectSS() { return call("/api/suppliers/ss", "DELETE"); },
+    async searchSS(q) { return call("/api/suppliers/ss/search?q=" + encodeURIComponent(q)); },
+    async styleSS(id) { return call("/api/suppliers/ss/style/" + id); },
+    async payments() { return call("/api/payments"); },
+    async connectPayments() { return call("/api/payments/connect", "POST", {}); },
+    async confirmPaid(slug, session) { return call("/api/store/" + encodeURIComponent(slug) + "/paid?session=" + encodeURIComponent(session)); },
+    async subscribe(slug, email) { return call("/api/store/" + encodeURIComponent(slug) + "/subscribe", "POST", { email }); },
+    async listSubscribers() { return call("/api/subscribers"); }
   };
 
   /* Decide once per page: live if the server answers, demo otherwise. */
-  const Inka = { live: false, api: demo, PLANS, slugify, CATALOG, COLOR_NAMES, COLOR_HEX, TIERS, unitPrice, money, STATUSES };
+  const Inka = { live: false, api: demo, PLANS, slugify, colorPicker, PALETTE, spec, colorOf, CATALOG, COLOR_NAMES, COLOR_HEX, TIERS, unitPrice, money, STATUSES };
   Inka.ready = (async () => {
     try {
       const r = await fetch("/api/health", { headers: { accept: "application/json" } });

@@ -64,6 +64,8 @@ body{margin:0;background:#eeece8;overflow:hidden}
 .sf-block:hover{outline-color:color-mix(in srgb,var(--m) 45%,transparent)}
 .sf-block.sel{outline-color:var(--m)}
 .sf-block.is-hidden{opacity:.35}
+.sf-block iframe{pointer-events:none}
+.iimg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.iimg img{width:44px;height:44px;object-fit:cover;border-radius:8px;background:#eee}.iimg span{font-size:13px;color:var(--mute);flex:1}
 .sf-block .tag{position:absolute;left:8px;top:8px;z-index:3;background:var(--m);color:#fff;font:700 12px Archivo,sans-serif;border-radius:7px;padding:4px 8px;display:none;letter-spacing:0}
 .sf-block:hover .tag,.sf-block.sel .tag{display:block}
 .btools{position:absolute;right:8px;top:8px;z-index:3;display:none;gap:2px;background:#fff;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.18);padding:3px}
@@ -112,6 +114,24 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 .sw button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
 .sw label{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--mute);cursor:pointer}
 .sw input[type=color]{width:34px;height:34px;border:0;padding:0;background:none;cursor:pointer}
+.pairs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pairs button{border:1.5px solid var(--line);border-radius:10px;background:#fff;padding:8px 4px;cursor:pointer;display:grid;gap:2px;justify-items:center}
+.pairs b{font-size:20px;line-height:1.1}.pairs span{font:600 11.5px Archivo,sans-serif;color:var(--mute)}
+.pairs button[aria-pressed=true]{border-color:var(--m)}
+.fpick{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:10px;background:#fff;min-height:46px;padding:0 12px;cursor:pointer;text-align:left}
+.fpick span{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fpick small{font:650 12.5px Archivo,sans-serif;color:var(--m)}
+.fpick:hover{border-color:var(--ink)}
+.fl{border:1.5px solid var(--ink);border-radius:12px;padding:12px;margin:-4px 0 14px;display:grid;gap:10px;background:#fff}
+.fl-top{display:flex;justify-content:space-between;align-items:center}.fl-x{border:0;background:none;font-size:16px;cursor:pointer;width:30px;height:30px;border-radius:8px}.fl-x:hover{background:var(--soft)}
+.fl-q{min-height:40px!important}
+.fl-g{display:flex;flex-wrap:wrap;gap:4px}.fl-g button{border:1px solid var(--line);background:#fff;border-radius:999px;font:650 12px Archivo,sans-serif;padding:5px 10px;cursor:pointer;color:var(--mute)}
+.fl-g button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.fl-l{list-style:none;margin:0;padding:0;max-height:300px;overflow-y:auto;display:grid;gap:2px}
+.fl-l button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;background:none;border-radius:8px;padding:8px 10px;cursor:pointer;text-align:left}
+.fl-l button:hover{background:var(--soft)}.fl-l button[aria-selected=true]{background:color-mix(in srgb,var(--m) 8%,#fff)}
+.fl-l span{font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fl-l small{font:600 11.5px Archivo,sans-serif;color:var(--mute)}
+.fl-l .none{font-size:13.5px;color:var(--mute);padding:8px}
+.fl-any{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}.fl-any label{font-weight:650;font-size:13px}.fl-any div{display:flex;gap:6px}.fl-any input{min-height:38px!important}.fl-any small{color:var(--mute);font-size:12px}
 .fonts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .fonts button{border:1.5px solid var(--line);border-radius:11px;background:#fff;padding:10px;text-align:left;cursor:pointer;display:grid;gap:2px}
 .fonts button b{font-size:22px;line-height:1.1}.fonts button span{font:600 12.5px Archivo,sans-serif;color:var(--mute)}
@@ -209,7 +229,7 @@ const ctx = () => ({ products, base: "", editing: true, allowAnyArt: true });
 function drawCanvas() {
   const f = $("frame");
   f.className = "frame sf" + (device === "phone" ? " phone" : "") + (L.theme.dark ? " dark" : "");
-  f.setAttribute("style", themeStyle(L.theme));
+  f.setAttribute("style", themeStyle(L.theme)); InkaBlocks.loadFonts(L.theme);
   const inner = L.blocks.length ? renderBlocks(L, ctx(), { editing: true }) : `<div class="empty-c">Drag a block here from the Add panel, or tap one to add it.</div>`;
   f.innerHTML = `<div class="fhead"><div>${esc(shop.name)}</div><span>Cart 0</span></div>${inner}<div class="ffoot">© ${new Date().getFullYear()} ${esc(shop.name)} · Powered by Inkasaurus</div>`;
   f.querySelectorAll(".sf-block").forEach((el) => {
@@ -218,6 +238,7 @@ function drawCanvas() {
     el.classList.toggle("sel", b.id === sel);
   });
 }
+$("frame").addEventListener("submit", (e) => e.preventDefault());
 $("frame").addEventListener("click", (e) => {
   const a = e.target.closest("a,button:not([data-a]),summary"); if (a) e.preventDefault();
   const t = e.target.closest("[data-a]"), el = e.target.closest(".sf-block");
@@ -257,19 +278,55 @@ function drawLeft() {
   } else if (ltab === "layers") {
     p.innerHTML = L.blocks.length ? `<ul class="layers" id="layers">${L.blocks.map((b, i) => `<li class="layer${b.id === sel ? " sel" : ""}${b.hidden ? " off" : ""}" data-id="${b.id}"><button type="button" class="h" data-a="drag" aria-label="Drag ${esc(B[b.type].label)} to reorder">${ico("grip", 1)}</button><span class="nm2">${esc(layerName(b))}</span><span class="acts"><button type="button" data-a="hide" aria-label="${b.hidden ? "Show" : "Hide"}">${ico(b.hidden ? "eyeoff" : "eye")}</button><button type="button" data-a="del" aria-label="Delete">${ico("trash")}</button></span></li>`).join("")}</ul><p class="hint2">Drag the dots to reorder. Hidden blocks stay in your page but customers don’t see them.</p>` : `<p class="hint2">Your page is empty. Add a block to start.</p>`;
   } else {
-    const t = L.theme, COLORS = ["#e0216f", "#1aa1e0", "#ff6b1a", "#1f8a4c", "#6b4ce0", "#17171b"];
+    const t = L.theme, F = InkaBlocks.themeFonts(t);
+    const prev = (f) => `font-family:'${esc(f)}',system-ui;font-weight:${(InkaBlocks.FONTS.find((x) => x[0] === f) || [, , 700])[2]}`;
     p.innerHTML = `<div class="ins">
-      <div class="field"><span class="lbl">Brand color</span><div class="sw">${COLORS.map((c) => `<button type="button" data-color="${c}" style="background:${c}" aria-label="${c}" aria-pressed="${t.color === c}"></button>`).join("")}<label>Custom <input type="color" id="tcol" value="${esc(t.color || "#e0216f")}" aria-label="Custom brand color"></label></div></div>
+      <div class="field"><span class="lbl">Brand color</span><div id="tcp"></div></div>
       <div class="field"><label class="tog">Dark background<span><input type="checkbox" id="tdark" ${t.dark ? "checked" : ""}><i></i></span></label></div>
-      <div class="field"><span class="lbl">Font</span><div class="fonts">${THEMES.fonts.map(([v, l]) => `<button type="button" data-font="${v}" aria-pressed="${(t.font || "modern") === v}"><b style="${themeStyle({ font: v }).split(";").find((x) => x.startsWith("--sf-font")).replace("--sf-font:", "font-family:")};font-weight:${v === "bold" ? 900 : 800}">Aa</b><span>${l}</span></button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">Font pairings</span><div class="pairs">${InkaBlocks.PAIRINGS.map(([n, h, b]) => `<button type="button" data-pair="${n}" aria-pressed="${F.head === h && F.body === b}"><b style="${prev(h)}">Aa</b><span>${n}</span></button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">Headings</span><button type="button" class="fpick" data-fp="head"><span style="${prev(F.head)}">${esc(F.head)}</span><small>Change</small></button></div>
+      <div class="field"><span class="lbl">Body text</span><button type="button" class="fpick" data-fp="body"><span style="font-family:'${esc(F.body)}',system-ui">${esc(F.body)}</span><small>Change</small></button></div>
+      <div id="flist"></div>
       <div class="field"><span class="lbl">Corners</span><div class="seg">${THEMES.corners.map(([v, l]) => `<button type="button" data-corner="${v}" aria-pressed="${(t.corners || "soft") === v}">${l}</button>`).join("")}</div></div>
     </div>`;
-    p.querySelectorAll("[data-color]").forEach((b) => (b.onclick = () => mutate(() => (L.theme.color = b.dataset.color))));
-    $("tcol").onchange = (e) => mutate(() => (L.theme.color = e.target.value));
+    InkaBlocks.loadFonts(t);
+    const pv = document.createElement("link"); pv.rel = "stylesheet"; pv.href = InkaBlocks.fontHref(InkaBlocks.PAIRINGS.map((x) => x[1]), "Aa"); if (!document.querySelector(`link[href="${pv.href}"]`)) document.head.appendChild(pv);
+    let colorBefore = null;
+    Inka.colorPicker($("tcp"), t.color || "#e0216f", (c, from) => {
+      if (!colorBefore) colorBefore = snap();
+      L.theme.color = c; drawCanvas();
+      clearTimeout(drawLeft.ct); drawLeft.ct = setTimeout(() => { if (colorBefore) { commit(colorBefore); colorBefore = null; } }, 500);
+    }, "Brand color");
     $("tdark").onchange = (e) => mutate(() => (L.theme.dark = e.target.checked));
-    p.querySelectorAll("[data-font]").forEach((b) => (b.onclick = () => mutate(() => (L.theme.font = b.dataset.font))));
+    p.querySelectorAll("[data-pair]").forEach((b) => (b.onclick = () => { const x = InkaBlocks.PAIRINGS.find((q) => q[0] === b.dataset.pair); mutate(() => { L.theme.head = x[1]; L.theme.body = x[2]; delete L.theme.font; }); }));
     p.querySelectorAll("[data-corner]").forEach((b) => (b.onclick = () => mutate(() => (L.theme.corners = b.dataset.corner))));
+    p.querySelectorAll("[data-fp]").forEach((b) => (b.onclick = () => fontList(b.dataset.fp)));
   }
+}
+/* Searchable Google Fonts list; previews load only the letters they show. */
+let fontGroup = "All";
+function fontList(which) {
+  const box = $("flist"), cur = InkaBlocks.themeFonts(L.theme)[which];
+  box.innerHTML = `<div class="fl"><div class="fl-top"><b>${which === "head" ? "Heading font" : "Body font"}</b><button type="button" class="fl-x" aria-label="Close font list">✕</button></div>
+    <input type="search" class="fl-q" placeholder="Search Google Fonts" aria-label="Search fonts">
+    <div class="fl-g">${["All", ...InkaBlocks.FONT_GROUPS].map((g) => `<button type="button" data-g="${g}" aria-pressed="${g === fontGroup}">${g}</button>`).join("")}</div>
+    <ul class="fl-l" role="listbox" aria-label="Fonts"></ul>
+    <div class="fl-any"><label for="fl-own">Any other Google Font</label><div><input id="fl-own" placeholder="Exact name, like Josefin Sans" maxlength="40"><button type="button" class="btn ghost sm" id="fl-use">Use</button></div><small>Find names at fonts.google.com</small></div></div>`;
+  const q = box.querySelector(".fl-q"), ul = box.querySelector(".fl-l");
+  const pick = (f) => { const keep = q.value; mutate(() => { L.theme[which] = f; if (!L.theme.head || !L.theme.body) { const d = InkaBlocks.themeFonts(L.theme); L.theme.head = L.theme.head || d.head; L.theme.body = L.theme.body || d.body; } delete L.theme.font; }); fontList(which); const nq = $("flist").querySelector(".fl-q"); if (nq && keep) { nq.value = keep; nq.dispatchEvent(new Event("input")); } };
+  const draw = () => {
+    const term = q.value.trim().toLowerCase();
+    const list = InkaBlocks.FONTS.filter((f) => (fontGroup === "All" || f[1] === fontGroup) && (!term || f[0].toLowerCase().includes(term)));
+    ul.innerHTML = list.length ? list.map((f) => `<li><button type="button" role="option" data-font="${esc(f[0])}" aria-selected="${f[0] === cur}"><span style="font-family:'${esc(f[0])}',system-ui;font-weight:${which === "head" ? f[2] : 400}">${esc(f[0])}</span><small>${f[1]}</small></button></li>`).join("") : `<li class="none">No match in this list. Type the name below to use any Google Font.</li>`;
+    const href = InkaBlocks.fontHref(list.map((f) => f[0]), list.map((f) => f[0]).join(""));
+    if (href && !document.querySelector(`link[href="${href}"]`)) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = href; document.head.appendChild(l); }
+  };
+  q.oninput = draw;
+  box.querySelector(".fl-g").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; fontGroup = b.dataset.g; box.querySelectorAll(".fl-g button").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); };
+  ul.onclick = (e) => { const b = e.target.closest("[data-font]"); if (b) pick(b.dataset.font); };
+  box.querySelector(".fl-x").onclick = () => (box.innerHTML = "");
+  box.querySelector("#fl-use").onclick = () => { const v = InkaBlocks.okFont(box.querySelector("#fl-own").value); if (!v) return toast("Use letters, numbers and spaces only."); pick(v.replace(/\b\w/g, (m) => m.toUpperCase())); toast(v + " added. If it doesn’t change, check the spelling on fonts.google.com."); };
+  draw(); q.focus(); box.scrollIntoView({ block: "nearest" });
 }
 function layerName(b) { const p = b.props || {}; const t = p.heading || p.text || ""; return B[b.type].label + (t && b.type !== "spacer" ? " · " + String(t).split("\n")[0].slice(0, 28) : ""); }
 $("left").addEventListener("click", (e) => {
@@ -310,7 +367,10 @@ function field(f, v, path) {
   if (f.t === "product") return `<div class="field">${L2}${products.length ? `<select id="${id}" data-k="${path}">${products.map((x) => `<option value="${esc(x.id)}" ${x.id === v ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : `<p class="sub" style="margin:0">Add products in your dashboard first.</p>`}</div>`;
   if (f.t === "list") {
     const arr = Array.isArray(v) ? v : [];
-    return `<div class="field"><span class="lbl">${esc(f.label)}</span><div class="items">${arr.map((it, i) => `<div class="item"><div class="row"><span>${i + 1}</span><div><button type="button" data-li="${path}" data-op="up" data-i="${i}" aria-label="Move up">${ico("up")}</button><button type="button" data-li="${path}" data-op="down" data-i="${i}" aria-label="Move down">${ico("down")}</button><button type="button" data-li="${path}" data-op="del" data-i="${i}" aria-label="Remove">${ico("x")}</button></div></div>${f.item.map((sf) => sf.t === "textarea" ? `<textarea data-k="${path}.${i}.${sf.k}" rows="2" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="2000">${esc(it[sf.k])}</textarea>` : `<input type="text" data-k="${path}.${i}.${sf.k}" value="${esc(it[sf.k])}" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="300">`).join("")}</div>`).join("")}${arr.length < 20 ? `<button type="button" class="add-item" data-li="${path}" data-op="add">Add one</button>` : ""}</div></div>`;
+    return `<div class="field"><span class="lbl">${esc(f.label)}</span><div class="items">${arr.map((it, i) => `<div class="item"><div class="row"><span>${i + 1}</span><div><button type="button" data-li="${path}" data-op="up" data-i="${i}" aria-label="Move up">${ico("up")}</button><button type="button" data-li="${path}" data-op="down" data-i="${i}" aria-label="Move down">${ico("down")}</button><button type="button" data-li="${path}" data-op="del" data-i="${i}" aria-label="Remove">${ico("x")}</button></div></div>${f.item.map((sf) => sf.t === "textarea" ? `<textarea data-k="${path}.${i}.${sf.k}" rows="2" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="2000">${esc(it[sf.k])}</textarea>`
+      : sf.t === "select" ? `<select data-k="${path}.${i}.${sf.k}" aria-label="${esc(sf.label)}">${sf.options.map(([o, l]) => `<option value="${esc(o)}" ${String(it[sf.k]) === o ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
+      : sf.t === "image" ? `<div class="iimg">${safeImg(it[sf.k]) ? `<img src="${esc(it[sf.k])}" alt="">` : `<span>${esc(sf.label)}</span>`}<label class="btn ghost sm">${safeImg(it[sf.k]) ? "Replace" : "Upload"}<input type="file" accept="image/png,image/jpeg,image/webp" data-up="${path}.${i}.${sf.k}" hidden></label>${safeImg(it[sf.k]) ? `<button type="button" class="btn ghost sm" data-clear="${path}.${i}.${sf.k}">Remove</button>` : ""}</div>`
+      : `<input type="text" data-k="${path}.${i}.${sf.k}" value="${esc(it[sf.k])}" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="300">`).join("")}</div>`).join("")}${arr.length < 20 ? `<button type="button" class="add-item" data-li="${path}" data-op="add">Add one</button>` : ""}</div></div>`;
   }
   return "";
 }
@@ -342,6 +402,7 @@ $("ins").addEventListener("change", async (e) => {
 $("ins").addEventListener("click", (e) => {
   const s = e.target.closest("button[data-v][data-k]"); if (s) { mutate(() => setProp(s.dataset.k, s.dataset.v)); return; }
   const im = e.target.closest("button[data-img]"); if (im) { mutate(() => setProp(im.dataset.img, im.dataset.v)); return; }
+  const cl = e.target.closest("button[data-clear]"); if (cl) { mutate(() => setProp(cl.dataset.clear, "")); return; }
   const li = e.target.closest("[data-li]");
   if (li) {
     const b = L.blocks.find((x) => x.id === sel), k = li.dataset.li, i = +li.dataset.i, f = B[b.type].fields.find((x) => x.k === k);

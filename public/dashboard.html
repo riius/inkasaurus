@@ -15,7 +15,7 @@
   <aside class="side-nav">
     <a class="logo" href="index.html" aria-label="Inkasaurus home"><svg class="mark" viewBox="0 0 58.5 38" aria-hidden="true"><g transform="translate(3.88 0)"><path d="M13.36 2.0 L21.26 2.0 L15.71 10.60 Z M5.24 14.6 L13.14 14.6 L7.59 23.20 Z M-2.88 27.2 L5.02 27.2 L-0.53 35.80 Z" fill="var(--m)"/><path d="M0 37 L23.2 1 L50.8 1 L53.6 9.6 L35.6 18.2 L48.2 24 L47.2 26 L36 26.2 L36.6 37 Z M4.04 37 L18.22 15 L20.01 15 L5.83 37 Z" fill="var(--m)" fill-rule="evenodd"/><path d="M32.00 6.8 A4.4 4.4 0 0 0 40.80 6.8 Z" fill="#fff"/></g></svg><span class="wm"><b>Inka</b>saurus</span></a>
     <nav aria-label="Dashboard" id="nav"></nav>
-    <div class="me"><span class="note">Signed in as</span><b id="who"></b><button type="button" id="out">Log out</button></div>
+    <div class="me"><span class="note">Signed in as</span><b id="who"></b><a href="mailto:hello@inkasaurus.com" style="font-size:13.5px;color:inherit">Help: hello@inkasaurus.com</a><button type="button" id="out">Log out</button></div>
   </aside>
   <main class="main" id="view" tabindex="-1"></main>
 </div>
@@ -33,11 +33,13 @@ const ICON = {
   list: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2M12 6.5v11"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -76,7 +78,7 @@ const STEPS = [
   ["Name your shop", () => `<div class="field"><label for="sname">Shop name</label><input id="sname" maxlength="60" value="${esc(draft.name)}" placeholder="Northside Print Co."><span class="hint">Your store address: <b id="slugview">${esc(Inka.slugify(draft.name))}</b>.inkasaurus.shop</span></div>
     <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">This shop is</legend><div class="choice"><label><input type="radio" name="kind" value="print_shop" ${draft.kind !== "brand" ? "checked" : ""}><span>A print shop<small>I print for customers</small></span></label><label><input type="radio" name="kind" value="brand" ${draft.kind === "brand" ? "checked" : ""}><span>My own brand<small>I sell my designs</small></span></label></div></fieldset>`],
   ["Pick a look", () => `<div class="seg">${LOOKS.map(([v, l]) => `<button type="button" data-look="${v}" aria-pressed="${draft.look === v}">${l}</button>`).join("")}</div><p class="note" style="margin:0">You can change this any time.</p>`],
-  ["Brand color", () => `<div class="sw">${BRAND.map(([v, l]) => `<button type="button" data-brand="${v}" style="--s:${v}" aria-pressed="${draft.brand_color === v}" aria-label="${l}" title="${l}"></button>`).join("")}</div>`],
+  ["Brand color", () => `<div id="wcp"></div><p class="note" style="margin:10px 0 0">Pick a color, tap the rainbow circle for any shade, or type a hex code from your brand guide.</p>`],
   ["Choose sections", () => `<div class="tog">${SECTIONS.map(([v, l]) => `<button type="button" data-sec="${v}" aria-pressed="${draft.sections.includes(v)}">${l}</button>`).join("")}</div>`],
   ["Shirt colors in stock", () => `<div class="sw">${BLANKS.map(([v, l]) => `<button type="button" data-blank="${v}" style="--s:${v}" aria-pressed="${draft.blanks.includes(v)}" aria-label="${l}" title="${l}"></button>`).join("")}</div><p class="note" style="margin:0">Your supplier’s full catalog connects in a later update.</p>`]
 ];
@@ -95,11 +97,12 @@ function wizard(isNew) {
       <div class="preview" aria-label="Live store preview"><div class="chrome"><i></i><i></i><i></i><span id="purl">/s/${esc(Inka.slugify(draft.name))}</span></div><div id="pv">${preview(draft)}</div></div>
     </div>`;
   const refresh = () => { $("pv").innerHTML = preview(draft); $("purl").textContent = "/s/" + Inka.slugify(draft.name); };
+  if ($("wcp")) Inka.colorPicker($("wcp"), draft.brand_color, (c) => { draft.brand_color = c; refresh(); }, "Brand color");
   const nm = $("sname");
   if (nm) { nm.focus(); nm.addEventListener("input", () => { draft.name = nm.value; $("slugview").textContent = Inka.slugify(draft.name); refresh(); }); }
   $("wbody").addEventListener("change", (e) => { if (e.target.name === "kind") draft.kind = e.target.value; });
   $("wbody").addEventListener("click", (e) => {
-    const t = e.target.closest("button"); if (!t) return; const d = t.dataset;
+    const t = e.target.closest("button"); if (!t || t.closest(".cp")) return; const d = t.dataset;
     if (d.look) draft.look = d.look; else if (d.brand) draft.brand_color = d.brand;
     else if (d.sec) draft.sections = draft.sections.includes(d.sec) ? draft.sections.filter((x) => x !== d.sec) : SECTIONS.map((s) => s[0]).filter((x) => x === d.sec || draft.sections.includes(x));
     else if (d.blank) draft.blanks = draft.blanks.includes(d.blank) ? draft.blanks.filter((x) => x !== d.blank) : BLANKS.map((s) => s[0]).filter((x) => x === d.blank || draft.blanks.includes(x));
@@ -127,14 +130,17 @@ function wizard(isNew) {
 const C = Inka.CATALOG, money = Inka.money;
 function storeUrl() { return Inka.live ? location.origin + "/s/" + shop.slug : new URL("store.html?s=" + encodeURIComponent(shop.slug), location.href).href; }
 function storeLabel() { return Inka.live ? location.host + "/s/" + shop.slug : "store.html?s=" + shop.slug; }
-function prodPic(blank, color, art) {
-  const c = C[blank] || C["classic-tee"], col = c.img[color] ? color : c.colors[0];
-  return `<div class="pt${blank === "tote" ? " tote" : ""}${col === "black" || col === "royal" ? " dk" : ""}" style="background:#eceae6"><img src="img/${c.img[col]}.webp" alt="">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
+function prodPic(prod, color, art) {
+  const c = Inka.colorOf(prod, color), dk = /^#([0-4][0-9a-f]){3}$/i.test(c.hex || "");
+  return `<div class="pt${Inka.spec(prod).tote ? " tote" : ""}${dk ? " dk" : ""}" style="background:#eceae6"><img src="${esc(c.img)}" alt="">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
 }
 const when = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const payTag = (o) => o.payment === "paid" ? '<span class="pill-ok">Paid by card</span>' : o.payment === "pending" ? '<span class="soon">Card payment not finished</span>' : "";
 const statusName = (v) => (Inka.STATUSES.find((x) => x[0] === v) || [v, v])[1];
+let payState = null;
 async function refreshCounts() {
-  const [p, o] = await Promise.all([Inka.api.listProducts(), Inka.api.listOrders()]);
+  const [p, o, sup, pay] = await Promise.all([Inka.api.listProducts(), Inka.api.listOrders(), supplierState(true), Inka.api.payments()]);
+  payState = pay && !pay.error ? pay : null;
   counts = { products: (p.products || []).length, orders: (o.orders || []).length };
 }
 
@@ -146,10 +152,10 @@ function overview() {
     [1, "Set up your store", "Name, look, colors and sections"],
     [counts.products > 0, "Add your first product", counts.products ? `${counts.products} ${counts.products === 1 ? "product" : "products"} in your store` : "Put your artwork on a blank and set a price", "products"],
     [counts.orders > 0, "Get your first order", counts.orders ? `${counts.orders} ${counts.orders === 1 ? "order" : "orders"} so far` : "Share your store link, or place a test order yourself", counts.products ? "open" : ""],
-    [0, "Connect your supplier", "Live S&S Activewear and SanMar stock. Built-in blanks work today.", "soon"],
-    [0, "Turn on payments", "Card payments through Stripe. Until then, orders come in as invoice later.", "soon"]
+    [!!(supState && supState.ss && supState.ss.connected), "Connect your supplier", supState && supState.ss && supState.ss.connected ? "S&S Activewear connected" : "Pull in S&S Activewear’s catalog and live stock. Built-in blanks work without one.", "suppliers"],
+    [!!(payState && payState.on), "Turn on payments", payState && payState.on ? "Customers pay by card" : "Take card payments through Stripe. Until then, orders come in as invoice later.", "payments"]
   ];
-  const act = (t) => t[3] === "soon" ? '<span class="soon">Coming soon</span>' : t[3] === "products" && !t[0] ? '<button class="btn sm" type="button" data-go="new-product">Add product</button>' : t[3] === "open" && !t[0] ? `<a class="btn ghost sm" href="${esc(storeUrl())}" target="_blank" rel="noopener">Open store</a>` : "";
+  const act = (t) => (t[3] === "suppliers" || t[3] === "payments") && !t[0] ? `<button class="btn ghost sm" type="button" data-go="${t[3]}">${t[3] === "suppliers" ? "Connect" : "Set up"}</button>` : t[3] === "soon" ? '<span class="soon">Coming soon</span>' : t[3] === "products" && !t[0] ? '<button class="btn sm" type="button" data-go="new-product">Add product</button>' : t[3] === "open" && !t[0] ? `<a class="btn ghost sm" href="${esc(storeUrl())}" target="_blank" rel="noopener">Open store</a>` : "";
   $("view").innerHTML = `
     <div><h1>Hi ${esc(firstName())}</h1><p class="note" style="font-size:15.5px;margin:6px 0 0">${esc(shop.name)} · ${shop.kind === "brand" ? "Brand" : "Print shop"}</p></div>
     <div class="trial"><div class="days"><svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#eee" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="var(--m)" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(113 * pct / 100).toFixed(1)} 113" transform="rotate(-90 22 22)"/></svg><div><b>${d} ${d === 1 ? "day" : "days"} left in your ${plan} trial</b><br><span>Everything is unlocked while you try it.</span></div></div><button class="btn ghost" type="button" data-go="billing">Choose a plan</button></div>
@@ -177,7 +183,7 @@ async function products() {
   const r = await Inka.api.listProducts(); if (view !== "products") return;
   const list = r.products || []; counts.products = list.length;
   const body = list.length
-    ? `<div class="pgrid">${list.map((p) => `<button type="button" class="pcard" data-edit="${p.id}">${prodPic(p.blank, p.colors[0], p.art_url)}<div class="meta"><b>${esc(p.name)}</b><span>${esc(C[p.blank].name)} · ${p.colors.map((c) => Inka.COLOR_NAMES[c]).join(", ")}</span><span>From ${money(Inka.unitPrice(p.price_cents, 144))} to ${money(p.price_cents)}</span>${p.active ? "" : '<span class="pill off">Hidden</span>'}</div></button>`).join("")}</div>`
+    ? `<div class="pgrid">${list.map((p) => `<button type="button" class="pcard" data-edit="${p.id}">${prodPic(p, p.colors[0], p.art_url)}<div class="meta"><b>${esc(p.name)}</b><span>${esc(Inka.spec(p).name)} · ${p.colors.map((c) => Inka.colorOf(p, c).name).map(esc).join(", ")}</span><span>From ${money(Inka.unitPrice(p.price_cents, 144))} to ${money(p.price_cents)}</span>${p.active ? "" : '<span class="pill off">Hidden</span>'}</div></button>`).join("")}</div>`
     : `<section class="panel empty"><span class="ico">${svg("box")}</span><h2>Add your first product</h2><p>Pick a blank, upload your artwork and set a price. It shows up on your store right away.</p><button class="btn" type="button" data-go="new-product">Add product</button></section>`;
   $("view").lastElementChild.outerHTML = body;
   $("view").querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => editProduct(list.find((p) => p.id === b.dataset.edit))));
@@ -201,32 +207,52 @@ function shrinkImage(file) {
     img.src = url;
   });
 }
+let supState = null;
+async function supplierState(force) { if (!supState || force) { const r = await Inka.api.suppliers(); supState = r.error ? { ss: { connected: false } } : r; } return supState; }
 function editProduct(p) {
   view = "product-edit";
   const isNew = !p;
-  const d = p ? { ...p, colors: [...p.colors] } : { name: "", description: "", blank: "classic-tee", colors: ["white"], price_cents: C["classic-tee"].suggested, art_url: null, active: 1 };
-  let art = null;
-  const render = () => {
+  const d = p ? { ...p, colors: [...p.colors], supplier: p.supplier ? JSON.parse(JSON.stringify(p.supplier)) : null } : { name: "", description: "", blank: "classic-tee", colors: ["white"], price_cents: C["classic-tee"].suggested, art_url: null, active: 1, supplier: null };
+  let art = null, source = d.supplier ? "ss" : "builtin", ssq = "", ssResults = null, ssBusy = false, ssMsg = "", ssFull = null, connected = false;
+  const sp = () => Inka.spec(d);
+  const ssPanel = () => {
+    if (!connected) return `<div class="panel" style="padding:14px;background:var(--soft);border:0"><b>Connect S&S Activewear first</b><p class="note" style="margin:4px 0 10px">Add your S&S account number and API key once, then search their whole catalog here.</p><button class="btn sm" type="button" data-go="suppliers">Connect S&S</button></div>`;
+    return `<div style="display:flex;gap:8px"><input id="ssq" type="search" placeholder="Search S&S, like 5000, Bella Canvas or hoodie" value="${esc(ssq)}" style="flex:1" aria-label="Search the S&S catalog"><button class="btn ghost sm" type="button" id="ssgo">Search</button></div>
+      ${ssBusy ? '<p class="note">Searching…</p>' : ssMsg ? `<p class="note">${esc(ssMsg)}</p>` : ""}
+      ${ssResults && ssResults.length ? `<div class="ss-results">${ssResults.map((x) => `<button type="button" data-style="${x.id}" aria-pressed="${!!(d.supplier && d.supplier.style_id === x.id)}">${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy">` : ""}<b>${esc(x.brand)} ${esc(x.style)}</b><small>${esc(x.title)}</small></button>`).join("")}</div>` : ""}`;
+  };
+  const colorList = () => {
+    if (d.supplier) {
+      const all = ssFull || d.supplier.colors;
+      return `<div class="colors">${all.map((c) => `<label><input type="checkbox" name="color" value="${esc(c.name)}" ${d.colors.includes(c.name) ? "checked" : ""}><i style="background:${esc(c.hex)}"></i>${esc(c.name)}${c.stock !== undefined ? `<small class="stk">${c.stock.toLocaleString()} in stock</small>` : ""}</label>`).join("")}</div>
+        ${!ssFull && connected ? '<button class="btn ghost sm" type="button" id="ssall" style="margin-top:8px">Show all colors and stock</button>' : ""}`;
+    }
     const cat = C[d.blank];
+    return `<div class="colors">${cat.colors.map((c) => `<label><input type="checkbox" name="color" value="${c}" ${d.colors.includes(c) ? "checked" : ""}><i style="background:${Inka.COLOR_HEX[c]}"></i>${Inka.COLOR_NAMES[c]}</label>`).join("")}</div>`;
+  };
+  const cost = () => { const all = ssFull || []; const ok = all.filter((c) => d.colors.includes(c.name) && c.cost); return ok.length ? Math.min(...ok.map((c) => c.cost)) : null; };
+  const render = () => {
+    const s0 = sp(), c0 = cost();
     $("view").innerHTML = `<button type="button" class="back" data-go="products">← Products</button>
     <h1>${isNew ? "Add a product" : "Edit product"}</h1>
     <div class="editor">
       <form class="panel" id="pf" novalidate>
         <div class="err" id="perr" role="alert" hidden></div>
         <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">Blank</legend>
-          <div class="blanks">${Object.entries(C).map(([k, c]) => `<label><input type="radio" name="blank" value="${k}" ${d.blank === k ? "checked" : ""}><img src="img/${c.img[c.colors[0]]}.webp" alt=""><span>${c.name}<small>${c.sub}</small></span></label>`).join("")}</div>
-          <span class="hint">Built-in catalog. Your supplier’s full catalog connects in a later update.</span></fieldset>
-        <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">Colors you offer</legend>
-          <div class="colors">${cat.colors.map((c) => `<label><input type="checkbox" name="color" value="${c}" ${d.colors.includes(c) ? "checked" : ""}><i style="background:${Inka.COLOR_HEX[c]}"></i>${Inka.COLOR_NAMES[c]}</label>`).join("")}</div></fieldset>
+          ${isNew ? `<div class="src-tabs" role="group" aria-label="Where the blank comes from"><button type="button" data-src="builtin" aria-pressed="${source === "builtin"}">Built-in blanks</button><button type="button" data-src="ss" aria-pressed="${source === "ss"}">S&S Activewear</button></div>` : ""}
+          ${source === "ss" ? (isNew ? ssPanel() : `<p class="note" style="margin:0">${esc(s0.name)}${s0.sub ? " · " + esc(s0.sub) : ""} from S&S Activewear</p>`)
+            : `<div class="blanks">${Object.entries(C).map(([k, c]) => `<label><input type="radio" name="blank" value="${k}" ${d.blank === k ? "checked" : ""}><img src="img/${c.img[c.colors[0]]}.webp" alt=""><span>${c.name}<small>${c.sub}</small></span></label>`).join("")}</div>`}
+        </fieldset>
+        ${source === "builtin" || d.supplier ? `<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">Colors you offer</legend>${colorList()}</fieldset>` : ""}
         <div class="field"><label for="pn">Product name</label><input id="pn" maxlength="80" value="${esc(d.name)}" placeholder="Spring league tee"></div>
         <div class="field"><label for="pdsc">Description <span class="note">(optional)</span></label><textarea id="pdsc" maxlength="600" placeholder="Front print, soft hand feel. Ships in 7 to 10 days.">${esc(d.description)}</textarea></div>
         <div class="field"><span style="font-weight:650;font-size:14.5px">Artwork</span>
           <div class="drop">${art || d.art_url ? `<img src="${esc(art || d.art_url)}" alt="Your artwork">` : ""}<div style="display:grid;gap:6px"><label class="btn ghost sm" for="pa" style="cursor:pointer">${art || d.art_url ? "Replace artwork" : "Upload artwork"}</label><input id="pa" type="file" accept="image/png,image/jpeg,image/webp" hidden><span class="hint">PNG with a transparent background works best.</span></div></div></div>
-        <div class="field"><label for="pp">Price for one</label><div class="money"><span>$</span><input id="pp" inputmode="decimal" value="${(d.price_cents / 100).toFixed(2)}"></div><span class="hint">Bulk discounts apply on your store automatically.</span></div>
+        <div class="field"><label for="pp">Price for one</label><div class="money"><span>$</span><input id="pp" inputmode="decimal" value="${(d.price_cents / 100).toFixed(2)}"></div><span class="hint">${c0 ? `Your S&S cost starts at ${money(Math.round(c0 * 100))} a piece. ` : ""}Bulk discounts apply on your store automatically.</span></div>
         ${isNew ? "" : `<div class="colors"><label><input type="checkbox" id="pact" ${d.active ? "checked" : ""}><i style="background:${d.active ? "var(--ok)" : "#ccc"}"></i>Show on my store</label></div>`}
         <div class="wiz-foot">${isNew ? "<span></span>" : '<button type="button" class="btn ghost" id="pdel">Delete</button>'}<button type="submit" class="btn" id="psave">${isNew ? "Add to store" : "Save changes"}</button></div>
       </form>
-      <aside class="side-card"><div class="panel" style="padding:14px">${prodPic(d.blank, d.colors[0] || cat.colors[0], art || d.art_url)}<div style="padding:12px 4px 2px"><b>${esc(d.name || "Product name")}</b><div class="note">${cat.name}</div></div></div>
+      <aside class="side-card"><div class="panel" style="padding:14px">${source === "ss" && !d.supplier ? '<div class="pt" style="background:#eceae6;display:grid;place-items:center;color:var(--mute);font-size:14px">Pick a style</div>' : prodPic(d, d.colors[0], art || d.art_url)}<div style="padding:12px 4px 2px"><b>${esc(d.name || "Product name")}</b><div class="note">${source === "ss" && !d.supplier ? "S&S Activewear" : esc(s0.name) + (d.supplier && s0.sub ? " · " + esc(s0.sub) : "")}</div></div></div>
         <div class="panel" style="padding:16px"><b style="font-size:14px">Bulk pricing on your store</b><div class="tiers" style="margin-top:10px">${Inka.TIERS.slice().reverse().map((t) => `<div>${t[0]}+<b>${money(Inka.unitPrice(d.price_cents, t[0]))}</b></div>`).join("")}</div></div></aside>
     </div>`;
     const f = $("pf");
@@ -235,16 +261,30 @@ function editProduct(p) {
       else if (e.target.name === "color") { sync(); render(); }
       else if (e.target.id === "pact") { d.active = e.target.checked ? 1 : 0; sync(); render(); }
     });
+    f.addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-src]");
+      if (t) { sync(); source = t.dataset.src; if (source === "builtin") { d.supplier = null; d.blank = "classic-tee"; d.colors = ["white"]; d.price_cents = C["classic-tee"].suggested; ssFull = null; } render(); if (source === "ss" && $("ssq")) $("ssq").focus(); return; }
+      const st = e.target.closest("[data-style]");
+      if (st) { sync(); await pickStyle(+st.dataset.style); return; }
+      if (e.target.id === "ssgo") { sync(); await search(); return; }
+      if (e.target.id === "ssall") { sync(); await loadFull(d.supplier.style_id); render(); }
+    });
+    if ($("ssq")) $("ssq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sync(); search(); } });
     $("pp").addEventListener("change", () => { sync(); render(); });
     $("pa").addEventListener("change", async (e) => { const file = e.target.files[0]; if (!file) return; sync(); try { art = await shrinkImage(file); render(); } catch (err) { Inka.showError($("perr"), err.message); } });
     if ($("pdel")) $("pdel").onclick = async () => { if (!confirm("Delete this product? Orders that already include it keep their details.")) return; const r = await Inka.api.deleteProduct(p.id); if (r.error) return Inka.showError($("perr"), r.error.message); toast("Product deleted."); go("products"); };
     f.addEventListener("submit", async (e) => {
       e.preventDefault(); sync();
+      if (source === "ss" && !d.supplier) return Inka.showError($("perr"), "Search S&S and pick a style.");
       if (d.name.trim().length < 2) return Inka.showError($("perr"), "Give the product a name.");
       if (!d.colors.length) return Inka.showError($("perr"), "Pick at least one color.");
       if (!(d.price_cents >= 100 && d.price_cents <= 100000)) return Inka.showError($("perr"), "Set a price between $1 and $1,000.");
       Inka.busy($("psave"), true, "Saving…");
       const body = { name: d.name, description: d.description, blank: d.blank, colors: d.colors, price_cents: d.price_cents };
+      if (d.supplier) {
+        const pool = ssFull || d.supplier.colors;
+        body.supplier = { ...d.supplier, colors: pool.filter((c) => d.colors.includes(c.name)).map((c) => ({ name: c.name, hex: c.hex, img: c.img, sizes: c.sizes.map((z) => (typeof z === "string" ? z : z.name)) })) };
+      }
       if (art) body.art = art; if (!isNew) body.active = !!d.active;
       const r = await Inka.api.saveProduct(isNew ? null : p.id, body);
       Inka.busy($("psave"), false);
@@ -252,13 +292,93 @@ function editProduct(p) {
       toast(isNew ? "Product added to your store." : "Product saved."); go("products");
     });
   };
+  async function search() {
+    ssq = ($("ssq") && $("ssq").value.trim()) || ""; if (ssq.length < 2) { ssMsg = "Type at least 2 letters."; return render(); }
+    ssBusy = true; ssMsg = ""; render();
+    const r = await Inka.api.searchSS(ssq); ssBusy = false;
+    if (r.error) { ssMsg = r.error.message; ssResults = null; }
+    else { ssResults = r.styles; ssMsg = r.styles.length ? "" : "Nothing matched. Try a style number like 5000 or a brand name."; }
+    render();
+  }
+  async function loadFull(id) {
+    const r = await Inka.api.styleSS(id);
+    if (r.error) { Inka.showError($("perr"), r.error.message); return null; }
+    ssFull = r.colors.filter((c) => c.sizes.length); return r;
+  }
+  async function pickStyle(id) {
+    ssMsg = "Loading colors and stock…"; render();
+    const r = await loadFull(id); ssMsg = "";
+    if (!r) return render();
+    const hit = (ssResults || []).find((x) => x.id === id) || {};
+    d.supplier = { src: "ss", style_id: id, brand: r.style.brand || hit.brand || "", style: r.style.style || hit.style || "", title: r.style.title || hit.title || "", colors: ssFull.map((c) => ({ name: c.name, hex: c.hex, img: c.img, sizes: c.sizes.map((z) => z.name) })) };
+    d.blank = "supplier";
+    const firstInStock = ssFull.find((c) => c.stock > 0) || ssFull[0];
+    d.colors = firstInStock ? [firstInStock.name] : [];
+    if (!d.name) d.name = (d.supplier.brand + " " + d.supplier.style).trim();
+    const c0 = cost(); if (c0 && isNew) d.price_cents = Math.max(100, Math.ceil(c0 * 2.2) * 100 - 1);
+    render();
+  }
   const sync = () => {
     if (!$("pf")) return;
     d.name = $("pn").value; d.description = $("pdsc").value;
-    d.colors = [...$("pf").querySelectorAll("input[name=color]:checked")].map((x) => x.value);
+    if ($("pf").querySelector("input[name=color]")) d.colors = [...$("pf").querySelectorAll("input[name=color]:checked")].map((x) => x.value);
+    if ($("ssq")) ssq = $("ssq").value;
     const v = parseFloat(String($("pp").value).replace(/[^0-9.]/g, "")); d.price_cents = isFinite(v) ? Math.round(v * 100) : 0;
   };
   render(); $("view").focus({ preventScroll: true }); scrollTo(0, 0);
+  supplierState().then((st) => { connected = !!(st.ss && st.ss.connected); if (view === "product-edit" && (source === "ss" || connected)) { sync(); render(); } });
+}
+
+async function suppliers() {
+  $("view").innerHTML = `<h1>Suppliers</h1><p class="note">Connect your blank supplier to pull their catalog, colors and live stock into your products.</p><div id="supv"><p class="note">Loading…</p></div>`;
+  const st = await supplierState(true);
+  const ss = st.ss || {};
+  $("supv").innerHTML = `<section class="panel" style="display:grid;gap:14px;max-width:680px">
+      <div class="sup-row"><div><span class="lg">S&S</span><div><b>S&S Activewear</b><div class="note">Search their full catalog, see stock in every warehouse, and use their photos.</div></div></div>${ss.connected ? '<span class="pill-ok">Connected</span>' : ""}</div>
+      ${ss.connected ? `<p class="note" style="margin:0">Account ${esc(ss.account)} · connected ${when(ss.connected_at)}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" type="button" data-go="new-product">Add an S&S product</button><button class="btn ghost sm" type="button" id="ssoff">Disconnect</button></div>`
+      : st.demo ? `<p class="note" style="margin:0">Supplier connections work on the live site, not in this preview.</p>`
+      : `<form id="ssf" style="display:grid;gap:12px" novalidate><div class="err" id="sserr" role="alert" hidden></div>
+          <div class="field"><label for="ssa">S&S account number</label><input id="ssa" inputmode="numeric" autocomplete="off" maxlength="20"></div>
+          <div class="field"><label for="ssk">S&S API key</label><input id="ssk" type="password" autocomplete="off" maxlength="100"><span class="hint">Find both on ssactivewear.com under My Account, then API. No API key yet? Ask S&S support to turn on API access for your account. We store your key encrypted and only use it to read the catalog.</span></div>
+          <button class="btn" type="submit" id="ssbtn" style="justify-self:start">Connect S&S</button></form>`}
+    </section>
+    <section class="panel" style="display:grid;gap:10px;max-width:680px">
+      <div class="sup-row"><div><span class="lg">SM</span><div><b>SanMar</b><div class="note">SanMar shares its catalog only after you sign their web services agreement.</div></div></div><span class="soon">Request access</span></div>
+      <p class="note" style="margin:0">Ask your SanMar account rep for web services (API) access. Once SanMar approves it, email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and we’ll connect SanMar for you.</p>
+    </section>
+    <section class="panel" style="display:grid;gap:6px;max-width:680px"><b>Built-in blanks</b><p class="note" style="margin:0">The tees, hoodie and tote in the built-in catalog work without any supplier account.</p></section>`;
+  const f = $("ssf");
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    Inka.busy($("ssbtn"), true, "Checking with S&S…");
+    const r = await Inka.api.connectSS($("ssa").value, $("ssk").value);
+    Inka.busy($("ssbtn"), false);
+    if (r.error) return Inka.showError($("sserr"), r.error.message);
+    toast("S&S Activewear connected."); supState = null; suppliers();
+  };
+  if ($("ssoff")) $("ssoff").onclick = async () => { if (!confirm("Disconnect S&S? Your existing S&S products stay on your store.")) return; await Inka.api.disconnectSS(); supState = null; toast("S&S disconnected."); suppliers(); };
+}
+
+async function payments() {
+  $("view").innerHTML = `<h1>Payments</h1><p class="note">Take card payments on your store through Stripe. Money goes straight to your own Stripe account.</p><div id="payv"><p class="note">Loading…</p></div>`;
+  const st = await Inka.api.payments();
+  const back = new URLSearchParams(location.search).get("payments");
+  const body = st.error ? `<div class="err" role="alert">${esc(st.error.message)}</div>`
+    : st.demo ? `<p class="note" style="margin:0">Card payments work on the live site, not in this preview.</p>`
+    : !st.available ? `<p class="note" style="margin:0">Card payments aren’t switched on for Inkasaurus yet. Until then, orders come in as invoice later, and you collect payment your usual way.</p>`
+    : st.on ? `<div class="sup-row"><div><b>Card payments are on</b></div><span class="pill-ok">Live</span></div><p class="note" style="margin:0">Customers pay by card when they place an order. Paid orders show a Paid tag. Stripe takes its standard processing fee from each payment, and Inkasaurus adds nothing on top.</p>${st.payouts === false ? '<p class="note" style="margin:0">Stripe still needs your bank details before it can pay you out. Open your Stripe dashboard to finish.</p>' : ""}<a class="btn ghost sm" href="https://dashboard.stripe.com" target="_blank" rel="noopener" style="justify-self:start">Open Stripe dashboard</a>`
+    : `<p class="note" style="margin:0">${st.connected ? "You started setting up Stripe. Finish the remaining steps to turn card payments on." : "Stripe asks for your business details and a bank account for payouts. It takes about 5 minutes."}</p>
+       <p class="note" style="margin:0">Stripe takes its standard processing fee from each payment. Inkasaurus adds nothing on top.</p>
+       <div class="err" id="payerr" role="alert" hidden></div>
+       <button class="btn" type="button" id="paygo" style="justify-self:start">${st.connected ? "Continue Stripe setup" : "Set up Stripe"}</button>`;
+  $("payv").innerHTML = `${back === "back" && !st.on && st.available ? '<div class="panel" style="padding:12px 16px;margin-bottom:12px;background:#fff8e6;border-color:#f3dca0">Stripe is still checking your details, or a step is missing. This page updates once Stripe says you’re ready.</div>' : ""}<section class="panel" style="display:grid;gap:12px;max-width:620px">${body}</section>`;
+  if ($("paygo")) $("paygo").onclick = async () => {
+    Inka.busy($("paygo"), true, "Opening Stripe…");
+    const r = await Inka.api.connectPayments();
+    if (r.error) { Inka.busy($("paygo"), false); return Inka.showError($("payerr"), r.error.message); }
+    location.assign(r.url);
+  };
 }
 
 /* ---------- Orders ---------- */
@@ -273,7 +393,7 @@ async function orders() {
   const draw = () => {
     const q = orderSearch.trim().toLowerCase();
     const list = all.filter((o) => (orderFilter === "all" || (orderFilter === "open" ? !["shipped", "canceled"].includes(o.status) : o.status === orderFilter)) && (!q || ("#" + o.number + " " + o.customer + " " + o.email).toLowerCase().includes(q)));
-    $("otable").innerHTML = list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th class="num hide-s">Pieces</th><th class="num">Total</th><th class="hide-s">Status</th></tr></thead><tbody>${list.map((o) => `<tr data-id="${o.id}" tabindex="0"><td><b>#${o.number}</b><span class="pill ${o.status} show-s">${statusName(o.status)}</span></td><td>${esc(o.customer)}<small>${esc(o.email)}</small></td><td class="hide-s">${when(o.created_at)}</td><td class="num hide-s">${o.qty}</td><td class="num">${money(o.total_cents)}</td><td class="hide-s"><span class="pill ${o.status}">${statusName(o.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="margin:8px 0">No orders match.</p>`;
+    $("otable").innerHTML = list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th class="num hide-s">Pieces</th><th class="num">Total</th><th class="hide-s">Status</th></tr></thead><tbody>${list.map((o) => `<tr data-id="${o.id}" tabindex="0"><td><b>#${o.number}</b>${o.payment === "paid" ? ' <span class="pill-ok">Paid</span>' : ""}<span class="pill ${o.status} show-s">${statusName(o.status)}</span></td><td>${esc(o.customer)}<small>${esc(o.email)}</small></td><td class="hide-s">${when(o.created_at)}</td><td class="num hide-s">${o.qty}</td><td class="num">${money(o.total_cents)}</td><td class="hide-s"><span class="pill ${o.status}">${statusName(o.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="margin:8px 0">No orders match.</p>`;
     $("otable").querySelectorAll("tr[data-id]").forEach((tr) => { tr.onclick = () => orderDetail(tr.dataset.id); tr.onkeydown = (e) => { if (e.key === "Enter") orderDetail(tr.dataset.id); }; });
   };
   $("view").lastElementChild.outerHTML = `<section class="panel" style="display:grid;gap:14px"><div class="head" style="align-items:center"><div class="filters" id="ofil">${F.map(([v, l]) => `<button type="button" data-f="${v}" aria-pressed="${orderFilter === v}">${l}</button>`).join("")}</div><div class="field" style="min-width:min(260px,100%)"><input id="osearch" type="search" placeholder="Search name, email or #" aria-label="Search orders" value="${esc(orderSearch)}" style="min-height:40px"></div></div><div id="otable"></div></section>`;
@@ -288,9 +408,9 @@ async function orderDetail(id) {
   if (r.error) { $("view").lastElementChild.outerHTML = `<section class="panel"><div class="err">${esc(r.error.message)}</div></section>`; return; }
   const o = r.order, flow = Inka.STATUSES.filter((s) => s[0] !== "canceled"), at = flow.findIndex((s) => s[0] === o.status);
   $("view").innerHTML = `<button type="button" class="back" data-go="orders">← Orders</button>
-    <div class="head"><div><h1>Order #${o.number}</h1><p class="note">Placed ${when(o.created_at)} · <span class="pill ${o.status}">${statusName(o.status)}</span></p></div></div>
+    <div class="head"><div><h1>Order #${o.number}</h1><p class="note">Placed ${when(o.created_at)} · <span class="pill ${o.status}">${statusName(o.status)}</span> ${payTag(o)}</p></div></div>
     <div class="grid2">
-      <section class="panel"><h2>Items</h2>${o.items.map((it) => `<div class="line-item">${prodPic(it.blank, it.color, it.art_url || (it.art_file_id ? "/api/files/" + it.art_file_id : null))}<div><b>${esc(it.product_name)}</b><small>${esc(C[it.blank] ? C[it.blank].name : it.blank)} · ${Inka.COLOR_NAMES[it.color] || esc(it.color)}</small><small>${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(" · ")}</small>${it.art_file_id ? `<small><a href="/api/files/${it.art_file_id}" target="_blank" rel="noopener">Download artwork</a></small>` : ""}</div><div class="num" style="text-align:right"><b>${money(it.unit_cents * it.qty)}</b><small>${it.qty} × ${money(it.unit_cents)}</small></div></div>`).join("")}
+      <section class="panel"><h2>Items</h2>${o.items.map((it) => `<div class="line-item">${it.image ? `<div class="pt" style="background:#eceae6"><img src="${esc(it.image)}" alt="">${it.art_url || it.art_file_id ? `<img class="u" src="${esc(it.art_url || "/api/files/" + it.art_file_id)}" alt="">` : ""}</div>` : prodPic({ blank: it.blank }, it.color, it.art_url || (it.art_file_id ? "/api/files/" + it.art_file_id : null))}<div><b>${esc(it.product_name)}</b><small>${esc(C[it.blank] ? C[it.blank].name : it.blank === "supplier" ? "S&S Activewear" : it.blank)} · ${(Inka.COLOR_NAMES[it.color] || it.color) || esc(it.color)}</small><small>${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(" · ")}</small>${it.art_file_id ? `<small><a href="/api/files/${it.art_file_id}" target="_blank" rel="noopener">Download artwork</a></small>` : ""}</div><div class="num" style="text-align:right"><b>${money(it.unit_cents * it.qty)}</b><small>${it.qty} × ${money(it.unit_cents)}</small></div></div>`).join("")}
         <div style="display:flex;justify-content:space-between;padding-top:14px;border-top:2px solid var(--ink);margin-top:4px;font-size:17px"><b>Total</b><b>${money(o.total_cents)}</b></div>
         <p class="note" style="margin:10px 0 0">Payment: invoice later. Card payments arrive with Stripe.</p></section>
       <div style="display:grid;gap:20px">
@@ -317,6 +437,15 @@ async function customers() {
     ? `<section class="panel"><div class="twrap"><table class="table"><thead><tr><th>Customer</th><th class="hide-s">Phone</th><th class="num">Orders</th><th class="num">Spent</th><th class="hide-s">Last order</th></tr></thead><tbody>${list.map((c) => `<tr data-id="${esc(c.email)}" tabindex="0"><td><b>${esc(c.name)}</b><small>${esc(c.email)}</small></td><td class="hide-s">${esc(c.phone || "")}</td><td class="num">${c.orders}</td><td class="num">${money(c.spent_cents)}</td><td class="hide-s">${c.last_order ? when(c.last_order) : ""}</td></tr>`).join("")}</tbody></table></div></section>`
     : `<section class="panel empty"><span class="ico">${svg("user")}</span><h2>No customers yet</h2><p>When someone orders from your store, they’re added here with their order history.</p></section>`;
   $("view").querySelectorAll("tr[data-id]").forEach((tr) => { const open = () => { orderFilter = "all"; orderSearch = tr.dataset.id; go("orders"); }; tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); }; });
+  const sr = await Inka.api.listSubscribers(); if (view !== "customers") return;
+  const subs = sr.subscribers || [];
+  $("view").insertAdjacentHTML("beforeend", `<section class="panel" style="display:grid;gap:12px"><div class="head" style="align-items:center"><div><h2>Email sign-ups</h2><p class="note">${subs.length ? `${subs.length} ${subs.length === 1 ? "person has" : "people have"} joined your list from the Newsletter block on your store.` : "Add a Newsletter sign-up block in the builder to start collecting emails."}</p></div>${subs.length ? '<button class="btn ghost sm" type="button" id="subcsv">Download CSV</button>' : '<a class="btn ghost sm" href="builder.html">Open the builder</a>'}</div>
+    ${subs.length ? `<div class="twrap"><table class="table"><thead><tr><th>Email</th><th>Joined</th></tr></thead><tbody>${subs.slice(0, 200).map((x) => `<tr><td>${esc(x.email)}</td><td>${when(x.created_at)}</td></tr>`).join("")}</tbody></table></div>${subs.length > 200 ? `<p class="note" style="margin:0">Showing the newest 200. The CSV has everyone.</p>` : ""}` : ""}</section>`);
+  if ($("subcsv")) $("subcsv").onclick = () => {
+    const csv = "email,joined\n" + subs.map((x) => `${x.email},${new Date(x.created_at).toISOString().slice(0, 10)}`).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: shop.slug + "-email-signups.csv" });
+    document.body.appendChild(a); a.click(); a.remove();
+  };
 }
 function billing() {
   const plan = Inka.PLANS[shop.plan] || "Starter";
@@ -328,6 +457,7 @@ function settings() {
     <div class="field"><label>Name</label><input value="${esc((user.user_metadata && user.user_metadata.full_name) || "")}" disabled></div>
     <div class="field"><label>Email</label><input value="${esc(user.email)}" disabled></div>
     <a class="btn ghost" href="reset.html?change=1" style="justify-self:start">Change password</a></section>
+    <section class="panel" style="display:grid;gap:8px;max-width:560px"><h2>Help</h2><p class="note" style="margin:0">Questions, bugs or ideas? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and a real person will answer.</p></section>
     <section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Store address</h2>
     <div class="sharebox"><div class="url">${esc(storeLabel())}</div><button class="btn ghost sm" type="button" id="copy">Copy</button></div>
     <div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:8px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Use your own domain</b><span class="soon">Coming soon</span></div><p class="note" style="margin:0">Point a domain you own, like shop.yourname.com, at your store. We’ll handle the security certificate for you.</p></div></section>`;
@@ -361,6 +491,8 @@ function go(v) {
   else if (v === "products") products();
   else if (v === "orders") orders();
   else if (v === "customers") customers();
+  else if (v === "suppliers") suppliers();
+  else if (v === "payments") payments();
   else if (v === "billing") billing();
   else settings();
   $("view").focus({ preventScroll: true }); scrollTo(0, 0);
@@ -378,7 +510,7 @@ function setNav(v) { $("nav").querySelectorAll("button").forEach((b) => { if (b.
   $("out").onclick = async () => { await Inka.api.signOut(); location.assign("index.html"); };
   shop = await Inka.api.getShop(user.id);
   $("shell").hidden = false;
-  if (shop) { await refreshCounts(); return go("overview"); }
+  if (shop) { await refreshCounts(); return go(new URLSearchParams(location.search).get("payments") ? "payments" : "overview"); }
   const meta = user.user_metadata || {};
   let saved = {}; try { saved = JSON.parse(sessionStorage.getItem("inka_signup") || "{}"); } catch (e) {}
   draft = { name: "", kind: meta.kind || saved.kind || "print_shop", plan: meta.plan || saved.plan || "starter", look: "clean", brand_color: "#e0216f", sections: ["hero", "shop", "designer", "bulk"], blanks: ["#ffffff", "#1a1a1a", "#2f55c9"] };

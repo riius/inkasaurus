@@ -121,17 +121,20 @@ function cleanShop(b) {
 
 
 function publicProduct(p) {
-  return { id: p.id, name: p.name, description: p.description, blank: p.blank, colors: JSON.parse(p.colors), price_cents: p.price_cents, art_url: p.art_file_id ? "/api/files/" + p.art_file_id : null, active: p.active === undefined ? 1 : p.active };
+  return { id: p.id, name: p.name, description: p.description, blank: p.blank, colors: JSON.parse(p.colors), price_cents: p.price_cents, art_url: p.art_file_id ? "/api/files/" + p.art_file_id : null, active: p.active === undefined ? 1 : p.active, supplier: p.supplier ? JSON.parse(p.supplier) : null };
 }
 function cleanProduct(b, isNew) {
   const name = str(b.name, 80), description = str(b.description, 600);
   if (name.length < 2) return { error: "Give the product a name." };
-  if (!CATALOG[b.blank]) return { error: "Pick a blank from the catalog." };
-  const colors = Array.isArray(b.colors) ? [...new Set(b.colors)].filter((c) => CATALOG[b.blank].colors.includes(c)) : [];
+  let supplier = null, allowed;
+  if (b.supplier) { const c = cleanSupplier(b.supplier); if (c.error) return c; supplier = c.data; allowed = supplier.colors.map((x) => x.name); b.blank = "supplier"; }
+  else { if (!CATALOG[b.blank]) return { error: "Pick a blank from the catalog." }; allowed = CATALOG[b.blank].colors; }
+  const colors = Array.isArray(b.colors) ? [...new Set(b.colors)].filter((c) => allowed.includes(c)) : [];
   if (!colors.length) return { error: "Pick at least one color." };
   const price = Math.round(Number(b.price_cents));
   if (!(price >= 100 && price <= 100000)) return { error: "Set a price between $1 and $1,000." };
-  return { data: { name, description, blank: b.blank, colors: JSON.stringify(colors), price_cents: price } };
+  if (supplier) supplier.colors = supplier.colors.filter((c) => colors.includes(c.name));
+  return { data: { name, description, blank: b.blank, colors: JSON.stringify(colors), price_cents: price, supplier: supplier ? JSON.stringify(supplier) : null } };
 }
 async function saveArt(env, shopId, dataUrl) {
   const m = typeof dataUrl === "string" && dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
@@ -140,6 +143,89 @@ async function saveArt(env, shopId, dataUrl) {
   const id = crypto.randomUUID();
   await env.DB.prepare("INSERT INTO files (id, shop_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, shopId, m[1], m[2], now()).run();
   return { id };
+}
+
+
+/* ---------- secrets at rest (AES-GCM with APP_KEY) ---------- */
+async function appKey(env) {
+  if (!env.APP_KEY) return null;
+  const raw = Uint8Array.from(atob(env.APP_KEY), (c) => c.charCodeAt(0));
+  return crypto.subtle.importKey("raw", raw.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+const b64 = (u8) => btoa(String.fromCharCode(...u8));
+async function seal(env, text) {
+  const k = await appKey(env); if (!k) throw new Error("no key");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc.encode(text)));
+  return b64(iv) + "." + b64(ct);
+}
+async function unseal(env, sealed) {
+  const k = await appKey(env); const [iv, ct] = sealed.split(".").map((x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0)));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv }, k, ct));
+}
+
+/* ---------- S&S Activewear ---------- */
+const SS_IMG = /^https:\/\/www\.ssactivewear\.com\/Images\/[A-Za-z0-9_\/.-]{3,200}$/;
+const ssImage = (path) => { const u = path ? "https://www.ssactivewear.com/" + String(path).replace(/^\/+/, "") : ""; return SS_IMG.test(u) ? u : ""; };
+async function ssFetch(env, account, key, pathAndQuery) {
+  const base = env.SS_BASE || "https://api.ssactivewear.com";
+  return fetch(base + pathAndQuery, { headers: { authorization: "Basic " + btoa(account + ":" + key), accept: "application/json" } });
+}
+async function ssCreds(env, shopId) {
+  const row = await env.DB.prepare("SELECT account, key_enc FROM supplier_accounts WHERE shop_id = ? AND supplier = 'ss'").bind(shopId).first();
+  if (!row) return null;
+  return { account: row.account, key: await unseal(env, row.key_enc) };
+}
+const pick = (o, ...ks) => { for (const k of ks) if (o[k] !== undefined && o[k] !== null) return o[k]; return undefined; };
+
+/* A supplier product keeps a small snapshot of the style: colors with their photo and sizes. */
+function cleanSupplier(sup) {
+  if (!sup || sup.src !== "ss") return { error: "Unknown supplier product." };
+  const colors = (Array.isArray(sup.colors) ? sup.colors : []).slice(0, 40).map((c) => ({
+    name: str(c && c.name, 60), hex: /^#[0-9a-f]{6}$/i.test((c && c.hex) || "") ? c.hex.toLowerCase() : "#dddddd",
+    img: SS_IMG.test((c && c.img) || "") ? c.img : "", sizes: (Array.isArray(c && c.sizes) ? c.sizes : []).slice(0, 15).map((z) => str(z, 12)).filter(Boolean)
+  })).filter((c) => c.name && c.sizes.length);
+  if (!colors.length) return { error: "Pick at least one color." };
+  return { data: { src: "ss", style_id: parseInt(sup.style_id, 10) || 0, brand: str(sup.brand, 60), style: str(sup.style, 60), title: str(sup.title, 120), colors } };
+}
+function specOf(prod) {
+  const sup = prod.supplier ? JSON.parse(prod.supplier) : null;
+  if (sup) return { colors: sup.colors.map((c) => c.name), sizesFor: (color) => (sup.colors.find((c) => c.name === color) || { sizes: [] }).sizes };
+  const cat = CATALOG[prod.blank] || { sizes: [], colors: [] };
+  return { colors: cat.colors, sizesFor: () => cat.sizes };
+}
+
+/* ---------- Stripe ---------- */
+function formBody(obj, prefix, out) {
+  out = out || [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue;
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (typeof v === "object") formBody(v, key, out); else out.push(encodeURIComponent(key) + "=" + encodeURIComponent(String(v)));
+  }
+  return out.join("&");
+}
+async function stripe(env, method, path, params, account) {
+  const headers = { authorization: "Bearer " + env.STRIPE_SECRET_KEY };
+  if (account) headers["stripe-account"] = account;
+  let url = (env.STRIPE_BASE || "https://api.stripe.com") + path, body;
+  if (params && method === "GET") url += "?" + formBody(params);
+  else if (params) { body = formBody(params); headers["content-type"] = "application/x-www-form-urlencoded"; }
+  const r = await fetch(url, { method, headers, body });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((data.error && data.error.message) || "Stripe error"); e.stripe = true; throw e; }
+  return data;
+}
+async function verifyStripeSig(secret, payload, header) {
+  const parts = Object.fromEntries((header || "").split(",").map((x) => x.split("=")).filter((x) => x.length === 2).map(([k, v]) => [k.trim(), v]));
+  const sigs = (header || "").split(",").filter((x) => x.trim().startsWith("v1=")).map((x) => x.trim().slice(3));
+  if (!parts.t || !sigs.length || Math.abs(Date.now() / 1000 - Number(parts.t)) > 600) return false;
+  const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = hex(await crypto.subtle.sign("HMAC", k, enc.encode(parts.t + "." + payload)));
+  return sigs.some((s) => safeEqual(s, mac));
+}
+async function markPaid(env, sessionId) {
+  await env.DB.prepare("UPDATE orders SET payment = 'paid', paid_at = COALESCE(paid_at, ?), updated_at = ? WHERE stripe_session = ?").bind(now(), now(), sessionId).run();
 }
 
 /* ---------- email (Resend) ---------- */
@@ -159,7 +245,7 @@ const usd = (c) => "$" + (c / 100).toFixed(2);
 function itemLines(items) { return items.map((x) => `- ${x.name}, ${x.color}: ${Object.entries(x.sizes).map(([k, n]) => `${k} x${n}`).join(", ")} (${x.qty} pcs, ${usd(x.unit * x.qty)})`).join("\n"); }
 
 /* ---------- store layouts (drag-and-drop builder) ---------- */
-const BLOCK_TYPES = ["announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer"];
+const BLOCK_TYPES = ["announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer", "video", "gallery", "social", "newsletter", "sizechart", "logos", "map", "features", "button"];
 function cleanValue(v, depth) {
   if (typeof v === "string") return v.slice(0, 2000);
   if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, v)) : 0;
@@ -326,13 +412,22 @@ async function api(req, env, path, ctx) {
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})$/)) && method === "GET") {
     const shop = await env.DB.prepare("SELECT * FROM shops WHERE slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
-    const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
+    const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
     const p = publicShop(shop);
-    return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
+    return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY) }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
+  }
+  if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/subscribe$/)) && method === "POST") {
+    if (await limited(env, "sub:" + ip, 20, 60)) return fail("Too many sign-ups from this network. Try again later.", 429);
+    const shop = await env.DB.prepare("SELECT id FROM shops WHERE slug = ?").bind(m[1]).first();
+    if (!shop) return fail("We couldn’t find that store.", 404);
+    const b = await readJson(req); const email = str(b && b.email, 254).toLowerCase();
+    if (!emailOk(email)) return fail("Please enter a valid email address.");
+    await env.DB.prepare("INSERT OR IGNORE INTO subscribers (shop_id, email, created_at) VALUES (?, ?, ?)").bind(shop.id, email, now()).run();
+    return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/orders$/)) && method === "POST") {
     if (await limited(env, "order:" + ip, 20, 60)) return fail("Too many orders from this network. Try again in an hour.", 429);
-    const shop = await env.DB.prepare("SELECT s.id, s.name, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
+    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.stripe_account, s.payments_on, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
     const b = await readJson(req); if (!b) return fail("Bad request.");
     const name = str(b.name, 80), email = str(b.email, 254).toLowerCase(), phone = str(b.phone, 40), notes = str(b.notes, 1000);
@@ -343,10 +438,10 @@ async function api(req, env, path, ctx) {
     for (const it of b.items) {
       const prod = await env.DB.prepare("SELECT * FROM products WHERE id = ? AND shop_id = ? AND active = 1").bind(str(it.product_id, 36), shop.id).first();
       if (!prod) return fail("One of those products is no longer available.");
-      const colors = JSON.parse(prod.colors), cat = CATALOG[prod.blank];
+      const colors = JSON.parse(prod.colors), spec = specOf(prod);
       if (!colors.includes(it.color)) return fail("Pick a color that’s offered for " + prod.name + ".");
       const sizes = {}; let qty = 0;
-      for (const sz of cat.sizes) { const n = Math.max(0, Math.min(5000, parseInt((it.sizes || {})[sz], 10) || 0)); if (n) { sizes[sz] = n; qty += n; } }
+      for (const sz of spec.sizesFor(it.color)) { const n = Math.max(0, Math.min(5000, parseInt((it.sizes || {})[sz], 10) || 0)); if (n) { sizes[sz] = n; qty += n; } }
       if (!qty) return fail("Choose at least one size and quantity for " + prod.name + ".");
       const unit = unitPrice(prod.price_cents, qty);
       total += unit * qty;
@@ -364,21 +459,153 @@ async function api(req, env, path, ctx) {
       try {
         await env.DB.batch([
           env.DB.prepare("INSERT INTO orders (id, shop_id, number, customer_id, status, total_cents, notes, created_at, updated_at) VALUES (?, ?, ?, ?, 'new', ?, ?, ?, ?)").bind(orderId, shop.id, number, cust.id, total, notes, t, t),
-          ...items.map((x) => env.DB.prepare("INSERT INTO order_items (id, order_id, product_id, product_name, blank, color, sizes, qty, unit_cents, art_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(crypto.randomUUID(), orderId, x.prod.id, x.prod.name, x.prod.blank, x.color, JSON.stringify(x.sizes), x.qty, x.unit, x.prod.art_file_id))
+          ...items.map((x) => env.DB.prepare("INSERT INTO order_items (id, order_id, product_id, product_name, blank, color, sizes, qty, unit_cents, art_file_id, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(crypto.randomUUID(), orderId, x.prod.id, x.prod.name, x.prod.blank, x.color, JSON.stringify(x.sizes), x.qty, x.unit, x.prod.art_file_id, x.prod.supplier ? ((JSON.parse(x.prod.supplier).colors.find((c) => c.name === x.color) || {}).img || null) : null))
         ]);
         break;
       } catch (e) { if (i === 2) throw e; }
     }
-    const lines = itemLines(items.map((x) => ({ name: x.prod.name, color: x.color, sizes: x.sizes, qty: x.qty, unit: x.unit })));
     const origin = new URL(req.url).origin;
+    let checkout_url = null, payment_note = null;
+    if (shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY) {
+      try {
+        const line_items = {};
+        items.forEach((x, i) => { line_items[i] = { quantity: x.qty, price_data: { currency: "usd", unit_amount: x.unit, product_data: { name: `${x.prod.name} (${x.color})`, description: Object.entries(x.sizes).map(([k, n]) => `${k} x${n}`).join(", ") } } }; });
+        const sess = await stripe(env, "POST", "/v1/checkout/sessions", {
+          mode: "payment", customer_email: email, client_reference_id: orderId, metadata: { order_id: orderId, shop_id: shop.id },
+          success_url: `${origin}/s/${shop.slug}?paid={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/s/${shop.slug}?unpaid=${number}`, line_items
+        }, shop.stripe_account);
+        await env.DB.prepare("UPDATE orders SET payment = 'pending', stripe_session = ? WHERE id = ?").bind(sess.id, orderId).run();
+        checkout_url = sess.url;
+      } catch (e) { console.error("checkout", e.message); payment_note = "Card payment isn’t available right now, so the shop will send you an invoice instead."; }
+    }
+    const lines = itemLines(items.map((x) => ({ name: x.prod.name, color: x.color, sizes: x.sizes, qty: x.qty, unit: x.unit })));
     later(Promise.all([
       sendMail(env, { to: shop.owner_email, replyTo: email, subject: `New order #${number} from ${name} (${usd(total)})`,
         text: `You have a new order on ${shop.name}.\n\nOrder #${number}\nCustomer: ${name} <${email}>${phone ? "\nPhone: " + phone : ""}\n\n${lines}\n\nTotal: ${usd(total)}${notes ? "\n\nNotes from the customer:\n" + notes : ""}\n\nOpen it in your dashboard: ${origin}/dashboard\n\nReply to this email to reach the customer.` }),
       sendMail(env, { to: email, replyTo: shop.owner_email, subject: `We got your order #${number} from ${shop.name}`,
-        text: `Hi ${name},\n\nThanks for your order with ${shop.name}. Here's what you sent:\n\n${lines}\n\nTotal: ${usd(total)}\n\nNo payment has been taken. ${shop.name} will contact you to confirm the details and send an invoice.\n\nQuestions? Just reply to this email.` })
+        text: `Hi ${name},\n\nThanks for your order with ${shop.name}. Here's what you sent:\n\n${lines}\n\nTotal: ${usd(total)}\n\n${checkout_url ? "If you didn't finish paying by card, " + shop.name + " will follow up." : "No payment has been taken. " + shop.name + " will contact you to confirm the details and send an invoice."}\n\nQuestions? Just reply to this email.` })
     ]));
-    return json({ order: { number, total_cents: total } });
+    return json({ order: { number, total_cents: total }, checkout_url, payment_note });
+  }
+
+
+  /* ---------- card payment confirmation (customer returns from Stripe) ---------- */
+  if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/paid$/)) && method === "GET") {
+    const sid = str(new URL(req.url).searchParams.get("session"), 200);
+    const shop = await env.DB.prepare("SELECT id, stripe_account FROM shops WHERE slug = ?").bind(m[1]).first();
+    if (!shop || !/^cs_[A-Za-z0-9_]{10,190}$/.test(sid)) return fail("Order not found.", 404);
+    const o = await env.DB.prepare("SELECT number, total_cents, payment FROM orders WHERE shop_id = ? AND stripe_session = ?").bind(shop.id, sid).first();
+    if (!o) return fail("Order not found.", 404);
+    if (o.payment !== "paid" && env.STRIPE_SECRET_KEY && shop.stripe_account) {
+      try { const sess = await stripe(env, "GET", "/v1/checkout/sessions/" + sid, null, shop.stripe_account); if (sess.payment_status === "paid") { await markPaid(env, sid); o.payment = "paid"; } } catch (e) { console.error("confirm", e.message); }
+    }
+    return json({ order: { number: o.number, total_cents: o.total_cents, paid: o.payment === "paid" } });
+  }
+
+  /* ---------- Stripe webhook (payments and account updates on connected accounts) ---------- */
+  if (path === "/api/stripe/webhook" && method === "POST") {
+    if (!env.STRIPE_WEBHOOK_SECRET) return fail("Webhook not set up.", 503);
+    const payload = await req.text();
+    if (!(await verifyStripeSig(env.STRIPE_WEBHOOK_SECRET, payload, req.headers.get("stripe-signature")))) return fail("Bad signature.", 400);
+    const ev = JSON.parse(payload), obj = (ev.data && ev.data.object) || {};
+    if ((ev.type === "checkout.session.completed" || ev.type === "checkout.session.async_payment_succeeded") && obj.payment_status === "paid") await markPaid(env, obj.id);
+    if (ev.type === "account.updated" && obj.id) await env.DB.prepare("UPDATE shops SET payments_on = ? WHERE stripe_account = ?").bind(obj.charges_enabled ? 1 : 0, obj.id).run();
+    return json({ received: true });
+  }
+
+  /* ---------- shop owner: suppliers and payments ---------- */
+  if (path.startsWith("/api/suppliers") || path.startsWith("/api/payments")) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const shop = await env.DB.prepare("SELECT id, name, slug, stripe_account, payments_on FROM shops WHERE owner_id = ?").bind(u.id).first();
+    if (!shop) return fail("Set up your store first.", 404);
+    const origin = new URL(req.url).origin;
+
+    if (path === "/api/suppliers" && method === "GET") {
+      const row = await env.DB.prepare("SELECT account, connected_at FROM supplier_accounts WHERE shop_id = ? AND supplier = 'ss'").bind(shop.id).first();
+      return json({ ss: row ? { connected: true, account: row.account, connected_at: row.connected_at } : { connected: false }, ready: !!env.APP_KEY });
+    }
+    if (path === "/api/suppliers/ss" && method === "POST") {
+      if (!env.APP_KEY) return fail("Supplier connections are still being set up for Inkasaurus. Try again soon.", 503);
+      if (await limited(env, "ssconnect:" + shop.id, 10, 60)) return fail("Too many tries. Wait an hour and try again.", 429);
+      const b = await readJson(req); if (!b) return fail("Bad request.");
+      const account = str(b.account, 20).replace(/\s/g, ""), key = str(b.key, 100);
+      if (!/^[A-Za-z0-9-]{3,20}$/.test(account)) return fail("Enter your S&S account number.");
+      if (!/^[A-Za-z0-9-]{8,100}$/.test(key)) return fail("Enter your S&S API key.");
+      let r;
+      try { r = await ssFetch(env, account, key, "/v2/styles/?styleid=39&fields=StyleID"); } catch (e) { return fail("We couldn’t reach S&S Activewear right now. Try again in a few minutes.", 502); }
+      if (r.status === 401 || r.status === 403) return fail("S&S didn’t accept that account number and API key. Check both on your S&S My Account page.", 400);
+      if (!r.ok) return fail("S&S Activewear answered with an error. Try again in a few minutes.", 502);
+      await env.DB.prepare("INSERT INTO supplier_accounts (shop_id, supplier, account, key_enc, connected_at) VALUES (?, 'ss', ?, ?, ?) ON CONFLICT(shop_id, supplier) DO UPDATE SET account = excluded.account, key_enc = excluded.key_enc, connected_at = excluded.connected_at")
+        .bind(shop.id, account, await seal(env, key), now()).run();
+      return json({ ok: true });
+    }
+    if (path === "/api/suppliers/ss" && method === "DELETE") {
+      await env.DB.prepare("DELETE FROM supplier_accounts WHERE shop_id = ? AND supplier = 'ss'").bind(shop.id).run();
+      return json({ ok: true });
+    }
+    if (path === "/api/suppliers/ss/search" && method === "GET") {
+      const q = str(new URL(req.url).searchParams.get("q"), 60);
+      if (q.length < 2) return json({ styles: [] });
+      const c = await ssCreds(env, shop.id); if (!c) return fail("Connect S&S Activewear first.", 400);
+      let r; try { r = await ssFetch(env, c.account, c.key, "/v2/styles?search=" + encodeURIComponent(q) + "&fields=StyleID,BrandName,StyleName,Title,StyleImage,BaseCategory"); } catch (e) { return fail("We couldn’t reach S&S Activewear right now.", 502); }
+      if (r.status === 404) return json({ styles: [] });
+      if (!r.ok) return fail(r.status === 401 ? "S&S no longer accepts your saved key. Reconnect it under Suppliers." : "S&S Activewear answered with an error.", 502);
+      const list = await r.json();
+      return json({ styles: (Array.isArray(list) ? list : []).slice(0, 48).map((x) => ({ id: pick(x, "styleID", "StyleID"), brand: pick(x, "brandName", "BrandName") || "", style: pick(x, "styleName", "StyleName") || "", title: pick(x, "title", "Title") || "", category: pick(x, "baseCategory", "BaseCategory") || "", img: ssImage(pick(x, "styleImage", "StyleImage")) })) });
+    }
+    if ((m = path.match(/^\/api\/suppliers\/ss\/style\/(\d{1,9})$/)) && method === "GET") {
+      const c = await ssCreds(env, shop.id); if (!c) return fail("Connect S&S Activewear first.", 400);
+      let r, sr;
+      try {
+        [r, sr] = await Promise.all([
+          ssFetch(env, c.account, c.key, "/v2/products/?styleid=" + m[1] + "&fields=ColorName,Color1,ColorFrontImage,SizeName,SizeOrder,Qty,CustomerPrice,PiecePrice"),
+          ssFetch(env, c.account, c.key, "/v2/styles/?styleid=" + m[1] + "&fields=StyleID,BrandName,StyleName,Title")
+        ]);
+      } catch (e) { return fail("We couldn’t reach S&S Activewear right now.", 502); }
+      if (!r.ok) return fail("S&S Activewear answered with an error.", 502);
+      const skus = await r.json(), st = sr.ok ? ((await sr.json())[0] || {}) : {};
+      const colors = new Map();
+      for (const x of Array.isArray(skus) ? skus : []) {
+        const name = pick(x, "colorName", "ColorName"); if (!name) continue;
+        if (!colors.has(name)) colors.set(name, { name, hex: /^#?[0-9a-f]{6}$/i.test(pick(x, "color1", "Color1") || "") ? "#" + String(pick(x, "color1", "Color1")).replace("#", "").toLowerCase() : "#dddddd", img: ssImage(pick(x, "colorFrontImage", "ColorFrontImage")), sizes: [], stock: 0, cost: null });
+        const col = colors.get(name), size = pick(x, "sizeName", "SizeName"), q = Number(pick(x, "qty", "Qty")) || 0, cost = Number(pick(x, "customerPrice", "CustomerPrice", "piecePrice", "PiecePrice")) || null;
+        if (size && !col.sizes.some((z) => z.name === size)) col.sizes.push({ name: size, order: pick(x, "sizeOrder", "SizeOrder") || "", qty: q });
+        col.stock += q; if (cost && (!col.cost || cost < col.cost)) col.cost = cost;
+      }
+      const out = [...colors.values()].map((c2) => ({ ...c2, sizes: c2.sizes.sort((a, b) => String(a.order).localeCompare(String(b.order))).map((z) => ({ name: z.name, qty: z.qty })) }));
+      return json({ style: { id: +m[1], brand: pick(st, "brandName", "BrandName") || "", style: pick(st, "styleName", "StyleName") || "", title: pick(st, "title", "Title") || "" }, colors: out.slice(0, 80) });
+    }
+
+    if (path === "/api/payments" && method === "GET") {
+      const out = { available: !!env.STRIPE_SECRET_KEY, connected: !!shop.stripe_account, on: !!shop.payments_on };
+      if (shop.stripe_account && env.STRIPE_SECRET_KEY) {
+        try {
+          const a = await stripe(env, "GET", "/v1/accounts/" + shop.stripe_account);
+          out.on = !!a.charges_enabled; out.details_submitted = !!a.details_submitted; out.payouts = !!a.payouts_enabled;
+          if (out.on !== !!shop.payments_on) await env.DB.prepare("UPDATE shops SET payments_on = ? WHERE id = ?").bind(out.on ? 1 : 0, shop.id).run();
+        } catch (e) { out.error = "We couldn’t check your Stripe account just now."; }
+      }
+      return json(out);
+    }
+    if (path === "/api/payments/connect" && method === "POST") {
+      if (!env.STRIPE_SECRET_KEY) return fail("Card payments are still being set up for Inkasaurus. Check back soon.", 503);
+      try {
+        let acct = shop.stripe_account;
+        if (!acct) {
+          const a = await stripe(env, "POST", "/v1/accounts", {
+            email: u.email, business_profile: { name: shop.name, url: origin + "/s/" + shop.slug }, metadata: { shop_id: shop.id },
+            controller: { fees: { payer: "account" }, losses: { payments: "stripe" }, stripe_dashboard: { type: "full" } },
+            capabilities: { card_payments: { requested: true }, transfers: { requested: true } }
+          });
+          acct = a.id;
+          await env.DB.prepare("UPDATE shops SET stripe_account = ? WHERE id = ?").bind(acct, shop.id).run();
+        }
+        const link = await stripe(env, "POST", "/v1/account_links", { account: acct, type: "account_onboarding", refresh_url: origin + "/dashboard?payments=retry", return_url: origin + "/dashboard?payments=back" });
+        return json({ url: link.url });
+      } catch (e) { console.error("connect", e.message); return fail("Stripe couldn’t start the setup: " + e.message, 502); }
+    }
   }
 
   /* ---------- shop owner: builder layout and uploads ---------- */
@@ -423,7 +650,9 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE shop_id = ?)").bind(shop.id),
       env.DB.prepare("DELETE FROM orders WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM customers WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM subscribers WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM products WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM supplier_accounts WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM files WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM shops WHERE id = ?").bind(shop.id));
     q.push(
@@ -435,7 +664,7 @@ async function api(req, env, path, ctx) {
   }
 
   /* ---------- shop owner: products, orders, customers ---------- */
-  if (path.startsWith("/api/products") || path.startsWith("/api/orders") || path === "/api/customers") {
+  if (path.startsWith("/api/products") || path.startsWith("/api/orders") || path === "/api/customers" || path === "/api/subscribers") {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
     const shop = await env.DB.prepare("SELECT id, name FROM shops WHERE owner_id = ?").bind(u.id).first();
@@ -451,8 +680,8 @@ async function api(req, env, path, ctx) {
       const t = now(), id = crypto.randomUUID();
       let art = null;
       if (b.art) { const f = await saveArt(env, shop.id, b.art); if (f.error) return fail(f.error); art = f.id; }
-      await env.DB.prepare("INSERT INTO products (id, shop_id, name, description, blank, colors, price_cents, art_file_id, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
-        .bind(id, shop.id, c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, t, t).run();
+      await env.DB.prepare("INSERT INTO products (id, shop_id, name, description, blank, colors, price_cents, art_file_id, active, created_at, updated_at, supplier) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)")
+        .bind(id, shop.id, c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, t, t, c.data.supplier).run();
       return json({ product: publicProduct(await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(id).first()) });
     }
     if ((m = path.match(/^\/api\/products\/([a-f0-9-]{36})$/))) {
@@ -465,14 +694,14 @@ async function api(req, env, path, ctx) {
         let art = prod.art_file_id;
         if (b.art) { const f = await saveArt(env, shop.id, b.art); if (f.error) return fail(f.error); art = f.id; }
         const active = "active" in b ? (b.active ? 1 : 0) : prod.active;
-        await env.DB.prepare("UPDATE products SET name = ?, description = ?, blank = ?, colors = ?, price_cents = ?, art_file_id = ?, active = ?, updated_at = ? WHERE id = ?")
-          .bind(c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, active, now(), prod.id).run();
+        await env.DB.prepare("UPDATE products SET name = ?, description = ?, blank = ?, colors = ?, price_cents = ?, art_file_id = ?, active = ?, updated_at = ?, supplier = ? WHERE id = ?")
+          .bind(c.data.name, c.data.description, c.data.blank, c.data.colors, c.data.price_cents, art, active, now(), c.data.supplier, prod.id).run();
         return json({ product: publicProduct(await env.DB.prepare("SELECT * FROM products WHERE id = ?").bind(prod.id).first()) });
       }
     }
     if (path === "/api/orders" && method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT o.id, o.number, o.status, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
+        "SELECT o.id, o.number, o.status, o.payment, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
       ).bind(shop.id).all();
       return json({ orders: results });
     }
@@ -486,8 +715,12 @@ async function api(req, env, path, ctx) {
         o.status = b.status;
         if (b.status === "shipped" && was !== "shipped") later(sendMail(env, { to: o.email, replyTo: u.email, subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.\n\nQuestions? Just reply to this email.` }));
       }
-      const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, unit_cents, art_file_id FROM order_items WHERE order_id = ?").bind(o.id).all();
-      return json({ order: { id: o.id, number: o.number, status: o.status, total_cents: o.total_cents, notes: o.notes, created_at: o.created_at, customer: o.customer, email: o.email, phone: o.phone, items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes) })) } });
+      const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, unit_cents, art_file_id, image FROM order_items WHERE order_id = ?").bind(o.id).all();
+      return json({ order: { id: o.id, number: o.number, status: o.status, payment: o.payment, paid_at: o.paid_at, total_cents: o.total_cents, notes: o.notes, created_at: o.created_at, customer: o.customer, email: o.email, phone: o.phone, items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes) })) } });
+    }
+    if (path === "/api/subscribers" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT email, created_at FROM subscribers WHERE shop_id = ? ORDER BY created_at DESC LIMIT 5000").bind(shop.id).all();
+      return json({ subscribers: results });
     }
     if (path === "/api/customers" && method === "GET") {
       const { results } = await env.DB.prepare(
@@ -515,7 +748,7 @@ function comingSoon() {
 }
 async function previewGate(req, url) {
   if (LAUNCHED) return null;
-  if (url.pathname === "/favicon.svg" || url.pathname === "/logo.svg") return null;
+  if (url.pathname === "/favicon.svg" || url.pathname === "/logo.svg" || url.pathname === "/api/stripe/webhook") return null;
   const key = url.searchParams.get("preview");
   if (key && (await sha256(key)) === PREVIEW_HASH) {
     url.searchParams.delete("preview");

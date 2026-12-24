@@ -17,6 +17,7 @@
     u = String(u || "");
     if (/^\/api\/files\/[a-f0-9-]{36}$/.test(u)) return u;
     if (/^img\/[a-z0-9-]+\.webp$/.test(u)) return u;
+    if (/^https:\/\/www\.ssactivewear\.com\/Images\/[A-Za-z0-9_\/.-]{3,200}$/.test(u)) return u;
     if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(u)) return u;
     return "";
   }
@@ -30,13 +31,14 @@
   const btn = (label, link, cls) => label ? `<a class="sf-btn ${cls || ""}" href="${esc(safeLink(link))}"${/^https?:/.test(link || "") ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}</a>` : "";
 
   function productCard(p, ctx) {
-    const C = Inka.CATALOG[p.blank]; if (!C) return "";
-    return `<button class="sf-card" type="button" data-p="${esc(p.id)}">${productPic(p, p.colors[0], ctx)}<b>${esc(p.name)}</b><span>${esc(C.name)} · ${Inka.money(p.price_cents)}${ctx.showFrom !== false ? `, as low as ${Inka.money(Inka.unitPrice(p.price_cents, 144))}` : ""}</span></button>`;
+    const sp = Inka.spec(p);
+    return `<button class="sf-card" type="button" data-p="${esc(p.id)}">${productPic(p, p.colors[0], ctx)}<b>${esc(p.name)}</b><span>${esc(sp.name)} · ${Inka.money(p.price_cents)}${ctx.showFrom !== false ? `, as low as ${Inka.money(Inka.unitPrice(p.price_cents, 144))}` : ""}</span></button>`;
   }
   function productPic(p, color, ctx) {
-    const C = Inka.CATALOG[p.blank], col = C.img[color] ? color : p.colors[0];
+    const sp = Inka.spec(p), c = Inka.colorOf(p, color);
     const art = p.art_url ? safeImg(p.art_url) || (ctx && ctx.allowAnyArt ? p.art_url : "") : "";
-    return `<div class="sf-pic${p.blank === "tote" ? " tote" : ""}"><img src="${ctx.base}img/${C.img[col]}.webp" alt="${esc(p.name)} in ${esc(Inka.COLOR_NAMES[col])}" loading="lazy">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
+    const src = c.img && c.img.startsWith("img/") ? (ctx.base || "") + c.img : c.img;
+    return `<div class="sf-pic${sp.tote ? " tote" : ""}"><img src="${esc(src)}" alt="${esc(p.name)} in ${esc(c.name)}" loading="lazy">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
   }
   const imgSrc = (u, ctx) => { const s = safeImg(u); return s && s.startsWith("img/") ? ctx.base + s : s; };
 
@@ -146,7 +148,126 @@
     render: (p) => `<div class="sf-space ${esc(p.size || "m")}">${p.line ? '<hr class="sf-wrap">' : ""}</div>`
   };
 
-  const ORDER = ["hero", "products", "featured", "bulk", "countdown", "imagetext", "text", "steps", "faq", "testimonials", "contact", "announcement", "spacer"];
+
+  /* ---------- More blocks ---------- */
+  function videoEmbed(u) {
+    u = String(u || "").trim(); let m;
+    if ((m = u.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/))) return "https://www.youtube-nocookie.com/embed/" + m[1] + "?rel=0";
+    if ((m = u.match(/vimeo\.com\/(?:video\/)?(\d{5,12})/))) return "https://player.vimeo.com/video/" + m[1] + "?dnt=1";
+    return "";
+  }
+  B.video = {
+    label: "Video", group: "Media", icon: "M4 6h16v12H4zM10 9.5v5l4.5-2.5z",
+    fields: [{ k: "url", t: "text", label: "YouTube or Vimeo link" }, { k: "heading", t: "text", label: "Heading (optional)" }, { k: "caption", t: "textarea", label: "Caption (optional)", rows: 2 }, { k: "width", t: "select", label: "Width", options: [["wide", "Wide"], ["narrow", "Narrow"]] }],
+    defaults: () => ({ url: "", heading: "See how we print", caption: "", width: "wide" }),
+    render: (p, ctx) => {
+      const src = videoEmbed(p.url);
+      return `<section class="sf-sec sf-wrap ${p.width === "narrow" ? "sf-narrow" : ""}">${p.heading ? `<div class="sf-sh"><h2>${esc(p.heading)}</h2></div>` : ""}<div class="sf-video">${src ? `<iframe src="${esc(src)}" title="${esc(p.heading || "Video")}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>` : `<div class="sf-video-empty">${ctx.editing ? "Paste a YouTube or Vimeo link on the right." : ""}</div>`}</div>${p.caption ? `<p class="sf-note">${nl(p.caption)}</p>` : ""}</section>`;
+    }
+  };
+  B.gallery = {
+    label: "Photo gallery", group: "Media", icon: "M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z",
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "cols", t: "select", label: "Columns", options: [["2", "2"], ["3", "3"], ["4", "4"]] }, { k: "items", t: "list", label: "Photos", item: [{ k: "image", t: "image", label: "Photo" }, { k: "caption", t: "text", label: "Caption (optional)" }], add: { image: "img/tee-black.webp", caption: "" } }],
+    defaults: () => ({ heading: "Recent work", cols: "3", items: [{ image: "img/tee-white.webp", caption: "" }, { image: "img/hoodies.webp", caption: "" }, { image: "img/tee-royal.webp", caption: "" }] }),
+    render: (p, ctx) => `<section class="sf-sec sf-wrap">${p.heading ? `<div class="sf-sh"><h2>${esc(p.heading)}</h2></div>` : ""}<div class="sf-gallery c${esc(p.cols || "3")}">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => { const s = imgSrc(x.image, ctx); return s ? `<figure><img src="${esc(s)}" alt="${esc(x.caption || "")}" loading="lazy">${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ""}</figure>` : ""; }).join("")}</div></section>`
+  };
+  const SOCIAL = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["facebook", "Facebook"], ["x", "X"], ["youtube", "YouTube"], ["pinterest", "Pinterest"], ["threads", "Threads"]];
+  B.social = {
+    label: "Social links", group: "Basics", icon: "M8 12a4 4 0 1 0 8 0 4 4 0 0 0-8 0M3 12h2M19 12h2M12 3v2M12 19v2",
+    fields: [{ k: "heading", t: "text", label: "Heading" }, ...SOCIAL.map(([k, l]) => ({ k, t: "text", label: l + " link" })), { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
+    defaults: () => ({ heading: "Follow along", instagram: "", tiktok: "", facebook: "", x: "", youtube: "", pinterest: "", threads: "", align: "center" }),
+    render: (p, ctx) => {
+      const links = SOCIAL.filter(([k]) => /^https:\/\/[^\s"'<>]+$/i.test(p[k] || ""));
+      if (!links.length && !ctx.editing) return "";
+      return `<section class="sf-sec sf-wrap sf-social ${p.align === "center" ? "center" : ""}">${p.heading ? `<h2>${esc(p.heading)}</h2>` : ""}<div class="sf-social-l">${links.length ? links.map(([k, l]) => `<a href="${esc(p[k])}" target="_blank" rel="noopener">${l}<span aria-hidden="true">↗</span></a>`).join("") : ctx.editing ? `<span class="sf-note">Add your profile links on the right. Only the ones you fill in show up.</span>` : ""}</div></section>`;
+    }
+  };
+  B.newsletter = {
+    label: "Newsletter sign-up", group: "Selling", icon: "M4 6h16v12H4zM4 7l8 6 8-6M17 16l2 2 3-3",
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "text", t: "textarea", label: "Text", rows: 2 }, { k: "button", t: "text", label: "Button label" }, { k: "thanks", t: "text", label: "Message after signing up" }, { k: "style", t: "select", label: "Style", options: [["card", "Card"], ["brand", "Brand color"]] }],
+    defaults: () => ({ heading: "Get first dibs on new drops", text: "New designs, restocks and team store deadlines. No spam.", button: "Sign up", thanks: "You’re on the list. Thanks!", style: "card" }),
+    render: (p) => `<section class="sf-sec sf-wrap"><div class="sf-news ${p.style === "brand" ? "brand" : ""}"><div><h2>${esc(p.heading)}</h2>${p.text ? `<p>${nl(p.text)}</p>` : ""}</div><form class="sf-news-f" data-news data-thanks="${esc(p.thanks)}" novalidate><label class="sf-sr" for="nw-${esc(p.heading.length)}">Email address</label><input type="email" name="email" placeholder="you@example.com" autocomplete="email" required><button class="sf-btn ${p.style === "brand" ? "inv" : ""}" type="submit">${esc(p.button || "Sign up")}</button><p class="sf-news-msg" role="status"></p></form></div></section>`
+  };
+  B.sizechart = {
+    label: "Size chart", group: "Selling", icon: "M3 7h18v10H3zM7 7v4M11 7v6M15 7v4M19 7v6",
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "sizes", t: "text", label: "Sizes, separated by commas" }, { k: "rows", t: "list", label: "Measurements", item: [{ k: "label", t: "text", label: "Measurement" }, { k: "values", t: "text", label: "Values, in the same order as the sizes" }], add: { label: "Sleeve length (in)", values: "" } }, { k: "note", t: "textarea", label: "Note", rows: 2 }],
+    defaults: () => ({ heading: "Size chart", sizes: "S, M, L, XL, 2XL", rows: [{ label: "Body width (in)", values: "18, 20, 22, 24, 26" }, { label: "Body length (in)", values: "28, 29, 30, 31, 32" }], note: "Measured flat. Between sizes? Size up for a relaxed fit." }),
+    render: (p) => {
+      const sizes = String(p.sizes || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+      const rows = (p.rows || []).filter((x) => x && typeof x === "object");
+      return `<section class="sf-sec sf-wrap"><div class="sf-sh"><h2>${esc(p.heading)}</h2></div><div class="sf-table-w"><table class="sf-table"><thead><tr><th scope="col"><span class="sf-sr">Measurement</span></th>${sizes.map((z) => `<th scope="col">${esc(z)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => { const v = String(r.values || "").split(",").map((x) => x.trim()); return `<tr><th scope="row">${esc(r.label)}</th>${sizes.map((_, i) => `<td>${esc(v[i] || "")}</td>`).join("")}</tr>`; }).join("")}</tbody></table></div>${p.note ? `<p class="sf-note">${nl(p.note)}</p>` : ""}</section>`;
+    }
+  };
+  B.logos = {
+    label: "Logo strip", group: "Content", icon: "M3 9h5v6H3zM10 9h4v6h-4zM16 9h5v6h-5z",
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Logos or names", item: [{ k: "image", t: "image", label: "Logo (optional)" }, { k: "name", t: "text", label: "Name" }], add: { image: "", name: "New partner" } }],
+    defaults: () => ({ heading: "Trusted by teams and schools", items: [{ image: "", name: "Northside FC" }, { image: "", name: "Lincoln High" }, { image: "", name: "Riverbend Run Club" }, { image: "", name: "Cedar Brewing" }] }),
+    render: (p, ctx) => `<section class="sf-sec sf-wrap sf-logos">${p.heading ? `<p class="sf-logos-h">${esc(p.heading)}</p>` : ""}<ul>${(p.items || []).filter((x) => x && typeof x === "object").map((x) => { const s = imgSrc(x.image, ctx); return `<li>${s ? `<img src="${esc(s)}" alt="${esc(x.name || "")}" loading="lazy">` : `<span>${esc(x.name)}</span>`}</li>`; }).join("")}</ul></section>`
+  };
+  B.map = {
+    label: "Map", group: "Basics", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "address", t: "textarea", label: "Address", rows: 2 }, { k: "text", t: "textarea", label: "Directions or pickup notes", rows: 2 }],
+    defaults: () => ({ heading: "Pick up at the shop", address: "", text: "Local pickup is free. We’ll email you when your order is ready." }),
+    render: (p, ctx) => {
+      const a = String(p.address || "").trim();
+      return `<section class="sf-sec sf-wrap"><div class="sf-map"><div><h2>${esc(p.heading)}</h2>${a ? `<p class="sf-map-a">${nl(a)}</p>` : ""}${p.text ? `<p>${nl(p.text)}</p>` : ""}${a ? `<a class="sf-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}" target="_blank" rel="noopener">Get directions</a>` : ""}</div><div class="sf-map-f">${a ? `<iframe title="Map of ${esc(a)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${encodeURIComponent(a)}&output=embed"></iframe>` : `<div class="sf-video-empty">${ctx.editing ? "Type an address on the right." : ""}</div>`}</div></div></section>`;
+    }
+  };
+  const FICONS = { shirt: "M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c0 2-2 3-4 3S8 5 8 3z", truck: "M3 6h11v9H3zM14 9h4l3 3v3h-7zM7 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z", clock: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", star: "m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", check: "M5 12.5 10 17 19 7", palette: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.9.7-1.5 1.6-1.5H16a5 5 0 0 0 5-5c0-4.1-4-7.5-9-7.5zM7.5 11a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM10.5 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM15 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", leaf: "M5 19c0-8 5-14 15-14 0 10-6 15-14 15M5 19l7-7" };
+  B.features = {
+    label: "Feature columns", group: "Content", icon: "M3 5h5v14H3zM10 5h4v14h-4zM16 5h5v14h-5z",
+    fields: [{ k: "heading", t: "text", label: "Heading (optional)" }, { k: "items", t: "list", label: "Columns", item: [{ k: "icon", t: "select", label: "Icon", options: Object.keys(FICONS).map((k) => [k, k[0].toUpperCase() + k.slice(1)]) }, { k: "title", t: "text", label: "Title" }, { k: "text", t: "textarea", label: "Text" }], add: { icon: "star", title: "New point", text: "" } }],
+    defaults: () => ({ heading: "", items: [{ icon: "shirt", title: "Premium blanks", text: "Soft, heavyweight cotton that holds its shape." }, { icon: "clock", title: "Fast turnaround", text: "Most orders ship 7 to 10 days after proof approval." }, { icon: "check", title: "Proof first", text: "Nothing prints until you approve the mockup." }] }),
+    render: (p) => `<section class="sf-sec sf-wrap">${p.heading ? `<div class="sf-sh"><h2>${esc(p.heading)}</h2></div>` : ""}<div class="sf-feats">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => `<div><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FICONS[x.icon] || FICONS.star}"/></svg></i><h3>${esc(x.title)}</h3>${x.text ? `<p>${nl(x.text)}</p>` : ""}</div>`).join("")}</div></section>`
+  };
+  B.button = {
+    label: "Button", group: "Basics", icon: "M4 8h16v8H4zM8 12h8",
+    fields: [{ k: "label", t: "text", label: "Button label" }, { k: "link", t: "link", label: "Link" }, { k: "style", t: "select", label: "Style", options: [["solid", "Solid"], ["outline", "Outline"]] }, { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
+    defaults: () => ({ label: "Shop all products", link: "#shop", style: "solid", align: "center" }),
+    render: (p) => `<div class="sf-wrap sf-btnrow ${p.align === "center" ? "center" : ""}">${btn(p.label, p.link, p.style === "outline" ? "out" : "")}</div>`
+  };
+
+  /* Google Fonts. [family, group, heading weight] — fonts that only come in one weight use 400. */
+  const FONTS = [
+    ["Archivo", "Sans", 800], ["Inter", "Sans", 800], ["Poppins", "Sans", 700], ["Montserrat", "Sans", 800], ["Roboto", "Sans", 700], ["Open Sans", "Sans", 700],
+    ["Lato", "Sans", 700], ["Work Sans", "Sans", 700], ["DM Sans", "Sans", 700], ["Manrope", "Sans", 800], ["Space Grotesk", "Sans", 700], ["Outfit", "Sans", 700],
+    ["Plus Jakarta Sans", "Sans", 800], ["Rubik", "Sans", 700], ["Nunito", "Sans", 800], ["Figtree", "Sans", 800], ["Sora", "Sans", 700], ["Urbanist", "Sans", 800],
+    ["Lexend", "Sans", 700], ["Raleway", "Sans", 800], ["Kanit", "Sans", 700], ["Barlow", "Sans", 700], ["Syne", "Sans", 800], ["Bricolage Grotesque", "Sans", 800],
+    ["Barlow Condensed", "Condensed", 700], ["Oswald", "Condensed", 700], ["Bebas Neue", "Condensed", 400], ["Anton", "Condensed", 400], ["League Spartan", "Condensed", 800], ["Archivo Black", "Condensed", 400],
+    ["Playfair Display", "Serif", 800], ["Merriweather", "Serif", 700], ["Lora", "Serif", 700], ["DM Serif Display", "Serif", 400], ["Fraunces", "Serif", 800], ["Libre Baskerville", "Serif", 700],
+    ["Cormorant Garamond", "Serif", 700], ["EB Garamond", "Serif", 700], ["Bitter", "Serif", 800], ["Crimson Pro", "Serif", 700], ["Abril Fatface", "Serif", 400], ["Alfa Slab One", "Serif", 400],
+    ["Unbounded", "Display", 800], ["Bungee", "Display", 400], ["Bangers", "Display", 400], ["Righteous", "Display", 400], ["Russo One", "Display", 400], ["Black Ops One", "Display", 400],
+    ["Graduate", "Display", 400], ["Shrikhand", "Display", 400], ["Monoton", "Display", 400], ["Permanent Marker", "Display", 400],
+    ["Pacifico", "Script", 400], ["Lobster", "Script", 400], ["Caveat", "Script", 700], ["Dancing Script", "Script", 700], ["Satisfy", "Script", 400], ["Kaushan Script", "Script", 400],
+    ["Space Mono", "Mono", 700], ["JetBrains Mono", "Mono", 800], ["IBM Plex Mono", "Mono", 700], ["Courier Prime", "Mono", 700]
+  ];
+  const FONT_GROUPS = ["Sans", "Condensed", "Serif", "Display", "Script", "Mono"];
+  const PAIRINGS = [["Modern", "Archivo", "Archivo"], ["Classic", "Playfair Display", "Lora"], ["Street", "Bebas Neue", "Inter"], ["Bold", "Anton", "Work Sans"], ["Friendly", "Poppins", "Nunito"], ["Varsity", "Graduate", "Barlow"], ["Handmade", "Permanent Marker", "Outfit"], ["Typewriter", "Space Mono", "IBM Plex Mono"]];
+  const LEGACY = { modern: ["Archivo", "Archivo"], classic: ["Playfair Display", "Lora"], bold: ["Archivo", "Archivo"], mono: ["Space Mono", "IBM Plex Mono"] };
+  const okFont = (f) => typeof f === "string" && /^[A-Za-z0-9 ]{2,40}$/.test(f.trim()) ? f.trim() : "";
+  const fontInfo = (f) => FONTS.find((x) => x[0].toLowerCase() === String(f).toLowerCase());
+  const fallback = (f) => { const g = (fontInfo(f) || [, "Sans"])[1]; return g === "Serif" ? "Georgia, serif" : g === "Mono" ? "ui-monospace, monospace" : g === "Script" ? "cursive" : "system-ui, sans-serif"; };
+  function themeFonts(t) {
+    t = t || {}; const leg = LEGACY[t.font] || LEGACY.modern;
+    const head = okFont(t.head) || leg[0], body = okFont(t.body) || leg[1];
+    const hw = t.font === "bold" && !t.head ? 900 : (fontInfo(head) || [, , 700])[2];
+    return { head, body, hw };
+  }
+  function fontHref(families, text) {
+    const fams = [...new Set(families.map(okFont).filter(Boolean))];
+    if (!fams.length) return "";
+    return "https://fonts.googleapis.com/css2?" + fams.map((f) => "family=" + encodeURIComponent(f).replace(/%20/g, "+")).join("&") + (text ? "&text=" + encodeURIComponent(text) : "") + "&display=swap";
+  }
+  /* Adds the stylesheets for a theme's fonts to the page. A bold weight is asked for separately, so a font with one weight still loads. */
+  function loadFonts(t, doc) {
+    doc = doc || document; const f = themeFonts(t);
+    [fontHref([f.head, f.body]), ...[f.head, f.body].map((x) => fontHref([x]).replace("family=" + encodeURIComponent(x).replace(/%20/g, "+"), "family=" + encodeURIComponent(x).replace(/%20/g, "+") + ":wght@700"))].forEach((href) => {
+      if (!href || doc.querySelector(`link[data-font="${href}"]`)) return;
+      const l = doc.createElement("link"); l.rel = "stylesheet"; l.href = href; l.dataset.font = href; doc.head.appendChild(l);
+    });
+  }
+
+  const ORDER = ["hero", "products", "featured", "bulk", "countdown", "newsletter", "sizechart", "imagetext", "text", "features", "steps", "faq", "testimonials", "logos", "video", "gallery", "contact", "map", "social", "button", "announcement", "spacer"];
   const THEMES = { fonts: [["modern", "Modern"], ["classic", "Classic"], ["bold", "Bold"], ["mono", "Typewriter"]], corners: [["soft", "Soft"], ["round", "Round"], ["sharp", "Sharp"]] };
 
   /* Turns the older five-step setup into blocks, so every existing store has a layout. */
@@ -165,11 +286,11 @@
 
   function themeStyle(theme) {
     const t = theme || {}, color = /^#[0-9a-f]{6}$/i.test(t.color || "") ? t.color : "#e0216f";
-    const fonts = { modern: "Archivo, system-ui, sans-serif", classic: "Georgia, 'Times New Roman', serif", bold: "Archivo, system-ui, sans-serif", mono: "'Courier New', ui-monospace, monospace" };
+    const f = themeFonts(t);
     const r = { soft: "14px", round: "26px", sharp: "2px" }[t.corners] || "14px";
-    // Readable text on the brand color
     const n = parseInt(color.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-    return `--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${fonts[t.font] || fonts.modern};--sf-r:${r};--sf-h:${t.font === "bold" ? 900 : 800};--sf-ls:${t.font === "classic" || t.font === "mono" ? "-.01em" : "-.035em"}`;
+    const q = (x) => `'${x}', ${fallback(x)}`;
+    return `--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"}`;
   }
 
   function renderBlocks(layout, ctx, opts) {
@@ -181,5 +302,5 @@
     }).join("");
   }
 
-  window.InkaBlocks = { B, ORDER, THEMES, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
+  window.InkaBlocks = { videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
 })();
