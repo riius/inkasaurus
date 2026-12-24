@@ -120,6 +120,7 @@ function home() {
   onProduct = false;
   const L = layout && layout.blocks ? layout : InkaBlocks.defaultLayout(shop);
   render(`<div class="sf${L.theme && L.theme.dark ? " dark" : ""}${InkaBlocks.themeClass(L.theme)}" style="${InkaBlocks.themeStyle(L.theme)}">${InkaBlocks.renderBlocks(L, { products, base: "", editing: false })}</div>`);
+  { const sfr = $("app").querySelector(".sf"); if (sfr) InkaBlocks.Motion.start(sfr, { enabled: !(L.theme && L.theme.motion === false) }); }
   $("app").querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { history.pushState({ p: b.dataset.p }, "", "#p-" + b.dataset.p); product(b.dataset.p); }));
   $("app").querySelectorAll("form[data-news]").forEach((f) => (f.onsubmit = async (e) => {
     e.preventDefault();

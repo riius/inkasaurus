@@ -132,3 +132,35 @@
 .sf.dark .sf-bgw.tex::before,.sf.dark.sf-tex.tex::before{filter:invert(1)}
 .sf-bgw.lt{--fg:#fff;--sub:rgba(255,255,255,.82);color:var(--fg)}
 .sf-bgw.dk{--fg:#17171b;--sub:#4a4741;color:var(--fg)}
+
+/* motion: hidden states apply only once the motion script is running */
+.sf{overflow-x:clip}
+.motion-on .sf-m[data-fx]{transition:opacity var(--m-dur) var(--m-ease) var(--m-delay),transform var(--m-dur) var(--m-ease) var(--m-delay),filter var(--m-dur) var(--m-ease) var(--m-delay),clip-path var(--m-dur) var(--m-ease) var(--m-delay)}
+.motion-on .sf-m[data-fx=fadeup]:not(.in){opacity:0;transform:translateY(var(--m-dist))}
+.motion-on .sf-m[data-fx=fade]:not(.in){opacity:0}
+.motion-on .sf-m[data-fx=left]:not(.in){opacity:0;transform:translateX(calc(var(--m-dist) * -1))}
+.motion-on .sf-m[data-fx=right]:not(.in){opacity:0;transform:translateX(var(--m-dist))}
+.motion-on .sf-m[data-fx=zoom]:not(.in){opacity:0;transform:scale(var(--m-scale))}
+.motion-on .sf-m[data-fx=blur]:not(.in){opacity:0;filter:blur(calc(var(--m-dist) / 6))}
+.motion-on .sf-m[data-fx=reveal]{clip-path:inset(0 0 0 0)}
+.motion-on .sf-m[data-fx=reveal]:not(.in){clip-path:inset(0 0 100% 0)}
+.motion-on .sf-m[data-fx=words] .sf-w,.motion-on .sf-m[data-fx=letters] .sf-l,.motion-on .sf-m[data-fx=cascade] .sf-c{display:inline-block;transition:opacity var(--m-dur) var(--m-ease),transform var(--m-dur) var(--m-ease);transition-delay:calc(var(--m-delay) + var(--i) * var(--m-stag))}
+.motion-on .sf-m[data-fx=cascade] .sf-c{display:revert}
+.motion-on .sf-m[data-fx=letters] .sf-w{display:inline-block;white-space:nowrap}
+.motion-on .sf-m[data-fx=words]:not(.in) .sf-w,.motion-on .sf-m[data-fx=letters]:not(.in) .sf-l,.motion-on .sf-m[data-fx=cascade]:not(.in) .sf-c{opacity:0;transform:translateY(var(--m-dist))}
+.sf-bgw[data-px]{overflow:hidden}
+.sf-bgw[data-px]::before{inset:calc(var(--pxa) * -1) 0;translate:0 var(--py,0px)}
+/* scrolling text */
+.sf-mq{overflow:hidden;padding:clamp(14px,2.4cqw,26px) 0;font-family:var(--sf-head,var(--sf-font));font-weight:var(--sf-h);letter-spacing:var(--sf-ls);line-height:1.05}
+.sf-mq-t{display:flex;width:max-content;animation:sf-mq var(--mq-dur) linear infinite}
+.sf-mq-t.right{animation-direction:reverse}
+.sf-mq-t.byscroll{animation:none;transform:translateX(var(--mq-x,-25%))}
+.sf-mq.ph:hover .sf-mq-t{animation-play-state:paused}
+.sf-mq-g{display:flex;align-items:center;flex:none}
+.sf-mq-g span{white-space:nowrap;padding:0 .45em}.sf-mq-g i{font-style:normal;color:var(--b);font-size:.6em}
+.sf-mq.sz-s{font-size:22px}.sf-mq.sz-m{font-size:clamp(26px,4cqw,38px)}.sf-mq.sz-l{font-size:clamp(34px,6.5cqw,64px)}.sf-mq.sz-xl{font-size:clamp(46px,10cqw,128px)}
+.sf-mq.st-outline span{color:transparent;-webkit-text-stroke:1.5px var(--fg)}
+.sf-mq.st-band{background:var(--b);color:var(--on-b)}.sf-mq.st-band i{color:var(--on-b);opacity:.7}
+@keyframes sf-mq{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.sf-mq-t{animation:none}.sf-mq-t.byscroll{transform:none}}
+.sf-reset,.sf-reset *{transition:none!important}

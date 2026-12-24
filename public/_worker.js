@@ -307,7 +307,7 @@ const usd = (c) => "$" + (c / 100).toFixed(2);
 function itemLines(items) { return items.map((x) => `- ${x.name}, ${x.color}: ${Object.entries(x.sizes).map(([k, n]) => `${k} x${n}`).join(", ")} (${x.qty} pcs, ${usd(x.unit * x.qty)})`).join("\n"); }
 
 /* ---------- store layouts (drag-and-drop builder) ---------- */
-const BLOCK_TYPES = ["announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer", "video", "gallery", "social", "newsletter", "sizechart", "logos", "map", "features", "button"];
+const BLOCK_TYPES = ["announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer", "video", "gallery", "social", "newsletter", "sizechart", "logos", "map", "features", "button", "marquee"];
 function cleanValue(v, depth) {
   if (typeof v === "string") return v.slice(0, 2000);
   if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, v)) : 0;

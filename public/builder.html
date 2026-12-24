@@ -106,6 +106,10 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 .bgsw[aria-pressed=true]{border-color:var(--m)}
 .bgsw:focus-visible{outline:3px solid color-mix(in srgb,var(--m) 40%,transparent);outline-offset:1px}
 .bgmodes{display:flex;margin-top:12px}.bgmodes button{flex:1;justify-content:center;padding:0 6px}
+.mofx{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.mofx button{border:1.5px solid var(--line);background:#fff;border-radius:9px;min-height:36px;padding:0 8px;font:650 12.5px Archivo,sans-serif;color:var(--ink);cursor:pointer;text-align:left}
+.mofx button[aria-pressed=true]{border-color:var(--m);background:color-mix(in srgb,var(--m) 7%,#fff)}
+.mofx.ease{grid-template-columns:repeat(3,minmax(0,1fr))}.mofx.ease button{text-align:center;padding:0 4px}
 .hint3{font-size:12.5px;color:var(--mute);margin:8px 0 4px;line-height:1.4}
 .rng{display:grid;gap:4px;margin-top:10px}
 .rng span{display:flex;justify-content:space-between;font-weight:650;font-size:13px}.rng b{font-weight:600;color:var(--mute);font-variant-numeric:tabular-nums}
@@ -253,6 +257,7 @@ function drawCanvas() {
     el.insertAdjacentHTML("afterbegin", `<span class="tag">${esc(B[b.type].label)}${b.hidden ? " · hidden" : ""}</span><div class="btools"><button type="button" class="grab" data-a="drag" aria-label="Drag to move" title="Drag to move">${ico("grip", 1)}</button><button type="button" data-a="up" aria-label="Move up" title="Move up">${ico("up")}</button><button type="button" data-a="down" aria-label="Move down" title="Move down">${ico("down")}</button><button type="button" data-a="dup" aria-label="Duplicate" title="Duplicate">${ico("copy")}</button><button type="button" data-a="hide" aria-label="${b.hidden ? "Show" : "Hide"}" title="${b.hidden ? "Show" : "Hide"}">${ico(b.hidden ? "eyeoff" : "eye")}</button><button type="button" data-a="del" aria-label="Delete" title="Delete">${ico("trash")}</button></div>`);
     el.classList.toggle("sel", b.id === sel);
   });
+  InkaBlocks.Motion.start(f, { editing: true, enabled: L.theme.motion !== false });
 }
 $("frame").addEventListener("submit", (e) => e.preventDefault());
 $("frame").addEventListener("click", (e) => {
@@ -305,6 +310,7 @@ function drawLeft() {
       <div id="flist"></div>
       <div class="field"><span class="lbl">Corners</span><div class="seg">${THEMES.corners.map(([v, l]) => `<button type="button" data-corner="${v}" aria-pressed="${(t.corners || "soft") === v}">${l}</button>`).join("")}</div></div>
       ${bgPanel(t.bg, "theme")}
+      <div class="field" style="border-top:1px solid var(--line);padding-top:12px;margin-top:10px"><label class="tog">Motion effects<span><input type="checkbox" id="tmotion" ${t.motion !== false ? "checked" : ""}><i></i></span></label><p class="hint3">Turn off every animation on your store at once. Visitors who ask their device to reduce motion never see them.</p></div>
     </div>`;
     InkaBlocks.loadFonts(t);
     const pv = document.createElement("link"); pv.rel = "stylesheet"; pv.href = InkaBlocks.fontHref(InkaBlocks.PAIRINGS.map((x) => x[1]), "Aa"); if (!document.querySelector(`link[href="${pv.href}"]`)) document.head.appendChild(pv);
@@ -315,6 +321,7 @@ function drawLeft() {
       clearTimeout(drawLeft.ct); drawLeft.ct = setTimeout(() => { if (colorBefore) { commit(colorBefore); colorBefore = null; } }, 500);
     }, "Brand color");
     $("tdark").onchange = (e) => mutate(() => (L.theme.dark = e.target.checked));
+    $("tmotion").onchange = (e) => mutate(() => (L.theme.motion = e.target.checked));
     p.querySelectorAll("[data-pair]").forEach((b) => (b.onclick = () => { const x = InkaBlocks.PAIRINGS.find((q) => q[0] === b.dataset.pair); mutate(() => { L.theme.head = x[1]; L.theme.body = x[2]; delete L.theme.font; }); }));
     p.querySelectorAll("[data-corner]").forEach((b) => (b.onclick = () => mutate(() => (L.theme.corners = b.dataset.corner))));
     p.querySelectorAll("[data-fp]").forEach((b) => (b.onclick = () => fontList(b.dataset.fp)));
@@ -362,6 +369,7 @@ function drawIns() {
   const def = B[b.type], p = { ...def.defaults(), ...b.props };
   box.innerHTML = `<h2>${esc(def.label)}</h2><p class="sub">${b.hidden ? "Hidden from customers" : "Shown on your store"}</p>${def.fields.filter((f) => !f.when || f.when(p)).map((f) => field(f, p[f.k], f.k)).join("")}
     ${bgPanel(b.props && b.props.bg, "block")}
+    ${motionPanel(b.props && b.props.motion)}
     <div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn ghost sm" data-a="dup">Duplicate</button><button type="button" class="btn ghost sm" data-a="del">Delete</button></div>`;
 }
 function field(f, v, path) {
@@ -474,7 +482,7 @@ function bgPanel(bg, scope) {
       ${mode === "crop" ? rng("zoom", "Zoom", 100, 400, 5, num("zoom", 150), "%", scope) : ""}
       ${mode !== "tile" ? rng("x", "Left to right", 0, 100, 1, num("x", 50), "%", scope) + rng("y", "Top to bottom", 0, 100, 1, num("y", 50), "%", scope) : ""}
       ${rng("op", "Strength", 5, 100, 5, num("op", 100), "%", scope)}
-      ${scope === "block" ? rng("dim", "Darken for text", 0, 80, 5, num("dim", 0), "%", scope) + `<span class="lbl" style="margin-top:4px">Text color</span><div class="seg" role="group" aria-label="Text color">${[["", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-bgtone="${v}" data-scope="block" aria-pressed="${(bg.tone || "") === v}">${l}</button>`).join("")}</div>` : ""}` : ""}
+      ${scope === "block" ? rng("px", "Parallax depth", -60, 60, 2, num("px", 0), "", scope) + `<p class="hint3">Above 0, the picture moves slower than the page as visitors scroll. 0 is off.</p>` + rng("dim", "Darken for text", 0, 80, 5, num("dim", 0), "%", scope) + `<span class="lbl" style="margin-top:4px">Text color</span><div class="seg" role="group" aria-label="Text color">${[["", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button type="button" data-bgtone="${v}" data-scope="block" aria-pressed="${(bg.tone || "") === v}">${l}</button>`).join("")}</div>` : ""}` : ""}
   </details>`;
 }
 function bgObj(scope, create) {
@@ -509,6 +517,50 @@ async function bgChangeHandler(e) {
   } catch (err) { status(err.message, true); toast(err.message); }
 }
 ["ins", "lpane"].forEach((id) => { const el = $(id); el.addEventListener("click", bgClickHandler); el.addEventListener("input", bgInputHandler); el.addEventListener("change", bgChangeHandler); });
+
+/* ---------- motion panel ---------- */
+const { MOTION_FX, EASES, Motion } = InkaBlocks;
+const MOTION_HINT = { fadeup: "Rises into place as it scrolls into view.", fade: "Fades in softly.", left: "Slides in from the left.", right: "Slides in from the right.", zoom: "Grows into place.", blur: "Comes into focus.", reveal: "Wipes in from the top.", words: "Each word of the heading rises in turn.", letters: "Each letter of the heading drops in turn.", cascade: "Cards and items appear one after another." };
+function mrng(k, label, min, max, step, v, unit) {
+  return `<label class="rng"><span>${label}<b data-out="${k}">${v}${unit}</b></span><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-mok="${k}" data-unit="${unit}"></label>`;
+}
+function motionPanel(m) {
+  m = m || {};
+  const fx = m.fx || "", num = (k, d) => (m[k] === undefined || m[k] === "" ? d : +m[k]);
+  const stag = fx === "words" || fx === "letters" || fx === "cascade";
+  return `<details class="bgbox" ${fx || m.drift ? "open" : ""}><summary>Motion</summary>
+    <div class="mofx">${MOTION_FX.map(([v, l]) => `<button type="button" data-mofx="${v}" aria-pressed="${fx === v}">${l}</button>`).join("")}</div>
+    ${fx ? `<p class="hint3">${MOTION_HINT[fx]}</p>
+      ${mrng("dur", "Speed (seconds)", 0.2, 2.5, 0.1, num("dur", 0.9), "s")}
+      ${fx !== "fade" && fx !== "reveal" ? mrng("dist", fx === "zoom" || fx === "blur" ? "Strength" : "Distance", 0, 200, 4, num("dist", 40), "px") : ""}
+      ${mrng("delay", "Delay", 0, 1.5, 0.05, num("delay", 0), "s")}
+      ${stag ? mrng("stag", "Gap between each", 0, 300, 10, num("stag", 60), "ms") : ""}
+      <span class="lbl">Easing</span><div class="mofx ease">${Object.entries(EASES).map(([k, [l]]) => `<button type="button" data-moease="${k}" aria-pressed="${(m.ease || "smooth") === k}">${l}</button>`).join("")}</div>
+      <label class="tog" style="margin-top:10px">Play every time it scrolls into view<span><input type="checkbox" data-moagain ${m.again ? "checked" : ""}><i></i></span></label>
+      <button type="button" class="btn ghost sm" data-moplay style="margin-top:10px;width:100%">▶ Play it</button>` : ""}
+    ${mrng("drift", "Drift while scrolling", -60, 60, 2, num("drift", 0), "")}
+    <p class="hint3">Drift floats the whole block up or down as visitors scroll. 0 is off.</p>
+  </details>`;
+}
+function moObj() { const b = L.blocks.find((x) => x.id === sel); if (!b) return null; if (!b.props) b.props = {}; if (!b.props.motion) b.props.motion = {}; return b.props.motion; }
+function replaySel() { requestAnimationFrame(() => { const el = $("frame").querySelector(`.sf-block[data-block="${sel}"] .sf-m[data-fx]`); if (el) Motion.replay(el); }); }
+let moBefore = null;
+$("ins").addEventListener("click", (e) => {
+  const f = e.target.closest("[data-mofx]"); if (f) { mutate(() => { const o = moObj(); o.fx = f.dataset.mofx; if (!o.fx && !o.drift) delete L.blocks.find((x) => x.id === sel).props.motion; }); replaySel(); return; }
+  const ea = e.target.closest("[data-moease]"); if (ea) { mutate(() => (moObj().ease = ea.dataset.moease)); replaySel(); return; }
+  if (e.target.closest("[data-moplay]")) replaySel();
+});
+$("ins").addEventListener("input", (e) => {
+  const r = e.target.closest("[data-mok]"); if (!r) return;
+  if (!moBefore) moBefore = snap();
+  moObj()[r.dataset.mok] = +r.value;
+  const out = r.closest(".rng").querySelector("[data-out]"); if (out) out.textContent = r.value + r.dataset.unit;
+  drawCanvas();
+});
+$("ins").addEventListener("change", (e) => {
+  if (e.target.closest("[data-mok]")) { if (moBefore) { commit(moBefore); moBefore = null; } if (e.target.dataset.mok !== "drift") replaySel(); return; }
+  if (e.target.matches("[data-moagain]")) mutate(() => (moObj().again = e.target.checked));
+});
 
 /* ---------- drag and drop (pointer events: mouse, pen and touch) ---------- */
 let drag = null, dragJustEnded = false;

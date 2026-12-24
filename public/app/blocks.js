@@ -142,6 +142,28 @@
       return `<section class="sf-sec sf-wrap" id="contact"><div class="sf-contact"><h2>${esc(p.heading)}</h2><dl>${rows.length ? rows.map((r) => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join("") : ctx.editing ? `<div><dd>Add your email, phone or address on the right.</dd></div>` : ""}</dl></div></section>`;
     }
   };
+
+  B.marquee = {
+    label: "Scrolling text", group: "Content", icon: "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4",
+    fields: [{ k: "text", t: "text", label: "Phrases, separated by |" }, { k: "sep", t: "text", label: "Between phrases" },
+      { k: "scroll", t: "toggle", label: "Move with scrolling instead of looping" },
+      { k: "speed", t: "range", label: "Speed", min: 1, max: 10, step: 1, unit: "", when: (p) => !p.scroll },
+      { k: "dir", t: "select", label: "Direction", options: [["left", "Left"], ["right", "Right"]] },
+      { k: "size", t: "select", label: "Size", options: [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"]] },
+      { k: "style", t: "select", label: "Style", options: [["solid", "Solid"], ["outline", "Outline"], ["band", "Brand band"]] },
+      { k: "pause", t: "toggle", label: "Pause when the mouse is over it", when: (p) => !p.scroll }],
+    defaults: () => ({ text: "Screen print | Embroidery | DTF | Team orders | Local pickup", sep: "✦", speed: 4, dir: "left", size: "l", style: "solid", pause: true, scroll: false }),
+    render: (p) => {
+      const parts = String(p.text || "").split("|").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+      if (!parts.length) parts.push("Your words here");
+      const sep = esc(String(p.sep || "").slice(0, 4));
+      const run = parts.map((x) => `<span>${esc(x)}</span>${sep ? `<i aria-hidden="true">${sep}</i>` : ""}`).join("");
+      const group = () => `<div class="sf-mq-g" aria-hidden="true">${run}${run}${run}</div>`;
+      const dur = (60 / Math.min(10, Math.max(1, +p.speed || 4))).toFixed(1);
+      const size = ["s", "m", "l", "xl"].includes(p.size) ? p.size : "l", st = ["solid", "outline", "band"].includes(p.style) ? p.style : "solid";
+      return `<section class="sf-mq sz-${size} st-${st}${p.pause && !p.scroll ? " ph" : ""}"><span class="sf-sr">${esc(parts.join(", "))}</span><div class="sf-mq-t ${p.dir === "right" ? "right" : "left"}${p.scroll ? " byscroll" : ""}"${p.scroll ? ` data-mqscroll="${p.dir === "right" ? "right" : "left"}"` : ""} style="--mq-dur:${dur}s">${group()}${group()}</div></section>`;
+    }
+  };
   B.spacer = {
     label: "Space", group: "Basics", icon: "M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4",
     fields: [{ k: "size", t: "select", label: "Height", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"], ["c", "Custom"]] },
@@ -270,7 +292,7 @@
     });
   }
 
-  const ORDER = ["hero", "products", "featured", "bulk", "countdown", "newsletter", "sizechart", "imagetext", "text", "features", "steps", "faq", "testimonials", "logos", "video", "gallery", "contact", "map", "social", "button", "announcement", "spacer"];
+  const ORDER = ["hero", "products", "featured", "bulk", "countdown", "newsletter", "sizechart", "imagetext", "text", "features", "steps", "faq", "testimonials", "logos", "video", "gallery", "contact", "map", "social", "button", "marquee", "announcement", "spacer"];
   const THEMES = { fonts: [["modern", "Modern"], ["classic", "Classic"], ["bold", "Bold"], ["mono", "Typewriter"]], corners: [["soft", "Soft"], ["round", "Round"], ["sharp", "Sharp"]] };
 
   /* Turns the older five-step setup into blocks, so every existing store has a layout. */
@@ -308,8 +330,103 @@
   function wrapBg(bg, inner) {
     const v = bgVars(bg, "bg"); if (!v) return inner;
     const tone = bg.tone === "light" ? " lt" : bg.tone === "dark" ? " dk" : "";
-    return `<div class="sf-bgw${isTex(bg.src) ? " tex" : ""}${tone}" style="${v}">${inner}</div>`;
+    const px = has(bg, "px") ? clampN(bg.px, -60, 60, 0) : 0;
+    return `<div class="sf-bgw${isTex(bg.src) ? " tex" : ""}${tone}"${px ? ` data-px="${px}"` : ""} style="${v}${px ? `--pxa:${Math.abs(px)}%;` : ""}">${inner}</div>`;
   }
+
+  /* ---------- motion: entrance effects, parallax and scrolling text ---------- */
+  const MOTION_FX = [["", "None"], ["fadeup", "Fade up"], ["fade", "Fade in"], ["left", "Slide from left"], ["right", "Slide from right"], ["zoom", "Zoom in"], ["blur", "Blur in"], ["reveal", "Wipe reveal"], ["words", "Words rise"], ["letters", "Letters cascade"], ["cascade", "Items one by one"]];
+  const EASES = { smooth: ["Smooth", "cubic-bezier(.22,1,.36,1)"], snappy: ["Snappy", "cubic-bezier(.16,1,.3,1)"], gentle: ["Gentle", "cubic-bezier(.45,0,.55,1)"], easein: ["Ease in", "cubic-bezier(.55,0,1,.45)"], bouncy: ["Bouncy", "cubic-bezier(.34,1.56,.64,1)"], linear: ["Linear", "linear"] };
+  const clampN = (v, lo, hi, d) => { v = Number(v); return v === v && v !== Infinity && v !== -Infinity && !(typeof v === "undefined") && v !== null ? Math.min(hi, Math.max(lo, v)) : d; };
+  const has = (o, k) => o && o[k] !== undefined && o[k] !== null && o[k] !== "";
+  function wrapMotion(m, inner) {
+    if (!m || typeof m !== "object") return inner;
+    const fx = MOTION_FX.some((x) => x[0] && x[0] === m.fx) ? m.fx : "";
+    const drift = has(m, "drift") ? clampN(m.drift, -60, 60, 0) : 0;
+    if (!fx && !drift) return inner;
+    const dist = has(m, "dist") ? clampN(m.dist, 0, 200, 40) : 40;
+    const style = `--m-dur:${has(m, "dur") ? clampN(m.dur, 0.1, 3, 0.9) : 0.9}s;--m-dist:${dist}px;--m-scale:${(1 - dist / 500).toFixed(3)};--m-delay:${has(m, "delay") ? clampN(m.delay, 0, 2, 0) : 0}s;--m-stag:${has(m, "stag") ? clampN(m.stag, 0, 400, 60) : 60}ms;--m-ease:${(EASES[m.ease] || EASES.smooth)[1]}`;
+    return `<div class="sf-m"${fx ? ` data-fx="${fx}"` : ""}${m.again ? " data-again" : ""}${drift ? ` data-drift="${drift}"` : ""} style="${style}">${inner}</div>`;
+  }
+  const Motion = (() => {
+    let io = null, live = [], bound = false, ticking = false;
+    const reduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    function split(el, mode) {
+      if (el.dataset.split) return; el.dataset.split = "1";
+      const copy = el.cloneNode(true); copy.querySelectorAll("br").forEach((x) => x.replaceWith(" "));
+      el.setAttribute("aria-label", copy.textContent.replace(/\s+/g, " ").trim());
+      let i = 0;
+      const walk = (node) => {
+        [...node.childNodes].forEach((c) => {
+          if (c.nodeType === 3) {
+            const frag = document.createDocumentFragment();
+            c.textContent.split(/(\s+)/).forEach((w) => {
+              if (!w) return;
+              if (/^\s+$/.test(w)) { frag.appendChild(document.createTextNode(w)); return; }
+              const ws = document.createElement("span"); ws.className = "sf-w"; ws.setAttribute("aria-hidden", "true");
+              if (mode === "letters") [...w].forEach((ch) => { const l = document.createElement("span"); l.className = "sf-l"; l.style.setProperty("--i", i++); l.textContent = ch; ws.appendChild(l); });
+              else { ws.style.setProperty("--i", i++); ws.textContent = w; }
+              frag.appendChild(ws);
+            });
+            c.replaceWith(frag);
+          } else if (c.nodeType === 1 && !/^(BR|SVG|IMG)$/.test(c.tagName)) walk(c);
+        });
+      };
+      walk(el);
+    }
+    function cascadeTarget(root) {
+      const q = [root];
+      while (q.length) { const n = q.shift(); const kids = [...n.children].filter((k) => !/^(H1|H2|H3|P|SCRIPT)$/.test(k.tagName)); if (n !== root && kids.length >= 3) return kids; q.push(...n.children); }
+      return [];
+    }
+    function prep(el) {
+      const fx = el.dataset.fx;
+      if (fx === "words" || fx === "letters") el.querySelectorAll("h1,h2,h3").forEach((h) => split(h, fx));
+      if (fx === "cascade" && !el.dataset.casc) { el.dataset.casc = "1"; cascadeTarget(el).forEach((k, i) => { k.classList.add("sf-c"); k.style.setProperty("--i", i); }); }
+    }
+    function frame() {
+      ticking = false;
+      const vh = window.innerHeight || 800;
+      live.forEach((el) => {
+        if (!el.isConnected) return;
+        const r = el.getBoundingClientRect(); if (r.bottom < -200 || r.top > vh + 200) return;
+        const p = (r.top + r.height / 2 - vh / 2) / vh;
+        if (el.dataset.px) el.style.setProperty("--py", (-p * (+el.dataset.px / 100) * r.height).toFixed(1) + "px");
+        if (el.dataset.drift) el.style.translate = `0 ${(p * +el.dataset.drift * 3).toFixed(1)}px`;
+        if (el.dataset.mqscroll !== undefined) el.style.setProperty("--mq-x", (-(p + 1) * 25 * (el.dataset.mqscroll === "right" ? -1 : 1)).toFixed(2) + "%");
+      });
+    }
+    const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } };
+    function start(root, opts) {
+      opts = opts || {};
+      if (io) { io.disconnect(); io = null; }
+      live = [];
+      const on = !reduced() && opts.enabled !== false;
+      root.classList.toggle("motion-on", on);
+      if (!on) return;
+      const items = [...root.querySelectorAll(".sf-m[data-fx]")];
+      items.forEach(prep);
+      if (opts.editing) items.forEach((el) => el.classList.add("in"));
+      else if ("IntersectionObserver" in window) {
+        io = new IntersectionObserver((ents) => ents.forEach((e) => {
+          if (e.isIntersecting) { e.target.classList.add("in"); if (!e.target.hasAttribute("data-again")) io.unobserve(e.target); }
+          else if (e.target.hasAttribute("data-again") && e.boundingClientRect.top > 0) e.target.classList.remove("in");
+        }), { threshold: 0.15, rootMargin: "0px 0px -6% 0px" });
+        items.forEach((el) => io.observe(el));
+      } else items.forEach((el) => el.classList.add("in"));
+      live = [...root.querySelectorAll("[data-px],.sf-m[data-drift],[data-mqscroll]")];
+      if (!bound) { bound = true; document.addEventListener("scroll", onScroll, { capture: true, passive: true }); window.addEventListener("resize", onScroll, { passive: true }); }
+      frame();
+    }
+    function replay(el) {
+      if (!el || !el.closest(".motion-on")) return;
+      el.classList.add("sf-reset"); el.classList.remove("in"); void el.offsetWidth;
+      el.classList.remove("sf-reset"); void el.offsetWidth;
+      requestAnimationFrame(() => el.classList.add("in"));
+    }
+    return { start, replay, reduced };
+  })();
+
   function themeClass(t) { t = t || {}; return bgVars(t.bg, "tx") ? " sf-tex" + (isTex(t.bg.src) ? " tex" : "") : ""; }
 
   function themeStyle(theme) {
@@ -326,10 +443,10 @@
     return (layout.blocks || []).filter((b) => B[b.type] && (opts.editing || !b.hidden)).map((b) => {
       let inner = "";
       try { inner = B[b.type].render({ ...B[b.type].defaults(), ...(b.props || {}) }, ctx); } catch (e) { inner = ""; }
-      inner = wrapBg(b.props && b.props.bg, inner);
+      inner = wrapBg(b.props && b.props.bg, wrapMotion(b.props && b.props.motion, inner));
       return opts.editing ? `<div class="sf-block${b.hidden ? " is-hidden" : ""}" data-block="${esc(b.id)}">${inner}</div>` : inner;
     }).join("");
   }
 
-  window.InkaBlocks = { TEXTURES, isTex, BG_MODES, bgMode, bgVars, themeClass, videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
+  window.InkaBlocks = { MOTION_FX, EASES, Motion, TEXTURES, isTex, BG_MODES, bgMode, bgVars, themeClass, videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
 })();
