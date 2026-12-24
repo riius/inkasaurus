@@ -256,3 +256,8 @@ a{color:inherit}
 .proofs{display:grid;gap:12px;margin-top:8px}
 .proof{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:start}
 .proof img{width:84px;height:84px;object-fit:contain;background:#f1efeb;border-radius:10px}
+/* production: print partner network */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.pcard2{display:grid;gap:6px;align-content:start}
+.mtags{display:flex;flex-wrap:wrap;gap:6px}.mtags span{font-size:12.5px;font-weight:650;background:var(--soft);border-radius:7px;padding:3px 8px}
+tr.click{cursor:pointer}tr.click:hover td,tr.click:focus-visible td{background:var(--soft)}

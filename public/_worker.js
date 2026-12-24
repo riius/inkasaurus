@@ -452,6 +452,35 @@ function hostnameState(ch) {
 }
 const domainAllowed = (shop) => shop.plan === "growth" || shop.plan === "pro" || (shop.status !== "active" && Number(shop.trial_ends_at) > Date.now());
 
+
+/* ---------- print partner network ---------- */
+const PRINT_METHODS = { screen: "Screen print", embroidery: "Embroidery", dtf: "DTF", dtg: "DTG", vinyl: "Heat transfer vinyl", sublimation: "Sublimation" };
+const JOB_OPEN = ["requested", "quoted", "accepted", "printing"];
+function partnerProfile(shop) {
+  let p = null; try { p = shop.partner ? JSON.parse(shop.partner) : null; } catch (e) {}
+  return p && p.on ? p : null;
+}
+function cleanPartner(b) {
+  const methods = (Array.isArray(b.methods) ? b.methods : []).filter((m) => PRINT_METHODS[m]).slice(0, 6);
+  return { on: !!b.on, city: str(b.city, 60), state: str(b.state, 2).toUpperCase(), methods, turnaround: intIn(b.turnaround, 1, 60, 10), min_qty: intIn(b.min_qty, 1, 10000, 12), about: str(b.about, 400) };
+}
+function partnerCard(shop, p) {
+  return { id: shop.id, name: shop.name, city: p.city, state: p.state, methods: p.methods.map((m) => PRINT_METHODS[m]), turnaround: p.turnaround, min_qty: p.min_qty, about: p.about };
+}
+async function jobView(env, j, side) {
+  const o = await env.DB.prepare("SELECT o.number, o.ship_method, o.ship_address, o.notes, o.created_at, c.name AS customer FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ?").bind(j.order_id).first();
+  const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, image, design, mockup_file_id, art_file_id FROM order_items WHERE order_id = ?").bind(j.order_id).all();
+  const other = await env.DB.prepare("SELECT s.name, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(side === "partner" ? j.brand_shop_id : j.partner_shop_id).first();
+  return {
+    id: j.id, status: j.status, note: j.note, quote_cents: j.quote_cents, quote_note: j.quote_note, tracking_number: j.tracking_number, carrier: j.carrier, created_at: j.created_at, updated_at: j.updated_at,
+    side, other: other ? { name: other.name, email: other.email } : null, order_number: o ? o.number : null,
+    ship_to: side === "partner" && o && o.ship_method === "ship" && o.ship_address ? { name: o.customer, ...JSON.parse(o.ship_address) } : null,
+    delivery: o ? o.ship_method || "arrange" : null, pieces: results.reduce((a, r) => a + r.qty, 0),
+    items: results.map((r) => ({ name: r.product_name, blank: r.blank, color: r.color, sizes: JSON.parse(r.sizes), qty: r.qty, image: r.image,
+      art_url: r.art_file_id ? "/api/files/" + r.art_file_id : null, print_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null, design: r.design ? JSON.parse(r.design) : null }))
+  };
+}
+
 /* ---------- email (Resend) ---------- */
 async function sendMail(env, { to, subject, text, replyTo }) {
   if (!env.RESEND_API_KEY || !to) return false;
@@ -1032,6 +1061,7 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM coupons WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM proofs WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM shop_members WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM jobs WHERE brand_shop_id = ? OR partner_shop_id = ?").bind(shop.id, shop.id),
       env.DB.prepare("DELETE FROM files WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM shops WHERE id = ?").bind(shop.id));
     q.push(
@@ -1040,6 +1070,110 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id));
     await env.DB.batch(q);
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", req, 0) });
+  }
+
+  /* ---------- print partner network ---------- */
+  if (path === "/api/partners" || path === "/api/partner-profile" || path.startsWith("/api/jobs") || /^\/api\/orders\/[a-f0-9-]{36}\/send$/.test(path)) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sf = await shopForUser(env, u), shop = sf.shop;
+    if (!shop) return fail("Set up your store first.", 404);
+    const origin = new URL(req.url).origin;
+    if (path === "/api/partner-profile") {
+      if (method === "PUT") {
+        if (sf.role !== "owner") return ownerOnly();
+        const b = await readJson(req); if (!b) return fail("Bad request.");
+        const p = cleanPartner(b);
+        if (p.on && (!p.city || !/^[A-Z]{2}$/.test(p.state))) return fail("Add your city and 2-letter state so brands know where you are.");
+        if (p.on && !p.methods.length) return fail("Pick at least one printing method.");
+        await env.DB.prepare("UPDATE shops SET partner = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(p), now(), shop.id).run();
+        shop.partner = JSON.stringify(p);
+      }
+      let p = {}; try { p = JSON.parse(shop.partner || "{}") || {}; } catch (e) {}
+      return json({ profile: { on: !!p.on, city: p.city || "", state: p.state || "", methods: p.methods || [], turnaround: p.turnaround || 10, min_qty: p.min_qty || 12, about: p.about || "" }, methods: PRINT_METHODS });
+    }
+    if (path === "/api/partners" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT id, name, partner, status, trial_ends_at FROM shops WHERE partner LIKE '%\"on\":true%' AND id <> ? LIMIT 500").bind(shop.id).all();
+      const list = results.filter(shopOpen).map((x) => { const p = partnerProfile(x); return p ? partnerCard(x, p) : null; }).filter(Boolean);
+      return json({ partners: list });
+    }
+    if ((m = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/send$/)) && method === "POST") {
+      const o = await env.DB.prepare("SELECT id, number FROM orders WHERE id = ? AND shop_id = ?").bind(m[1], shop.id).first();
+      if (!o) return fail("Order not found.", 404);
+      if (await limited(env, "jobsend:" + shop.id, 60, 60)) return fail("Too many requests. Try again in an hour.", 429);
+      const b = await readJson(req); if (!b) return fail("Bad request.");
+      const partner = await env.DB.prepare("SELECT s.id, s.name, s.partner, s.status, s.trial_ends_at, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(str(b.partner_id, 36)).first();
+      if (!partner || partner.id === shop.id || !partnerProfile(partner) || !shopOpen(partner)) return fail("That print shop isn’t taking work right now.");
+      const open = await env.DB.prepare(`SELECT id FROM jobs WHERE order_id = ? AND status IN (${JOB_OPEN.map(() => "?").join(",")})`).bind(o.id, ...JOB_OPEN).first();
+      if (open) return fail("This order is already with a print shop. Cancel that job first.", 409);
+      const id = crypto.randomUUID(), t = now();
+      await env.DB.prepare("INSERT INTO jobs (id, order_id, brand_shop_id, partner_shop_id, status, note, created_at, updated_at) VALUES (?, ?, ?, ?, 'requested', ?, ?, ?)").bind(id, o.id, shop.id, partner.id, str(b.note, 1000), t, t).run();
+      later(sendMail(env, { to: partner.email, replyTo: u.email, subject: `New print job from ${shop.name}`, text: `${shop.name} sent you a print job (their order #${o.number}).${b.note ? "\n\nTheir note:\n" + str(b.note, 1000) : ""}\n\nSee the sizes, artwork and ship-to address, and send your price:\n${origin}/dashboard?v=production` }));
+      return json({ ok: true, job_id: id });
+    }
+    if (path === "/api/jobs" && method === "GET") {
+      const side = new URL(req.url).searchParams.get("side") === "partner" ? "partner" : "brand";
+      const { results } = await env.DB.prepare(`SELECT * FROM jobs WHERE ${side === "partner" ? "partner_shop_id" : "brand_shop_id"} = ? ORDER BY updated_at DESC LIMIT 200`).bind(shop.id).all();
+      const out = [];
+      for (const j of results) {
+        const o = await env.DB.prepare("SELECT number FROM orders WHERE id = ?").bind(j.order_id).first();
+        const other = await env.DB.prepare("SELECT name FROM shops WHERE id = ?").bind(side === "partner" ? j.brand_shop_id : j.partner_shop_id).first();
+        const pcs = await env.DB.prepare("SELECT COALESCE(SUM(qty), 0) AS n FROM order_items WHERE order_id = ?").bind(j.order_id).first();
+        out.push({ id: j.id, status: j.status, quote_cents: j.quote_cents, updated_at: j.updated_at, order_number: o ? o.number : null, other: other ? other.name : "", pieces: pcs.n, order_id: side === "brand" ? j.order_id : undefined });
+      }
+      return json({ jobs: out, side });
+    }
+    if ((m = path.match(/^\/api\/jobs\/([a-f0-9-]{36})$/))) {
+      const j = await env.DB.prepare("SELECT * FROM jobs WHERE id = ? AND (brand_shop_id = ? OR partner_shop_id = ?)").bind(m[1], shop.id, shop.id).first();
+      if (!j) return fail("Job not found.", 404);
+      const side = j.partner_shop_id === shop.id ? "partner" : "brand";
+      if (method === "GET") return json({ job: await jobView(env, j, side) });
+      if (method === "PATCH") {
+        const b = await readJson(req); if (!b) return fail("Bad request.");
+        const a = b.action, t = now();
+        const otherId = side === "partner" ? j.brand_shop_id : j.partner_shop_id;
+        const other = await env.DB.prepare("SELECT s.name, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(otherId).first();
+        const o = await env.DB.prepare("SELECT o.*, c.name AS customer, c.email AS cemail FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ?").bind(j.order_id).first();
+        const notify = (subject, text) => later(sendMail(env, { to: other.email, replyTo: u.email, subject, text: `${text}\n\nOpen it: ${origin}/dashboard?v=production` }));
+        const allowed = {
+          partner: { quote: ["requested", "quoted"], decline: ["requested", "quoted"], printing: ["accepted"], shipped: ["accepted", "printing"] },
+          brand: { accept: ["quoted"], cancel: ["requested", "quoted", "accepted"] }
+        }[side];
+        if (!allowed[a]) return fail("You can’t do that on this job.", 403);
+        if (!allowed[a].includes(j.status)) return fail("This job has moved on. Refresh to see where it is.", 409);
+        if (a === "quote") {
+          const cents = intIn(b.quote_cents, 0, 100000000, -1);
+          if (!(cents >= 100)) return fail("Enter your price for the whole job.");
+          await env.DB.prepare("UPDATE jobs SET status = 'quoted', quote_cents = ?, quote_note = ?, updated_at = ? WHERE id = ?").bind(cents, str(b.quote_note, 1000), t, j.id).run();
+          notify(`${shop.name} priced your job: ${usd(cents)}`, `${shop.name} can print your order #${o.number} for ${usd(cents)}.${b.quote_note ? "\n\nTheir note:\n" + str(b.quote_note, 1000) : ""}\n\nAccept the price to get it on their schedule.`);
+        } else if (a === "decline") {
+          await env.DB.prepare("UPDATE jobs SET status = 'declined', quote_note = CASE WHEN ? <> '' THEN ? ELSE quote_note END, updated_at = ? WHERE id = ?").bind(str(b.quote_note, 1000), str(b.quote_note, 1000), t, j.id).run();
+          notify(`${shop.name} can’t take your job`, `${shop.name} declined the print job for your order #${o.number}.${b.quote_note ? "\n\nTheir note:\n" + str(b.quote_note, 1000) : ""}\n\nYou can send it to another print shop from the order.`);
+        } else if (a === "accept") {
+          await env.DB.prepare("UPDATE jobs SET status = 'accepted', updated_at = ? WHERE id = ?").bind(t, j.id).run();
+          notify(`${shop.name} accepted your price`, `${shop.name} accepted your price of ${usd(j.quote_cents)} for their order #${o.number}. It’s ready to go on your schedule. Settle payment with them directly.`);
+        } else if (a === "cancel") {
+          await env.DB.prepare("UPDATE jobs SET status = 'canceled', updated_at = ? WHERE id = ?").bind(t, j.id).run();
+          notify(`${shop.name} canceled a print job`, `${shop.name} canceled the print job for their order #${o.number}.`);
+        } else if (a === "printing") {
+          await env.DB.batch([env.DB.prepare("UPDATE jobs SET status = 'printing', updated_at = ? WHERE id = ?").bind(t, j.id),
+            env.DB.prepare("UPDATE orders SET status = 'printing', updated_at = ? WHERE id = ? AND status NOT IN ('shipped', 'canceled')").bind(t, o.id)]);
+          notify(`Your order #${o.number} is printing`, `${shop.name} started printing your order #${o.number}.`);
+        } else if (a === "shipped") {
+          const tn = str(b.tracking, 60).replace(/\s+/g, ""), carrier = ["usps", "ups", "fedex", "dhl", "other"].includes(b.carrier) ? b.carrier : "other";
+          if (tn && !/^[A-Za-z0-9-]{4,60}$/.test(tn)) return fail("That tracking number doesn’t look right.");
+          await env.DB.batch([env.DB.prepare("UPDATE jobs SET status = 'shipped', tracking_number = ?, carrier = ?, updated_at = ? WHERE id = ?").bind(tn || null, tn ? carrier : null, t, j.id),
+            env.DB.prepare("UPDATE orders SET status = 'shipped', tracking_number = COALESCE(?, tracking_number), carrier = COALESCE(?, carrier), updated_at = ? WHERE id = ?").bind(tn || null, tn ? carrier : null, t, o.id)]);
+          notify(`Your order #${o.number} shipped`, `${shop.name} shipped your order #${o.number}.${tn ? `\n\nTracking (${carrier.toUpperCase()}): ${tn}` : ""} Your customer was emailed their tracking page.`);
+          if (o.status !== "shipped") {
+            const brand = await env.DB.prepare("SELECT s.name, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(j.brand_shop_id).first();
+            later(sendMail(env, { to: o.cemail, replyTo: brand.email, subject: `Your order #${o.number} from ${brand.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${brand.name} is on its way.${tn ? `\n\nTracking number (${carrier.toUpperCase()}): ${tn}` : ""}${o.track_token ? `\n\nFollow your order here:\n${origin}/track/${o.track_token}` : ""}\n\nQuestions? Just reply to this email.` }));
+          }
+        }
+        const nj = await env.DB.prepare("SELECT * FROM jobs WHERE id = ?").bind(j.id).first();
+        return json({ job: await jobView(env, nj, side) });
+      }
+    }
   }
 
   /* ---------- shop owner: custom domain ---------- */
@@ -1233,6 +1367,7 @@ async function api(req, env, path, ctx) {
         subtotal_cents: o.subtotal_cents ?? o.total_cents, discount_cents: o.discount_cents || 0, shipping_cents: o.shipping_cents || 0, tax_cents: o.tax_cents || 0, tax_label: cfgO.tax_label, coupon_code: o.coupon_code,
         ship_method: o.ship_method, ship_address: o.ship_address ? JSON.parse(o.ship_address) : null, tracking_number: o.tracking_number, carrier: o.carrier,
         track_url: o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : null, proofs: await trackProofs(env, o.id),
+        job: await (async () => { const j = await env.DB.prepare("SELECT j.id, j.status, j.quote_cents, j.quote_note, j.tracking_number, j.carrier, s.name AS partner FROM jobs j JOIN shops s ON s.id = j.partner_shop_id WHERE j.order_id = ? ORDER BY j.created_at DESC LIMIT 1").bind(o.id).first(); return j || null; })(),
         items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes), design: r.design ? JSON.parse(r.design) : null, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null })) } });
     }
     if (path === "/api/checkout") {

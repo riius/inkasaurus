@@ -33,6 +33,7 @@ const ICON = {
   list: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
   card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  print: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
   truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2M12 6.5v11"/>',
@@ -40,7 +41,7 @@ const ICON = {
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["production", "Production", "print"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -439,6 +440,9 @@ async function orderDetail(id) {
         <section class="panel"><h2>Status</h2><p class="note" style="margin:0 0 12px">Tap the step this order is at.</p>
           <div class="flow" id="flow">${flow.map((s, i) => `<button type="button" data-s="${s[0]}" class="${o.status !== "canceled" && i < at ? "done" : ""}" ${s[0] === o.status ? 'aria-current="step"' : ""}>${s[1]}</button>`).join("")}</div>
           <div style="margin-top:12px">${o.status === "canceled" ? '<button type="button" class="btn ghost sm" data-s="new">Reopen order</button>' : '<button type="button" class="btn ghost sm" data-s="canceled">Cancel order</button>'}</div></section>
+        <section class="panel"><h2>Print shop</h2>${o.job && !["declined", "canceled"].includes(o.job.status) ? `<p style="margin:8px 0 0">With <b>${esc(o.job.partner)}</b> · ${jobPill(o.job.status)}${o.job.quote_cents ? ` · ${money(o.job.quote_cents)}` : ""}</p><button type="button" class="btn ghost sm" data-openjob="${o.job.id}" style="margin-top:10px">Open job</button>`
+          : `${o.job ? `<p class="note" style="margin:6px 0 0">${esc(o.job.partner)} ${o.job.status === "declined" ? "declined" : "was canceled"}. You can send it to another shop.</p>` : `<p class="note" style="margin:6px 0 0">Don’t print yourself? Send this order to a print shop on Inkasaurus for a price.</p>`}
+            <form id="sjf" style="display:grid;gap:8px;margin-top:10px" novalidate><select id="sjp" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit"><option value="">Loading print shops…</option></select><textarea id="sjn" maxlength="1000" placeholder="Note for the print shop (optional): ink colors, deadline" style="min-height:60px;border-radius:10px;border:1.5px solid var(--line);padding:10px 12px;font:inherit"></textarea><button class="btn sm" type="submit" id="sjgo" style="justify-self:start">Ask for a price</button></form>`}</section>
         <section class="panel"><h2>Proofs</h2>
           ${(o.proofs || []).length ? `<div class="proofs">${o.proofs.map((pf) => `<div class="proof"><a href="${esc(pf.url)}" target="_blank" rel="noopener"><img src="${esc(pf.url)}" alt="Proof sent ${when(pf.created_at)}"></a><div><span class="${pf.status === "approved" ? "pill-ok" : pf.status === "changes" ? "soon" : "soon"}">${pf.status === "approved" ? "Approved" : pf.status === "changes" ? "Changes asked" : "Waiting"}</span><small class="note"> sent ${when(pf.created_at)}</small>${pf.note ? `<p class="note" style="margin:4px 0 0">You: ${esc(pf.note)}</p>` : ""}${pf.reply ? `<p style="margin:4px 0 0"><b>Customer:</b> ${esc(pf.reply)}</p>` : ""}</div></div>`).join("")}</div>` : `<p class="note" style="margin:6px 0 0">Send a proof and the customer approves it on their tracking page. Nothing should print until they do.</p>`}
           <form id="pff" style="display:grid;gap:8px;margin-top:12px" novalidate>
@@ -452,6 +456,11 @@ async function orderDetail(id) {
         <section class="panel"><h2>Customer</h2><dl class="kv" style="margin-top:10px"><div><dt>Name</dt><dd>${esc(o.customer)}</dd></div><div><dt>Email</dt><dd><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Your order #" + o.number + " from " + shop.name)}">${esc(o.email)}</a></dd></div>${o.phone ? `<div><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd></div>` : ""}${o.notes ? `<div><dt>Notes from the customer</dt><dd style="white-space:pre-wrap;font-weight:500">${esc(o.notes)}</dd></div>` : ""}</dl></section>
       </div>
     </div>`;
+  if ($("view").querySelector("[data-openjob]")) $("view").querySelector("[data-openjob]").onclick = (e) => { setNav("production"); jobDetail(e.currentTarget.dataset.openjob); };
+  if ($("sjf")) {
+    Inka.api.listPartners().then((r) => { const l = (r && r.partners) || []; $("sjp").innerHTML = l.length ? `<option value="">Choose a print shop</option>${l.map((p) => `<option value="${p.id}">${esc(p.name)} · ${esc(p.city)}, ${esc(p.state)} · ${esc(p.methods.join(", "))}</option>`).join("")}` : '<option value="">No print shops are taking work yet</option>'; });
+    $("sjf").onsubmit = async (e) => { e.preventDefault(); if (!$("sjp").value) return toast("Choose a print shop first."); Inka.busy($("sjgo"), true, "Sending…"); const x = await Inka.api.sendJob(o.id, $("sjp").value, $("sjn").value.trim()); Inka.busy($("sjgo"), false); if (x.error) return toast(x.error.message); toast("Sent. You’ll get an email when they send a price."); orderDetail(o.id); };
+  }
   let pfData = null, pfFile = null;
   if ($("pfuse")) $("pfuse").onclick = () => { const it = o.items.find((x) => x.design); pfFile = it.design.print; pfData = null; $("pfprev").textContent = "The customer’s print file will be sent as the proof."; };
   $("pfimg").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { pfData = await shrinkImage(f); pfFile = null; $("pfprev").textContent = "Ready to send: " + f.name; } catch (err) { toast(err.message); } };
@@ -650,6 +659,90 @@ async function billing() {
     }
   };
 }
+/* ---------- Production: print partner network ---------- */
+const JOB_LABEL = { requested: ["Waiting for a price", "soon"], quoted: ["Price sent", "soon"], accepted: ["Accepted", "pill-ok"], printing: ["Printing", "pill-ok"], shipped: ["Shipped", "pill-ok"], declined: ["Declined", "soon"], canceled: ["Canceled", "soon"] };
+const jobPill = (st) => `<span class="${JOB_LABEL[st][1]}">${JOB_LABEL[st][0]}</span>`;
+let prodTab = null;
+async function production(tab) {
+  const [pp, inc, out] = await Promise.all([Inka.api.partnerProfile(), Inka.api.listJobs("partner"), Inka.api.listJobs("brand")]);
+  if (view !== "production") return;
+  const isPartner = pp.profile && pp.profile.on, incoming = inc.jobs || [], sent = out.jobs || [];
+  prodTab = tab || prodTab || (isPartner && incoming.length ? "incoming" : "find");
+  const tabs = [["find", "Find a print shop"], ["sent", `Sent jobs${sent.length ? " (" + sent.length + ")" : ""}`], ["incoming", `Incoming jobs${incoming.length ? " (" + incoming.length + ")" : ""}`], ["settings", "Take work from brands"]];
+  $("view").innerHTML = `<h1>Production</h1><p class="note">Send orders to a print shop on Inkasaurus, or print for other brands.</p>
+    <div class="src-tabs" role="tablist" style="margin:14px 0 16px">${tabs.map(([k, l]) => `<button type="button" role="tab" data-ptab="${k}" aria-pressed="${prodTab === k}">${l}</button>`).join("")}</div><div id="prodv"></div>`;
+  $("view").querySelector(".src-tabs").onclick = (e) => { const b = e.target.closest("[data-ptab]"); if (b) production(b.dataset.ptab); };
+  const host = $("prodv");
+  const jobsTable = (list, side) => list.length ? `<section class="panel"><div class="twrap"><table class="table"><thead><tr><th>Job</th><th>${side === "partner" ? "Brand" : "Print shop"}</th><th class="num hide-s">Pieces</th><th class="num">Price</th><th>Status</th></tr></thead><tbody>${list.map((j) => `<tr class="click" data-job="${j.id}" tabindex="0"><td><b>Order #${j.order_number}</b><br><small class="note">${when(j.updated_at)}</small></td><td>${esc(j.other)}</td><td class="num hide-s">${j.pieces}</td><td class="num">${j.quote_cents ? money(j.quote_cents) : "—"}</td><td>${jobPill(j.status)}</td></tr>`).join("")}</tbody></table></div></section>` : "";
+  if (prodTab === "find") {
+    const r = await Inka.api.listPartners(); if (view !== "production") return;
+    const list = r.partners || [];
+    host.innerHTML = `<p class="note" style="margin:0 0 12px">Print shops that take work from brands. Open one of your orders and choose <b>Send to a print shop</b> to request a price.</p>
+      ${list.length ? `<div class="pgrid">${list.map((p) => `<article class="panel pcard2"><b style="font-size:17px">${esc(p.name)}</b><span class="note">${esc(p.city)}, ${esc(p.state)} · about ${p.turnaround} days · from ${p.min_qty} pieces</span><div class="mtags">${p.methods.map((m) => `<span>${esc(m)}</span>`).join("")}</div>${p.about ? `<p style="margin:0;font-size:14.5px">${esc(p.about)}</p>` : ""}</article>`).join("")}</div>`
+        : `<section class="panel"><p class="note" style="margin:0">No print shops are taking outside work yet. Check back soon, or invite a print shop you know to join Inkasaurus.</p></section>`}`;
+  } else if (prodTab === "sent") {
+    host.innerHTML = jobsTable(sent, "brand") || `<section class="panel"><p class="note" style="margin:0">You haven’t sent any jobs yet. Open an order and choose <b>Send to a print shop</b>.</p></section>`;
+  } else if (prodTab === "incoming") {
+    host.innerHTML = isPartner || incoming.length ? (jobsTable(incoming, "partner") || `<section class="panel"><p class="note" style="margin:0">No jobs yet. Brands find you under “Find a print shop” and send you their orders.</p></section>`)
+      : `<section class="panel"><p class="note" style="margin:0">Turn on <b>Take work from brands</b> to show up for brands looking for a print shop.</p></section>`;
+  } else {
+    const p = pp.profile || {};
+    host.innerHTML = `<form id="ppf" class="panel" style="display:grid;gap:14px;max-width:680px" novalidate>
+      <div class="err" id="pperr" role="alert" hidden></div>
+      <div class="colors"><label><input type="checkbox" id="ppon" ${p.on ? "checked" : ""}><i style="background:${p.on ? "var(--ok)" : "#ccc"}"></i>List my shop for brands that need printing</label></div>
+      <div style="display:grid;grid-template-columns:1.4fr .6fr;gap:12px"><div class="field"><label for="ppc">City</label><input id="ppc" maxlength="60" value="${esc(p.city)}"></div><div class="field"><label for="pps">State</label><input id="pps" maxlength="2" value="${esc(p.state)}" style="text-transform:uppercase"></div></div>
+      <fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">What you print</legend><div class="colors">${Object.entries(pp.methods || {}).map(([k, l]) => `<label><input type="checkbox" name="ppm" value="${k}" ${(p.methods || []).includes(k) ? "checked" : ""}><i style="background:${(p.methods || []).includes(k) ? "var(--m)" : "#ddd"}"></i>${esc(l)}</label>`).join("")}</div></fieldset>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="ppt">Usual turnaround (days)</label><input id="ppt" inputmode="numeric" value="${p.turnaround || 10}"></div><div class="field"><label for="ppq">Minimum pieces</label><input id="ppq" inputmode="numeric" value="${p.min_qty || 12}"></div></div>
+      <div class="field"><label for="ppa">About your shop <span class="note">(optional)</span></label><textarea id="ppa" maxlength="400" placeholder="6-color press, same-week rush, we ship anywhere in the US">${esc(p.about)}</textarea></div>
+      <p class="note" style="margin:0;font-size:13.5px">Brands see your shop name, city, methods, turnaround and minimum. You set the price on each job, and you and the brand settle payment directly.</p>
+      ${role === "owner" ? '<button class="btn" type="submit" id="ppsave" style="justify-self:start">Save</button>' : '<p class="note" style="margin:0">Only the shop owner can change this.</p>'}</form>`;
+    $("ppf").addEventListener("change", (e) => { if (e.target.type === "checkbox") e.target.nextElementSibling.style.background = e.target.checked ? (e.target.name === "ppm" ? "var(--m)" : "var(--ok)") : e.target.name === "ppm" ? "#ddd" : "#ccc"; });
+    $("ppf").onsubmit = async (e) => {
+      e.preventDefault(); Inka.busy($("ppsave"), true, "Saving…");
+      const x = await Inka.api.savePartnerProfile({ on: $("ppon").checked, city: $("ppc").value, state: $("pps").value, methods: [...document.querySelectorAll("input[name=ppm]:checked")].map((i) => i.value), turnaround: +$("ppt").value, min_qty: +$("ppq").value, about: $("ppa").value });
+      Inka.busy($("ppsave"), false);
+      if (x.error) return Inka.showError($("pperr"), x.error.message);
+      toast(x.profile.on ? "You’re listed for brands." : "Saved. You’re not listed.");
+    };
+  }
+  host.onclick = (e) => { const r = e.target.closest("[data-job]"); if (r) jobDetail(r.dataset.job); };
+  host.onkeydown = (e) => { const r = e.target.closest("[data-job]"); if (r && e.key === "Enter") jobDetail(r.dataset.job); };
+}
+async function jobDetail(id) {
+  view = "job";
+  $("view").innerHTML = `<button type="button" class="back" data-go="production">← Production</button><section class="panel note">Loading…</section>`;
+  const r = await Inka.api.getJob(id); if (view !== "job") return;
+  if (r.error) { $("view").lastElementChild.outerHTML = `<section class="panel"><div class="err">${esc(r.error.message)}</div></section>`; return; }
+  const j = r.job, P = j.side === "partner";
+  const carriers = [["usps", "USPS"], ["ups", "UPS"], ["fedex", "FedEx"], ["dhl", "DHL"], ["other", "Other"]];
+  const act = P
+    ? (["requested", "quoted"].includes(j.status) ? `<form id="jq" style="display:grid;gap:10px" novalidate><div class="field"><label for="jqp">Your price for the whole job</label><div class="money"><span>$</span><input id="jqp" inputmode="decimal" value="${j.quote_cents ? (j.quote_cents / 100).toFixed(2) : ""}"></div></div><div class="field"><label for="jqn">Note <span class="note">(optional)</span></label><textarea id="jqn" maxlength="1000" placeholder="Includes blanks and 2-color front. Ships in 7 days.">${esc(j.quote_note)}</textarea></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="submit">${j.status === "quoted" ? "Update price" : "Send price"}</button><button class="btn ghost" type="button" data-ja="decline">Decline job</button></div></form>`
+      : j.status === "accepted" ? `<button class="btn" type="button" data-ja="printing">Mark as printing</button>` : "")
+      + (["accepted", "printing"].includes(j.status) ? `<form id="js" style="display:grid;gap:8px;margin-top:14px" novalidate><label for="jsn" style="font-weight:650;font-size:14px">Tracking number <span class="note">(optional)</span></label><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="jsc" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit">${carriers.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select><input id="jsn" maxlength="60" style="flex:1;min-width:150px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 12px;font:inherit"></div><button class="btn" type="submit" style="justify-self:start">Mark as shipped</button><span class="note" style="font-size:13px">The brand’s order updates, and their customer gets the tracking email.</span></form>` : "")
+    : (j.status === "quoted" ? `<p style="margin:0 0 10px">Price: <b style="font-size:20px">${money(j.quote_cents)}</b></p>${j.quote_note ? `<p class="note" style="margin:0 0 10px">${esc(j.quote_note)}</p>` : ""}<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-ja="accept">Accept price</button><button class="btn ghost" type="button" data-ja="cancel">Cancel job</button></div><p class="note" style="margin:10px 0 0;font-size:13.5px">You pay the print shop directly, the way you agree with them.</p>`
+      : ["requested", "accepted"].includes(j.status) ? `<button class="btn ghost" type="button" data-ja="cancel">Cancel job</button>` : "");
+  $("view").innerHTML = `<button type="button" class="back" data-go="production">← Production</button>
+    <div class="head"><div><h1>Job for order #${j.order_number}</h1><p class="note">${P ? "From" : "Sent to"} <b>${esc(j.other.name)}</b> · ${when(j.created_at)} · ${jobPill(j.status)}</p></div></div>
+    <div class="grid2">
+      <section class="panel"><h2>What to print (${j.pieces} pieces)</h2>${j.items.map((it) => `<div class="line-item">${it.design ? designPic({ ...it, mockup_url: it.print_url }) : it.image ? `<div class="pt" style="background:#eceae6"><img src="${esc(it.image)}" alt=""></div>` : prodPic({ blank: it.blank }, it.color, it.art_url)}<div><b>${esc(it.name)}</b><small>${esc(Inka.COLOR_NAMES[it.color] || it.color)} · ${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(", ")}</small><small>${it.print_url ? `<a href="${esc(it.print_url)}" download>Print file</a>` : ""}${it.art_url ? `${it.print_url ? " · " : ""}<a href="${esc(it.art_url)}" download>Artwork</a>` : ""}${it.design ? it.design.layers.filter((l) => l.t === "img").map((l, k) => ` · <a href="/api/files/${esc(l.file)}" download>Original art ${k + 1}</a>`).join("") : ""}</small></div><b>${it.qty}</b></div>`).join("")}
+        ${j.note ? `<p style="margin:12px 0 0"><b>${P ? "Note from the brand" : "Your note"}:</b> ${esc(j.note)}</p>` : ""}</section>
+      <div style="display:grid;gap:20px">
+        <section class="panel"><h2>${P ? "Your price and status" : "Status"}</h2><div class="err" id="jerr" role="alert" hidden></div>${act || `<p class="note" style="margin:0">${j.status === "shipped" ? `Shipped${j.tracking_number ? ` · ${esc((j.carrier || "").toUpperCase())} ${esc(j.tracking_number)}` : ""}.` : "Nothing more to do here."}</p>`}</section>
+        ${P ? `<section class="panel"><h2>Ship to</h2><p style="margin:8px 0 0">${j.ship_to ? `${esc(j.ship_to.name)}<br>${esc(j.ship_to.line1)}${j.ship_to.line2 ? "<br>" + esc(j.ship_to.line2) : ""}<br>${esc(j.ship_to.city)}, ${esc(j.ship_to.state)} ${esc(j.ship_to.zip)}` : "Ask the brand where this goes."}</p></section>` : ""}
+        <section class="panel"><h2>${P ? "Brand" : "Print shop"}</h2><p style="margin:8px 0 0">${esc(j.other.name)}<br><a href="mailto:${esc(j.other.email)}?subject=${encodeURIComponent("Print job for order #" + j.order_number)}">${esc(j.other.email)}</a></p></section>
+      </div></div>`;
+  const run = async (body) => { const x = await Inka.api.jobAction(j.id, body); if (x.error) return Inka.showError($("jerr"), x.error.message); toast("Updated."); jobDetail(j.id); };
+  $("view").querySelectorAll("[data-ja]").forEach((b) => (b.onclick = () => {
+    const a = b.dataset.ja;
+    if (a === "cancel" && !confirm("Cancel this job? The print shop is told right away.")) return;
+    if (a === "decline" && !confirm("Decline this job?")) return;
+    run({ action: a, quote_note: a === "decline" && $("jqn") ? $("jqn").value : undefined });
+  }));
+  if ($("jq")) $("jq").onsubmit = (e) => { e.preventDefault(); const v = parseFloat(String($("jqp").value).replace(/[^0-9.]/g, "")); if (!(v >= 1)) return Inka.showError($("jerr"), "Enter your price for the whole job."); run({ action: "quote", quote_cents: Math.round(v * 100), quote_note: $("jqn").value }); };
+  if ($("js")) $("js").onsubmit = (e) => { e.preventDefault(); run({ action: "shipped", tracking: $("jsn").value.trim(), carrier: $("jsc").value }); };
+  $("view").focus({ preventScroll: true }); scrollTo(0, 0);
+}
+
 /* ---------- Team ---------- */
 async function team() {
   $("view").innerHTML = `<h1>Team</h1><p class="note">People who help run ${esc(shop.name)}. Each person gets their own login.</p><div id="tmv"><p class="note">Loading…</p></div>`;
@@ -764,6 +857,7 @@ function go(v) {
   else if (v === "suppliers") suppliers();
   else if (v === "checkout") checkoutSettings();
   else if (v === "team") team();
+  else if (v === "production") production();
   else if (v === "coupons") coupons();
   else if (v === "payments") payments();
   else if (v === "billing") billing();
@@ -785,7 +879,7 @@ function setNav(v) { $("nav").querySelectorAll("button").forEach((b) => { if (b.
   role = shop ? await Inka.api.getRole() : "owner";
   if (role === "staff") { ["billing"].forEach((v) => { const b = $("nav").querySelector(`[data-v="${v}"]`); if (b) b.remove(); }); }
   $("shell").hidden = false;
-  if (shop) { await refreshCounts(); const q0 = new URLSearchParams(location.search); return go(q0.get("payments") ? "payments" : q0.get("billing") ? "billing" : "overview"); }
+  if (shop) { await refreshCounts(); const q0 = new URLSearchParams(location.search); return go(q0.get("payments") ? "payments" : q0.get("billing") ? "billing" : q0.get("v") === "production" ? "production" : "overview"); }
   const meta = user.user_metadata || {};
   let saved = {}; try { saved = JSON.parse(sessionStorage.getItem("inka_signup") || "{}"); } catch (e) {}
   draft = { name: "", kind: meta.kind || saved.kind || "print_shop", plan: meta.plan || saved.plan || "starter", look: "clean", brand_color: "#e0216f", sections: ["hero", "shop", "designer", "bulk"], blanks: ["#ffffff", "#1a1a1a", "#2f55c9"] };

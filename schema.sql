@@ -217,3 +217,23 @@ ALTER TABLE shops ADD COLUMN domain TEXT;
 ALTER TABLE shops ADD COLUMN domain_id TEXT;
 ALTER TABLE shops ADD COLUMN domain_status TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS shops_domain ON shops (domain);
+
+-- Print partner network: brands send orders to print shops (added December 2026)
+ALTER TABLE shops ADD COLUMN partner TEXT;
+CREATE TABLE IF NOT EXISTS jobs (
+  id              TEXT PRIMARY KEY,
+  order_id        TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  brand_shop_id   TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  partner_shop_id TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  status          TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'quoted', 'accepted', 'printing', 'shipped', 'declined', 'canceled')),
+  note            TEXT NOT NULL DEFAULT '',
+  quote_cents     INTEGER,
+  quote_note      TEXT NOT NULL DEFAULT '',
+  tracking_number TEXT,
+  carrier         TEXT,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS jobs_partner ON jobs (partner_shop_id, updated_at);
+CREATE INDEX IF NOT EXISTS jobs_brand ON jobs (brand_shop_id, updated_at);
+CREATE INDEX IF NOT EXISTS jobs_order ON jobs (order_id);
