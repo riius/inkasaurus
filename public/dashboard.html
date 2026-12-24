@@ -265,7 +265,8 @@ function editProduct(p) {
 let orderFilter = "open", orderSearch = "";
 async function orders() {
   $("view").innerHTML = `<div class="head"><div><h1>Orders</h1><p class="note">Orders from your store land here. Move each one along as you work it.</p></div><a class="btn ghost" href="${esc(storeUrl())}" target="_blank" rel="noopener">Open my store</a></div><section class="panel note">Loading…</section>`;
-  const r = await Inka.api.listOrders(); if (view !== "orders") return;
+  const [r, h] = await Promise.all([Inka.api.listOrders(), Inka.live ? fetch("/api/health").then((x) => x.json()).catch(() => ({})) : Promise.resolve({ email: false })]); if (view !== "orders") return;
+  if (!h.email) $("view").firstElementChild.insertAdjacentHTML("afterend", `<div class="panel" style="padding:12px 16px;background:#fff8e6;border-color:#f3dfa6;font-size:14.5px"><b>Order emails are off.</b> New-order alerts and customer confirmations start sending once email is set up for Inkasaurus.</div>`);
   const all = r.orders || []; counts.orders = all.length;
   if (!all.length) { $("view").lastElementChild.outerHTML = `<section class="panel empty"><span class="ico">${svg("list")}</span><h2>No orders yet</h2><p>${counts.products ? "Share your store link, or open your store and place a test order to see how it works." : "Add a product first. Then orders from your store show up here."}</p>${counts.products ? `<a class="btn" href="${esc(storeUrl())}" target="_blank" rel="noopener">Open my store</a>` : '<button class="btn" type="button" data-go="new-product">Add product</button>'}</section>`; return; }
   const F = [["open", "Open"], ["new", "New"], ["printing", "Printing"], ["shipped", "Shipped"], ["all", "All"]];
