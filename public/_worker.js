@@ -281,7 +281,7 @@ async function api(req, env, path, ctx) {
   }
   const ip = req.headers.get("cf-connecting-ip") || "local";
 
-  if (path === "/api/health") return json({ ok: true, mode: "cloudflare", email: !!env.RESEND_API_KEY });
+  if (path === "/api/health") return json({ ok: true, mode: "cloudflare", email: !!env.RESEND_API_KEY, suppliers: !!env.APP_KEY, payments: !!env.STRIPE_SECRET_KEY });
 
   if (path === "/api/me" && method === "GET") {
     const u = await currentUser(env, req);
