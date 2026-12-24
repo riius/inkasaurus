@@ -57,6 +57,22 @@ jobs:
           else
             openssl rand -base64 32 | tr -d '\n' | npx --yes wrangler@4 secret put APP_KEY >/dev/null && echo "Created APP_KEY"
           fi
+      - name: Check the Stripe key
+        if: steps.key.outputs.ready == 'yes'
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        run: |
+          k="$STRIPE_SECRET_KEY"
+          case "$k" in
+            "") echo "::warning title=Stripe::No STRIPE_SECRET_KEY secret yet."; exit 0;;
+            sk_test_*) mode="test mode";;
+            sk_live_*) mode="LIVE mode";;
+            rk_*) echo "::error title=Stripe::STRIPE_SECRET_KEY holds a restricted key (rk_). Use the standard Secret key (sk_test_)."; exit 0;;
+            pk_*) echo "::error title=Stripe::STRIPE_SECRET_KEY holds a publishable key (pk_). Use the Secret key (sk_test_)."; exit 0;;
+            *) echo "::error title=Stripe::STRIPE_SECRET_KEY doesn't look like a Stripe secret key."; exit 0;;
+          esac
+          name=$(curl -s -u "$k:" https://api.stripe.com/v1/account | python3 -c "import sys,json;a=json.load(sys.stdin);s=a.get('settings',{}).get('dashboard',{});print(s.get('display_name') or a.get('business_profile',{}).get('name') or a.get('email') or a.get('error',{}).get('message','unknown'))" 2>/dev/null)
+          echo "::notice title=Stripe key OK::Secret key in $mode, for the Stripe account: $name"
       - name: Pass app keys to the site
         if: steps.key.outputs.ready == 'yes'
         env:
