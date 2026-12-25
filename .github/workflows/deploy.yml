@@ -37,6 +37,23 @@ jobs:
           esac
           name=$(curl -s -u "$k:" https://api.stripe.com/v1/account | python3 -c "import sys,json;a=json.load(sys.stdin);s=a.get('settings',{}).get('dashboard',{});print(s.get('display_name') or a.get('business_profile',{}).get('name') or a.get('email') or a.get('error',{}).get('message','unknown'))" 2>/dev/null)
           echo "::notice title=Stripe key OK::Secret key in $mode, for the Stripe account: $name"
+      - name: Check the email key
+        if: steps.key.outputs.ready == 'yes'
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          k="$RESEND_API_KEY"
+          if [ -z "$k" ]; then echo "::warning title=Email::No RESEND_API_KEY secret yet."; exit 0; fi
+          case "$k" in re_*) ;; *) echo "::error title=Email::RESEND_API_KEY doesn't look like a Resend key (they start with re_)."; exit 0;; esac
+          from="${MAIL_FROM:-Inkasaurus <orders@inkasaurus.com>}"
+          case "$MSG" in *"[mailtest]"*)
+            r=$(curl -s -X POST https://api.resend.com/emails -H "Authorization: Bearer $k" -H "Content-Type: application/json" -d "{\"from\":\"$from\",\"to\":[\"hello@inkasaurus.com\"],\"subject\":\"Inkasaurus email test\",\"text\":\"If you can read this, the site can send email from inkasaurus.com.\"}")
+            echo "$r" | python3 -c "import sys,json;d=json.load(sys.stdin);print('::notice title=Email test sent::Sent a test to hello@inkasaurus.com (id '+d['id']+')') if d.get('id') else print('::error title=Email test failed::'+str(d.get('message') or d))";;
+            *) d=$(curl -s https://api.resend.com/domains -H "Authorization: Bearer $k" | python3 -c "import sys,json;d=json.load(sys.stdin);print('ok' if 'data' in d or d.get('name')=='restricted_api_key' else d.get('message','unknown'))")
+               if [ "$d" = "ok" ]; then echo "::notice title=Email key OK::Resend key works. Sending as $from"; else echo "::error title=Email::Resend rejected the key: $d"; fi;;
+          esac
       - name: Check the custom domain setup
         if: steps.key.outputs.ready == 'yes'
         env:

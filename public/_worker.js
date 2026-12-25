@@ -491,7 +491,7 @@ async function sendMail(env, { to, subject, text, replyTo }) {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.MAIL_FROM || "Inkasaurus <onboarding@resend.dev>", to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) })
+      body: JSON.stringify({ from: env.MAIL_FROM || "Inkasaurus <orders@inkasaurus.com>", to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) })
     });
     return r.ok;
   } catch (e) { console.error("mail", e); return false; }
