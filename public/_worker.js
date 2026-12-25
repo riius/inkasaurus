@@ -1490,6 +1490,7 @@ async function route(req, env, ctx, url) {
     const gated = await previewGate(req, url);
     if (gated) return gated;
     const h = url.hostname;
+    if (url.pathname === "/logo.svg" || url.pathname === "/favicon.svg") return env.ASSETS.fetch(req);
     if (h !== MAIN_HOST && h !== "www." + MAIN_HOST && h !== "localhost" && h !== "127.0.0.1" && !h.endsWith(".workers.dev")) {
       const own = await env.DB.prepare("SELECT slug FROM shops WHERE domain = ?").bind(h).first();
       if (!own) return new Response("This web address isn’t connected to a store.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
