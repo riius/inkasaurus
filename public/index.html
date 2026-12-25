@@ -604,14 +604,14 @@ const ROWS=[
  ['#d9a800','chart','Coupons','Percent or dollar-off codes with limits, minimums and end dates.',1],
  ['#d9a800','print','Print partner network','Don’t print? Send orders to a print shop on Inkasaurus. They send a price, print and ship, and your order and customer update automatically. Print shops can list themselves to take work from brands.',1],
  ['var(--c)','user','Staff accounts','Invite your team with their own logins. Billing and payouts stay with the owner.',1],
- ['var(--ink)','tag2','Your own domain','Run your store on an address you own, like shop.yourname.com, with the security certificate handled for you.',0],
+ ['var(--ink)','tag2','Your own domain','Run your store on an address you own, like shop.yourname.com, with the security certificate handled for you.',1],
  ['var(--c)','link','Works with what you use','Shopify and Etsy orders in the same queue, books synced to QuickBooks, shipping labels for USPS, UPS and FedEx.',0]];
 $('rows').innerHTML=ROWS.map(r=>`<li class="rowi" style="--pc:${r[0]}"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[r[1]]}</svg></span><h3>${r[2]} <span class="lv ${r[4]?'on':''}">${r[4]?'Live':'Coming soon'}</span></h3><p>${r[3]}</p></li>`).join('');
 
 
 /* ---------- Pricing ---------- */
 const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const SOON=new Set(['domain']);
+const SOON=new Set([]);
 const soonTag=k=>k&&SOON.has(k)?' <em class="soon-t">Soon</em>':'';
 const PLANS=[
  {n:'Starter',f:'For small and new shops',m:79,staff:'3',stores:'1',on:[['Drag-and-drop store builder'],['Card payments, no Inkasaurus fee'],['S&S Activewear catalog and stock'],['Online designer and proofs','designer'],['Order tracking for customers','tracking'],['Coupons and discount codes','coupons'],['Email support']]},
