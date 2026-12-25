@@ -3,7 +3,7 @@
    it falls back to demo mode, which saves accounts only in this browser. */
 (function () {
   const PLANS = { starter: "Starter", growth: "Growth", pro: "Pro" };
-  const EDITABLE = ["name", "kind", "look", "brand_color", "sections", "blanks"];
+  const EDITABLE = ["name", "kind", "look", "brand_color", "sections", "blanks", "contact_email", "policy"];
 
   const slugify = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "my-shop";
   const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));

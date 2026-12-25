@@ -105,6 +105,7 @@ function publicShop(s) {
   return {
     name: s.name, slug: s.slug, kind: s.kind, look: s.look, brand_color: s.brand_color, domain: s.domain_status === "live" ? s.domain : null,
     sections: JSON.parse(s.sections), blanks: JSON.parse(s.blanks),
+    contact_email: s.contact_email || null, policy: s.policy || null,
     plan: s.plan, status: s.status, trial_ends_at: new Date(s.trial_ends_at).toISOString(), created_at: new Date(s.created_at).toISOString()
   };
 }
@@ -115,6 +116,8 @@ function cleanShop(b) {
   if ("look" in b) { if (!LOOKS.includes(b.look)) return { error: "Unknown look." }; out.look = b.look; }
   if ("brand_color" in b) { if (!/^#[0-9a-fA-F]{6}$/.test(b.brand_color || "")) return { error: "Unknown color." }; out.brand_color = b.brand_color.toLowerCase(); }
   if ("sections" in b) { if (!Array.isArray(b.sections) || b.sections.some((x) => !SECTIONS.includes(x))) return { error: "Unknown section." }; out.sections = JSON.stringify([...new Set(b.sections)]); }
+  if ("contact_email" in b) { const e = str(b.contact_email, 120).toLowerCase(); if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)) return { error: "Enter a contact email like orders@yourshop.com, or leave it empty." }; out.contact_email = e || null; }
+  if ("policy" in b) { out.policy = str(b.policy, 2000) || null; }
   if ("blanks" in b) { if (!Array.isArray(b.blanks) || !b.blanks.length || b.blanks.some((x) => !BLANKS.includes(x))) return { error: "Pick at least one shirt color." }; out.blanks = JSON.stringify([...new Set(b.blanks)]); }
   return { data: out };
 }
@@ -667,10 +670,10 @@ async function api(req, env, path, ctx) {
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})$/)) && method === "GET") {
     const shop = await env.DB.prepare("SELECT * FROM shops WHERE slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
-    if (!shopOpen(shop)) return json({ paused: true, shop: { name: shop.name, slug: shop.slug } });
+    if (!shopOpen(shop)) return json({ paused: true, shop: { name: shop.name, slug: shop.slug, contact_email: shop.contact_email || null } });
     const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier, designer FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
     const p = publicShop(shop);
-    return json({ shop: { name: p.name, slug: p.slug, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
+    return json({ shop: { name: p.name, slug: p.slug, contact_email: p.contact_email, policy: p.policy, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
         coupons: !!(await env.DB.prepare("SELECT 1 FROM coupons WHERE shop_id = ? AND active = 1 LIMIT 1").bind(shop.id).first()) }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
   }
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/subscribe$/)) && method === "POST") {
@@ -794,7 +797,7 @@ async function api(req, env, path, ctx) {
   /* ---------- public order tracking (private link per order) ---------- */
   if ((m = path.match(/^\/api\/track\/([A-Za-z0-9_-]{20,40})$/)) && method === "GET") {
     if (await limited(env, "track:" + ip, 300, 60)) return fail("Too many requests. Wait a minute.", 429);
-    const o = await env.DB.prepare(`SELECT o.*, s.name AS shop_name, s.slug, s.brand_color, s.checkout, s.layout, c.name AS customer FROM orders o JOIN shops s ON s.id = o.shop_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?`).bind(m[1]).first();
+    const o = await env.DB.prepare(`SELECT o.*, s.name AS shop_name, s.slug, s.brand_color, s.checkout, s.layout, s.contact_email, s.policy, ow.email AS owner_email, c.name AS customer FROM orders o JOIN shops s ON s.id = o.shop_id JOIN users ow ON ow.id = s.owner_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?`).bind(m[1]).first();
     if (!o) return fail("We couldn’t find that order. Check the link in your email.", 404);
     const { results } = await env.DB.prepare("SELECT product_name, color, sizes, qty, unit_cents, image, blank, mockup_file_id, design FROM order_items WHERE order_id = ?").bind(o.id).all();
     const cfg = checkoutCfg(o);
@@ -807,7 +810,7 @@ async function api(req, env, path, ctx) {
       tracking_number: o.tracking_number, carrier: o.carrier,
       items: results.map((r) => ({ name: r.product_name, color: r.color, sizes: JSON.parse(r.sizes), qty: r.qty, unit_cents: r.unit_cents, image: r.image, blank: r.blank, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null, box: r.design ? (JSON.parse(r.design).box || null) : null })),
       proofs
-    }, shop: { name: o.shop_name, slug: o.slug, color } });
+    }, shop: { name: o.shop_name, slug: o.slug, color, contact_email: o.contact_email || o.owner_email, policy: o.policy || null } });
   }
 
   /* ---------- card payment confirmation (customer returns from Stripe) ---------- */
@@ -1453,9 +1456,33 @@ async function previewGate(req, url) {
   return comingSoon();
 }
 
+// Security headers on every response
+function secure(res, url) {
+  const r = new Response(res.body, res);
+  const h = r.headers;
+  h.set("x-content-type-options", "nosniff");
+  h.set("referrer-policy", /^\/(track|join)/.test(url.pathname) ? "no-referrer" : "strict-origin-when-cross-origin");
+  h.set("x-frame-options", "SAMEORIGIN");
+  h.set("permissions-policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  h.set("cross-origin-opener-policy", "same-origin-allow-popups");
+  if (url.protocol === "https:") h.set("strict-transport-security", "max-age=31536000");
+  const ct = h.get("content-type") || "";
+  if (ct.includes("text/html")) {
+    h.set("content-security-policy", "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://checkout.stripe.com https://connect.stripe.com");
+    if (/^\/(track|join|dashboard|builder|login|signup|reset|onboarding)/.test(url.pathname)) h.set("x-robots-tag", "noindex");
+  }
+  return r;
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    return secure(await route(req, env, ctx, url), url);
+  }
+};
+
+async function route(req, env, ctx, url) {
+  {
     // One main address: send www and the old workers.dev address to inkasaurus.com
     if (url.hostname !== MAIN_HOST && url.hostname !== "localhost" && url.hostname !== "127.0.0.1" && (url.hostname === "www." + MAIN_HOST || url.hostname.endsWith(".workers.dev")) && (req.method === "GET" || req.method === "HEAD")) {
       return Response.redirect("https://" + MAIN_HOST + url.pathname + url.search, 301);
@@ -1489,4 +1516,4 @@ export default {
     }
     return env.ASSETS.fetch(req);
   }
-};
+}

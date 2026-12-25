@@ -88,6 +88,9 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 .missing{min-height:80svh;display:grid;place-items:center;text-align:center;padding:24px}
 @media(max-width:820px){.pd{grid-template-columns:1fr}.pd .pic{position:relative;top:auto}.tiers,.track{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.soldby{color:var(--sub);text-align:center;font-size:12.5px;line-height:1.45}.soldby a{color:inherit}
+.poldlg{max-width:min(520px,calc(100% - 32px));border:0;border-radius:12px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25)}.poldlg::backdrop{background:rgba(0,0,0,.45)}.poldlg h2{margin:0 0 10px}.poldlg p{line-height:1.55}.poldlg .note{color:var(--sub);font-size:14px}
 .paynote{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;width:min(520px,calc(100% - 28px));background:#111;color:#fff;border-radius:14px;padding:14px 14px 14px 18px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 12px 40px rgba(0,0,0,.25);font-size:15px;line-height:1.45}
 .paynote button{background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer;min-width:32px;min-height:32px}
 .opt{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;margin-bottom:6px}
@@ -138,6 +141,7 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 <script src="app/designer.js"></script>
 <script>
 {
+const LEGAL = (window.Inka && Inka.live) || location.hostname !== "localhost" && location.hostname !== "127.0.0.1" ? "https://inkasaurus.com/" : "/";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const C = Inka.CATALOG, money = Inka.money;
@@ -170,7 +174,9 @@ function home() {
   }));
 }
 function render(inner) {
-  $("app").innerHTML = `<a href="#main" style="position:absolute;left:-999px">Skip to content</a><header><div class="wrap"><a class="name" href="${esc(location.pathname + location.search)}">${esc(shop.name)}</a><button class="btn cartbtn" type="button" id="cartb" aria-haspopup="dialog">Cart ${cart.reduce((a, i) => a + i.qty, 0)}</button></div></header><main id="main">${inner}</main><footer><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(shop.name)}</span><span>Powered by <a href="${Inka.live ? "/" : "index.html"}">Inkasaurus</a></span></div></footer>`;
+  $("app").innerHTML = `<a href="#main" style="position:absolute;left:-999px">Skip to content</a><header><div class="wrap"><a class="name" href="${esc(location.pathname + location.search)}">${esc(shop.name)}</a><button class="btn cartbtn" type="button" id="cartb" aria-haspopup="dialog">Cart ${cart.reduce((a, i) => a + i.qty, 0)}</button></div></header><main id="main">${inner}</main><footer><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(shop.name)}${shop.contact_email ? ` · <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}${shop.policy ? ` · <button type="button" class="linkbtn" id="polbtn">Returns &amp; refunds</button>` : ""}</span><span>Store software by <a href="${LEGAL}">Inkasaurus</a> · <a href="${LEGAL}terms">Terms</a> · <a href="${LEGAL}privacy">Privacy</a></span></div></footer>
+  <dialog id="poldlg" class="poldlg" aria-labelledby="polh"><h2 id="polh">Returns &amp; refunds</h2><p>${esc(shop.policy || "").replace(/\n/g, "<br>")}</p><p class="note">Sold by ${esc(shop.name)}. Questions or problems with an order go to the shop${shop.contact_email ? ` at <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}.</p><form method="dialog"><button class="btn">Close</button></form></dialog>`;
+  if ($("polbtn")) $("polbtn").onclick = () => $("poldlg").showModal();
   $("cartb").onclick = () => openCart(false);
 }
 function product(id) {
@@ -291,7 +297,7 @@ function openCart(custom) {
         <div class="f"><label for="cnote">${custom ? "What do you need?" : "Notes for the shop"} <span style="color:var(--sub);font-weight:500">${custom ? "" : "(optional)"}</span></label><textarea id="cnote" maxlength="1000" placeholder="${custom ? "Quantity, colors, where the print goes, when you need it" : "Deadline, names on the back, anything the shop should know"}"></textarea></div>
         <div class="err" id="cerr" role="alert" hidden></div></div>` : ""}
     </form>
-    ${custom ? `<div class="foot"><a class="btn" id="mail" href="#">Email the shop</a><small style="color:var(--sub);text-align:center">Opens your email app with your request filled in.</small></div>` : cart.length ? `<div class="foot"><div class="tots" id="tots">${totalsHtml({ subtotal: total, discount: 0, shipping: 0, tax: 0, total, method: checkoutState.method })}</div><button class="btn" type="submit" form="co" id="send">${shop.cards ? "Continue to payment" : "Send my order"}</button><small style="color:var(--sub);text-align:center">${shop.cards ? "You’ll pay by card on a secure Stripe page." : "No payment now. The shop confirms your order and sends an invoice."}</small></div>` : ""}`;
+    ${custom ? `<div class="foot"><a class="btn" id="mail" href="#">Email the shop</a><small style="color:var(--sub);text-align:center">Opens your email app with your request filled in.</small></div>` : cart.length ? `<div class="foot"><div class="tots" id="tots">${totalsHtml({ subtotal: total, discount: 0, shipping: 0, tax: 0, total, method: checkoutState.method })}</div><button class="btn" type="submit" form="co" id="send">${shop.cards ? "Continue to payment" : "Send my order"}</button><small style="color:var(--sub);text-align:center">${shop.cards ? "You’ll pay by card on a secure Stripe page." : "No payment now. The shop confirms your order and sends an invoice."}</small><small class="soldby">Sold by ${esc(shop.name)}. The shop handles your order, including returns, refunds and any problem with it${shop.contact_email ? `: <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}. <a href="${LEGAL}terms" target="_blank" rel="noopener">Terms</a> · <a href="${LEGAL}privacy" target="_blank" rel="noopener">Privacy</a></small></div>` : ""}`;
   d.classList.add("on"); $("scrim").classList.add("on"); d.setAttribute("aria-hidden", "false");
   $("cx").onclick = closeCart; $("cx").focus();
   d.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { cart.splice(+b.dataset.rm, 1); saveCart(); openCart(false); refreshCount(); }));

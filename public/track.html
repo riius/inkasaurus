@@ -102,6 +102,11 @@ async function load() {
         ${o.tax_cents ? `<div><span>${esc(o.tax_label)}</span><span>${money(o.tax_cents)}</span></div>` : ""}
         <div class="big"><span>Total</span><span>${money(o.total_cents)}</span></div>
         <div><span>${delivery}</span><span>${o.payment === "paid" ? '<span class="pill">Paid</span>' : ""}</span></div></div>
+    </section>
+    <section class="card"><h2>Need help with this order?</h2>
+      <p style="margin:0 0 8px">Your order is from ${esc(s.name)}, and the shop handles it, including returns, refunds and any problem with your items.${s.contact_email ? ` Email them at <a href="mailto:${esc(s.contact_email)}?subject=${encodeURIComponent("Order #" + o.number)}">${esc(s.contact_email)}</a>.` : ""}</p>
+      ${s.policy ? `<details><summary style="cursor:pointer;font-weight:650">Returns &amp; refunds</summary><p style="margin:8px 0 0;white-space:pre-line">${esc(s.policy)}</p></details>` : ""}
+      <p class="note" style="margin:10px 0 0;font-size:13px">${esc(s.name)} uses Inkasaurus store software. <a href="https://inkasaurus.com/terms">Terms</a> · <a href="https://inkasaurus.com/privacy">Privacy</a></p>
     </section>`;
   if (o.proofs && o.proofs.length) renderProofs(o, $("proofs"));
 }

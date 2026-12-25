@@ -819,11 +819,24 @@ function settings() {
     <div class="field"><label>Name</label><input value="${esc((user.user_metadata && user.user_metadata.full_name) || "")}" disabled></div>
     <div class="field"><label>Email</label><input value="${esc(user.email)}" disabled></div>
     <a class="btn ghost" href="reset.html?change=1" style="justify-self:start">Change password</a></section>
+    ${role === "staff" ? "" : `<section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Customer contact and returns</h2>
+    <p class="note" style="margin:0">Customers buy from you, so problems with an order come to you. This shows in your store footer, at checkout and on order tracking pages.</p>
+    <div class="err" id="cperr" role="alert" hidden></div>
+    <div class="field"><label for="cpemail">Contact email for customers</label><input id="cpemail" type="email" maxlength="120" placeholder="orders@yourshop.com" value="${esc(shop.contact_email || "")}"></div>
+    <div class="field"><label for="cppol">Returns and refunds policy</label><textarea id="cppol" maxlength="2000" rows="5" placeholder="Custom printed items can’t be returned unless they arrive damaged or misprinted. Email us within 14 days with a photo and we’ll reprint or refund.">${esc(shop.policy || "")}</textarea></div>
+    <button class="btn" type="button" id="cpsave" style="justify-self:start">Save</button></section>`}
     <section class="panel" style="display:grid;gap:8px;max-width:560px"><h2>Help</h2><p class="note" style="margin:0">Questions, bugs or ideas? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and a real person will answer.</p></section>
     <section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Store address</h2>
     <div class="sharebox"><div class="url">${esc(storeLabel())}</div><button class="btn ghost sm" type="button" id="copy">Copy</button></div>
     <div id="domv" style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px"><b>Use your own domain</b><p class="note" style="margin:0">Loading…</p></div></section>`;
   drawDomain();
+  if ($("cpsave")) $("cpsave").onclick = async (e) => {
+    Inka.busy(e.currentTarget, true, "Saving…");
+    const r = await Inka.api.updateShop(shop.id, { contact_email: $("cpemail").value.trim(), policy: $("cppol").value.trim() });
+    Inka.busy($("cpsave"), false);
+    if (r.error) return Inka.showError($("cperr"), r.error.message);
+    $("cperr").hidden = true; shop = { ...shop, ...r.data }; toast("Saved.");
+  };
   $("copy").onclick = async () => { try { await navigator.clipboard.writeText(storeUrl()); toast("Link copied."); } catch (e) { toast(storeUrl()); } };
   $("view").insertAdjacentHTML("beforeend", `<section class="panel" style="display:grid;gap:12px;max-width:560px;border-color:#f1c9c5"><h2>Delete account</h2>
     <p class="note" style="margin:0">${role === "staff" ? `This deletes your login and removes you from the ${esc(shop.name)} team. The shop and its orders stay as they are.</p><p class="note" style="margin:0;display:none">` : ""}This permanently deletes your account, your store, products, orders, customer list and uploaded artwork. It can’t be undone. Your store link stops working right away.</p>

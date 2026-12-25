@@ -237,3 +237,7 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS jobs_partner ON jobs (partner_shop_id, updated_at);
 CREATE INDEX IF NOT EXISTS jobs_brand ON jobs (brand_shop_id, updated_at);
 CREATE INDEX IF NOT EXISTS jobs_order ON jobs (order_id);
+
+-- How customers reach a shop, and its returns policy
+ALTER TABLE shops ADD COLUMN contact_email TEXT;
+ALTER TABLE shops ADD COLUMN policy TEXT;
