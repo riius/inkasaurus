@@ -299,3 +299,61 @@ ALTER TABLE orders ADD COLUMN sms_to TEXT;
 ALTER TABLE shops ADD COLUMN texting INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE shops ADD COLUMN sms_month TEXT;
 ALTER TABLE shops ADD COLUMN sms_count INTEGER NOT NULL DEFAULT 0;
+
+-- Pro: fundraiser team stores, quotes, production calendar, abandoned carts (added December 2026)
+ALTER TABLE team_stores ADD COLUMN fund_mode TEXT;
+ALTER TABLE team_stores ADD COLUMN fund_value REAL;
+ALTER TABLE team_stores ADD COLUMN fund_goal INTEGER;
+CREATE TABLE IF NOT EXISTS quotes (
+  id            TEXT PRIMARY KEY,
+  shop_id       TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  number        INTEGER NOT NULL,
+  token         TEXT NOT NULL UNIQUE,
+  status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('requested', 'draft', 'sent', 'changes', 'approved', 'declined')),
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL,
+  phone         TEXT NOT NULL DEFAULT '',
+  request       TEXT NOT NULL DEFAULT '',
+  pieces        INTEGER,
+  needed_by     INTEGER,
+  art_file_id   TEXT,
+  items         TEXT NOT NULL DEFAULT '[]',
+  discount_cents INTEGER NOT NULL DEFAULT 0,
+  shipping_cents INTEGER NOT NULL DEFAULT 0,
+  tax_rate      REAL NOT NULL DEFAULT 0,
+  note          TEXT NOT NULL DEFAULT '',
+  reply         TEXT NOT NULL DEFAULT '',
+  expires_at    INTEGER,
+  order_id      TEXT,
+  sent_at       INTEGER,
+  answered_at   INTEGER,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (shop_id, number)
+);
+CREATE INDEX IF NOT EXISTS quotes_shop ON quotes (shop_id, updated_at);
+ALTER TABLE orders ADD COLUMN print_date TEXT;
+ALTER TABLE orders ADD COLUMN due_date TEXT;
+ALTER TABLE shops ADD COLUMN day_capacity INTEGER;
+CREATE INDEX IF NOT EXISTS orders_print ON orders (shop_id, print_date);
+CREATE TABLE IF NOT EXISTS carts (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  name        TEXT NOT NULL DEFAULT '',
+  items       TEXT NOT NULL,
+  team        TEXT,
+  token       TEXT NOT NULL UNIQUE,
+  emailed_at  INTEGER,
+  recovered   INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS carts_due ON carts (emailed_at, recovered, updated_at);
+CREATE INDEX IF NOT EXISTS carts_shop ON carts (shop_id, email);
+CREATE TABLE IF NOT EXISTS mail_optout (
+  shop_id     TEXT NOT NULL,
+  email       TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (shop_id, email)
+);

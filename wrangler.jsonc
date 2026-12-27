@@ -20,7 +20,7 @@
     { "pattern": "inkasaurus.com", "custom_domain": true },
     { "pattern": "www.inkasaurus.com", "custom_domain": true }
   ],
-  // Daily at 14:41 UTC (about 9:41am New York): automatic reminders for Pro shops
-  "triggers": { "crons": ["41 14 * * *"] },
+  // Daily at 14:41 UTC (about 9:41am New York): proof and payment reminders. Hourly: abandoned cart emails.
+  "triggers": { "crons": ["41 14 * * *", "17 * * * *"] },
   "observability": { "enabled": true }
 }

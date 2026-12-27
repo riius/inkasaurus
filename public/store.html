@@ -89,9 +89,11 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 @media(max-width:820px){.pd{grid-template-columns:1fr}.pd .pic{position:relative;top:auto}.tiers,.track{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .teamban{background:var(--tb,#e0216f);color:var(--tbon,#fff);padding:34px 0 30px}.teamban h1{margin:0 0 6px;font-size:clamp(28px,4vw,42px);line-height:1.1}.teamban p{margin:0 0 12px;max-width:640px;opacity:.95;line-height:1.5}.tclose{display:inline-block;background:rgba(255,255,255,.18);border-radius:8px;padding:6px 12px;font-weight:650;font-size:14px}.tclose.shut{background:rgba(0,0,0,.25)}
+.fund{background:rgba(255,255,255,.14);border-radius:10px;padding:12px 14px;margin:0 0 12px;max-width:560px}.fundtop{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}.fundtop b{font-size:17px}.fundbar{height:10px;border-radius:6px;background:rgba(0,0,0,.18);margin-top:10px;overflow:hidden}.fundbar i{display:block;height:100%;background:currentColor;border-radius:6px}
 .tcode{max-width:360px;width:100%;text-align:center}.tcode input{width:100%;min-height:46px;border:1px solid #ccc;border-radius:8px;padding:0 14px;font:inherit;text-align:center;letter-spacing:.04em}
 .smsok{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start;font-size:13.5px;color:var(--sub);line-height:1.45;margin:-4px 0 6px}.smsok input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--brand,#e0216f)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.hdr-act{display:flex;gap:10px;align-items:center;margin-left:auto}.quotebtn{background:none;border:1.5px solid var(--line,#ddd);border-radius:8px;min-height:40px;padding:0 14px;font:inherit;font-weight:650;font-size:14.5px;cursor:pointer;color:inherit}.quotebtn:hover{border-color:currentColor}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
 .soldby{color:var(--sub);text-align:center;font-size:12.5px;line-height:1.45}.soldby a{color:inherit}
 .poldlg{max-width:min(520px,calc(100% - 32px));border:0;border-radius:12px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25)}.poldlg::backdrop{background:rgba(0,0,0,.45)}.poldlg h2{margin:0 0 10px}.poldlg p{line-height:1.55}.poldlg .note{color:var(--sub);font-size:14px}
@@ -169,7 +171,7 @@ function home() {
   const L = layout && layout.blocks ? layout : InkaBlocks.defaultLayout(shop);
   const closes = team && team.closes_at ? new Date(team.closes_at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
   const tcol = /^#[0-9a-f]{6}$/i.test((L.theme && L.theme.color) || "") ? L.theme.color : shop.brand_color || "#e0216f", tn = parseInt(tcol.slice(1), 16), tlum = (0.299 * (tn >> 16) + 0.587 * ((tn >> 8) & 255) + 0.114 * (tn & 255)) / 255;
-  const banner = team ? `<section class="teamban" style="--tb:${tcol};--tbon:${tlum > 0.62 ? "#17171b" : "#fff"}"><div class="wrap"><h1>${esc(team.name)}</h1>${team.message ? `<p>${esc(team.message).replace(/\n/g, "<br>")}</p>` : ""}${team.open ? (closes ? `<span class="tclose">Orders close ${esc(closes)}</span>` : "") : `<span class="tclose shut">This store is closed${closes ? ` (closed ${esc(closes)})` : ""}. Contact ${esc(shop.name)} with questions.</span>`}</div></section>` : "";
+  const banner = team ? `<section class="teamban" style="--tb:${tcol};--tbon:${tlum > 0.62 ? "#17171b" : "#fff"}"><div class="wrap"><h1>${esc(team.name)}</h1>${team.message ? `<p>${esc(team.message).replace(/\n/g, "<br>")}</p>` : ""}${team.fund ? (() => { const f = team.fund, pct = f.goal ? Math.min(100, Math.round((f.raised / f.goal) * 100)) : 0; return `<div class="fund"><div class="fundtop"><b>${money(f.raised)} raised${f.goal ? ` of ${money(f.goal)}` : ""}</b><span>${f.mode === "item" ? `${money(f.value)} from every item goes to ${esc(team.name)}` : `${f.value}% of every order goes to ${esc(team.name)}`}</span></div>${f.goal ? `<div class="fundbar" role="progressbar" aria-label="Fundraiser progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>` : ""}</div>`; })() : ""}${team.open ? (closes ? `<span class="tclose">Orders close ${esc(closes)}</span>` : "") : `<span class="tclose shut">This store is closed${closes ? ` (closed ${esc(closes)})` : ""}. Contact ${esc(shop.name)} with questions.</span>`}</div></section>` : "";
   if (team && !team.open) { render(banner); return; }
   // A team store shows only its products (plus bulk pricing, size chart, FAQ and contact), not the shop's homepage banners
   const KEEP = new Set(["products", "bulk", "sizechart", "faq", "contact"]);
@@ -188,10 +190,11 @@ function home() {
   }));
 }
 function render(inner) {
-  $("app").innerHTML = `<a href="#main" style="position:absolute;left:-999px">Skip to content</a><header><div class="wrap"><a class="name" href="${esc(location.pathname + location.search)}">${esc(shop.name)}</a><button class="btn cartbtn" type="button" id="cartb" aria-haspopup="dialog">Cart ${cart.reduce((a, i) => a + i.qty, 0)}</button></div></header><main id="main">${inner}</main><footer><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(shop.name)}${shop.contact_email ? ` · <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}${shop.policy ? ` · <button type="button" class="linkbtn" id="polbtn">Returns &amp; refunds</button>` : ""}</span><span>${shop.white_label ? "" : `Store software by <a href="${LEGAL}">Inkasaurus</a> · `}<a href="${LEGAL}terms">Terms</a> · <a href="${LEGAL}privacy">Privacy</a></span></div></footer>
+  $("app").innerHTML = `<a href="#main" style="position:absolute;left:-999px">Skip to content</a><header><div class="wrap"><a class="name" href="${esc(location.pathname + location.search)}">${esc(shop.name)}</a><div class="hdr-act">${team ? "" : '<button class="quotebtn" type="button" id="quoteb" aria-haspopup="dialog">Get a quote</button>'}<button class="btn cartbtn" type="button" id="cartb" aria-haspopup="dialog">Cart ${cart.reduce((a, i) => a + i.qty, 0)}</button></div></div></header><main id="main">${inner}</main><footer><div class="wrap"><span>© ${new Date().getFullYear()} ${esc(shop.name)}${shop.contact_email ? ` · <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}${shop.policy ? ` · <button type="button" class="linkbtn" id="polbtn">Returns &amp; refunds</button>` : ""}</span><span>${shop.white_label ? "" : `Store software by <a href="${LEGAL}">Inkasaurus</a> · `}<a href="${LEGAL}terms">Terms</a> · <a href="${LEGAL}privacy">Privacy</a></span></div></footer>
   <dialog id="poldlg" class="poldlg" aria-labelledby="polh"><h2 id="polh">Returns &amp; refunds</h2><p>${esc(shop.policy || "").replace(/\n/g, "<br>")}</p><p class="note">Sold by ${esc(shop.name)}. Questions or problems with an order go to the shop${shop.contact_email ? ` at <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}.</p><form method="dialog"><button class="btn">Close</button></form></dialog>`;
   if ($("polbtn")) $("polbtn").onclick = () => $("poldlg").showModal();
   $("cartb").onclick = () => openCart(false);
+  if ($("quoteb")) $("quoteb").onclick = () => openCart(true);
 }
 function product(id) {
   const p = products.find((x) => x.id === id); if (!p) return home();
@@ -285,7 +288,14 @@ function requote() {
     if (msg) { if (!checkoutState.coupon) msg.textContent = ""; else if (r.quote.coupon_error) { msg.textContent = r.quote.coupon_error; msg.style.color = "#b42318"; } else { msg.textContent = `${r.quote.code} applied: you save ${money(r.quote.discount)}.`; msg.style.color = "#0a7a46"; } }
   }, 150);
 }
+function saveCartForLater() {
+  if (!shop.cart_emails || !cart.length || !$("ce")) return;
+  const email = $("ce").value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return;
+  const items = cart.map((i) => { const p = products.find((x) => x.id === i.product_id); return { product_id: i.product_id, name: p ? p.name : "", color: i.color, sizes: i.sizes }; });
+  Inka.api.saveCart(slug, { email, name: $("cn") ? $("cn").value.trim() : "", items, team: teamSlug || null }).catch(() => {});
+}
 function wireCheckout() {
+  if ($("ce")) $("ce").addEventListener("change", saveCartForLater);
   const co = $("co");
   co.addEventListener("change", (e) => { if (e.target.name === "dlv") { checkoutState.method = e.target.value; $("addr").hidden = checkoutState.method !== "ship"; requote(); } });
   if ($("ccgo")) {
@@ -305,19 +315,38 @@ function openCart(custom) {
       ${custom ? "" : cart.length ? cart.map((i, n) => { const p = products.find((x) => x.id === i.product_id); return `<div class="li">${pic(p, i.color, i)}<div><b>${esc(p.name)}${i.design ? ' <span style="font-weight:600;color:var(--sub);font-size:13px">· your design</span>' : ""}</b><small>${esc(Inka.colorOf(p, i.color).name)} · ${Object.entries(i.sizes).map(([k, v]) => `${esc(k)} × ${v}`).join(", ")}</small><button type="button" class="x" data-rm="${n}">Remove</button></div><b>${money(lineTotal(i))}</b></div>`; }).join("") : `<p style="color:var(--sub)">Your cart is empty.</p>`}
       ${custom || cart.length ? `<div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:12px">
         <div class="f"><label for="cn">Your name</label><input id="cn" autocomplete="name" maxlength="80"></div>
-        <div class="f"><label for="ce">Email</label><input id="ce" type="email" autocomplete="email" maxlength="254"></div>
+        <div class="f"><label for="ce">Email</label><input id="ce" type="email" autocomplete="email" maxlength="254"${!custom && shop.cart_emails ? ' aria-describedby="cenote"' : ""}>${!custom && shop.cart_emails ? `<small id="cenote" style="color:var(--sub);font-size:12.5px">If you don’t finish, ${esc(shop.name)} may email you once with a link back to your cart.</small>` : ""}</div>
         <div class="f"><label for="cp">Phone <span style="color:var(--sub);font-weight:500">(optional)</span></label><input id="cp" type="tel" autocomplete="tel" maxlength="40"></div>
         ${shop.texts ? `<label class="smsok"><input type="checkbox" id="csms"> <span>Text me updates about this order at the number above. Message and data rates may apply. Reply STOP to opt out.</span></label>` : ""}
-        ${custom ? "" : deliveryFields()}
+        ${custom ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="f"><label for="cq">How many pieces? <span style="color:var(--sub);font-weight:500">(about)</span></label><input id="cq" inputmode="numeric" maxlength="6"></div><div class="f"><label for="cd">Needed by <span style="color:var(--sub);font-weight:500">(optional)</span></label><input id="cd" type="date"></div></div>
+        <div class="f"><label for="cart">Your artwork <span style="color:var(--sub);font-weight:500">(optional image)</span></label><input id="cart" type="file" accept="image/png,image/jpeg,image/webp"></div>` : deliveryFields()}
         <div class="f"><label for="cnote">${custom ? "What do you need?" : "Notes for the shop"} <span style="color:var(--sub);font-weight:500">${custom ? "" : "(optional)"}</span></label><textarea id="cnote" maxlength="1000" placeholder="${custom ? "Quantity, colors, where the print goes, when you need it" : "Deadline, names on the back, anything the shop should know"}"></textarea></div>
         <div class="err" id="cerr" role="alert" hidden></div></div>` : ""}
     </form>
-    ${custom ? `<div class="foot"><a class="btn" id="mail" href="#">Email the shop</a><small style="color:var(--sub);text-align:center">Opens your email app with your request filled in.</small></div>` : cart.length ? `<div class="foot"><div class="tots" id="tots">${totalsHtml({ subtotal: total, discount: 0, shipping: 0, tax: 0, total, method: checkoutState.method })}</div><button class="btn" type="submit" form="co" id="send">${shop.cards ? "Continue to payment" : "Send my order"}</button><small style="color:var(--sub);text-align:center">${shop.cards ? "You’ll pay by card on a secure Stripe page." : "No payment now. The shop confirms your order and sends an invoice."}</small><small class="soldby">Sold by ${esc(shop.name)}. The shop handles your order, including returns, refunds and any problem with it${shop.contact_email ? `: <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}. <a href="${LEGAL}terms" target="_blank" rel="noopener">Terms</a> · <a href="${LEGAL}privacy" target="_blank" rel="noopener">Privacy</a></small></div>` : ""}`;
+    ${custom ? `<div class="foot"><button class="btn" type="submit" form="co" id="qsend">Send my request</button><small style="color:var(--sub);text-align:center">${esc(shop.name)} will email you a price.</small></div>` : cart.length ? `<div class="foot"><div class="tots" id="tots">${totalsHtml({ subtotal: total, discount: 0, shipping: 0, tax: 0, total, method: checkoutState.method })}</div><button class="btn" type="submit" form="co" id="send">${shop.cards ? "Continue to payment" : "Send my order"}</button><small style="color:var(--sub);text-align:center">${shop.cards ? "You’ll pay by card on a secure Stripe page." : "No payment now. The shop confirms your order and sends an invoice."}</small><small class="soldby">Sold by ${esc(shop.name)}. The shop handles your order, including returns, refunds and any problem with it${shop.contact_email ? `: <a href="mailto:${esc(shop.contact_email)}">${esc(shop.contact_email)}</a>` : ""}. <a href="${LEGAL}terms" target="_blank" rel="noopener">Terms</a> · <a href="${LEGAL}privacy" target="_blank" rel="noopener">Privacy</a></small></div>` : ""}`;
   d.classList.add("on"); $("scrim").classList.add("on"); d.setAttribute("aria-hidden", "false");
   $("cx").onclick = closeCart; $("cx").focus();
   d.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { cart.splice(+b.dataset.rm, 1); saveCart(); openCart(false); refreshCount(); }));
   const err = (m) => { $("cerr").textContent = m; $("cerr").hidden = !m; };
-  if (custom) { $("mail").onclick = (e) => { e.preventDefault(); err("Quote requests by email arrive in the next update. For now, add a product to your cart and use the notes box."); }; return; }
+  if (custom) {
+    const shrink = (file) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); let q = 0.9, d = c.toDataURL("image/webp", q); while (d.length > 1500000 && q > 0.4) { q -= 0.15; d = c.toDataURL("image/webp", q); } URL.revokeObjectURL(im.src); ok(d); }; im.onerror = () => no(new Error("That file isn’t an image we can read. Try a PNG or JPG.")); im.src = URL.createObjectURL(file); });
+    $("co").onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $("cn").value.trim(), email = $("ce").value.trim(), request = $("cnote").value.trim();
+      if (!name) return err("Please enter your name.");
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return err("Please enter a valid email address.");
+      if (request.length < 5) return err("Tell the shop what you need: the item, colors, where the print goes.");
+      err(""); const b = $("qsend"); b.disabled = true; b.textContent = "Sending…";
+      let art_file_id = null;
+      try { const f = $("cart").files[0]; if (f) { const up = await Inka.api.uploadCustomerArt(slug, await shrink(f)); if (up.error) throw new Error(up.error.message); art_file_id = up.id; } }
+      catch (x) { b.disabled = false; b.textContent = "Send my request"; return err(x.message); }
+      const r = await Inka.api.requestQuote(slug, { name, email, phone: $("cp").value.trim(), request, pieces: parseInt($("cq").value, 10) || null, needed_by: $("cd").value ? new Date($("cd").value + "T12:00:00").getTime() : null, art_file_id });
+      if (r.error) { b.disabled = false; b.textContent = "Send my request"; return err(r.error.message); }
+      $("co").innerHTML = `<div style="padding:24px 4px;display:grid;gap:10px"><h3 style="font-size:20px;margin:0">Request sent</h3><p style="margin:0;color:var(--sub)">Thanks, ${esc(name.split(" ")[0])}. ${esc(shop.name)} has your request and will email a price to ${esc(email)}.</p></div>`;
+      b.closest(".foot").innerHTML = '<button class="btn" type="button" id="qdone">Done</button>'; $("qdone").onclick = closeCart;
+    };
+    return;
+  }
   if (!cart.length) return;
   wireCheckout();
   $("co").onsubmit = async (e) => {
@@ -366,6 +395,12 @@ addEventListener("popstate", () => { const m = location.hash.match(/^#p-(.+)$/);
   document.body.classList.toggle("dark", !!(L.theme && L.theme.dark));
   const m = location.hash.match(/^#p-(.+)$/); m ? product(m[1]) : home();
   const qs = new URLSearchParams(location.search), paid = qs.get("paid"), unpaid = qs.get("unpaid");
+  const saved = qs.get("cart");
+  if (saved && /^[A-Za-z0-9_-]{20,40}$/.test(saved)) {
+    history.replaceState({}, "", location.pathname);
+    const c = await Inka.api.getSavedCart(slug, saved);
+    if (c.items) { cart = c.items.filter((i) => products.some((p) => p.id === i.product_id) && Object.values(i.sizes || {}).some((n) => n > 0)).map((i) => ({ product_id: i.product_id, color: i.color, sizes: Object.fromEntries(Object.entries(i.sizes).filter(([, n]) => n > 0)) })); saveCart(); refreshCount(); if (cart.length) openCart(false); }
+  }
   if (paid || unpaid) {
     history.replaceState({}, "", location.pathname + (qs.get("s") ? "?s=" + encodeURIComponent(qs.get("s")) : ""));
     let text = `Your order #${esc(unpaid || "")} is saved, but the card payment wasn’t finished. ${esc(shop.name)} will contact you about paying.`;

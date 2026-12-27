@@ -27,7 +27,7 @@
     return { name: c.name, sub: c.sub, supplier: false, tote: p && p.blank === "tote", colors: c.colors.map((k) => ({ key: k, name: COLOR_NAMES[k], hex: COLOR_HEX[k], img: "img/" + c.img[k] + ".webp", sizes: c.sizes })) };
   }
   const colorOf = (p, key) => { const sp = spec(p); return sp.colors.find((c) => c.key === key) || sp.colors[0]; };
-  const money = (c) => "$" + (c / 100).toFixed(2).replace(/\.00$/, "");
+  const money = (c) => (c < 0 ? "−$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, "");
   const STATUSES = [["new", "New"], ["proof_sent", "Proof sent"], ["approved", "Approved"], ["paid", "Paid"], ["printing", "Printing"], ["shipped", "Shipped"], ["canceled", "Canceled"]];
 
 
@@ -87,11 +87,11 @@
     },
     async getShop(id) { return LS.get("inka_shop_" + id, null); },
     async getRole() { return "owner"; },
-    async reports() { return { error: { message: "Preview only." } }; }, async listTeams() { return { teams: [], pro: true }; }, async saveTeam() { return { error: { message: "Preview only." } }; }, async deleteTeam() { return {}; }, async teamSummary() { return { error: { message: "Preview only." } }; },
+    async reports() { return { error: { message: "Preview only." } }; }, async calendar() { return { error: { message: "Preview only." } }; }, async scheduleOrder() { return { error: { message: "Preview only." } }; }, async setCapacity() { return { error: { message: "Preview only." } }; }, async listQuotes() { return { quotes: [], pro: true }; }, async getQuote() { return { error: { message: "Preview only." } }; }, async saveQuote() { return { error: { message: "Preview only." } }; }, async sendQuote() { return { error: { message: "Preview only." } }; }, async deleteQuote() { return {}; }, async listTeams() { return { teams: [], pro: true }; }, async saveTeam() { return { error: { message: "Preview only." } }; }, async deleteTeam() { return {}; }, async teamSummary() { return { error: { message: "Preview only." } }; },
     async listTasks() { return { tasks: [], pro: true }; }, async addTask() { return { error: { message: "Preview only." } }; }, async updateTask() { return {}; }, async deleteTask() { return {}; }, async members() { return { members: [], me: "", owner: true }; },
     async commissions() { return { error: { message: "Preview only." } }; }, async setRate() { return { error: { message: "Preview only." } }; }, async setRep() { return { error: { message: "Preview only." } }; },
     async texting() { return { pro: true, available: false, on: false, used: 0, limit: 500, owner: true }; }, async setTexting() { return { error: { message: "Preview only." } }; }, async sendText() { return { error: { message: "Preview only." } }; },
- async getReminders() { return { reminders: { proofs: true, proof_days: 2, unpaid: true, unpaid_days: 3 }, pro: true, role: "owner" }; }, async saveReminders() { return { error: { message: "Preview only." } }; }, async payOrder() { return { error: { message: "Preview only." } }; },
+ async getReminders() { return { reminders: { proofs: true, proof_days: 2, unpaid: true, unpaid_days: 3, carts: true }, pro: true, role: "owner" }; }, async saveReminders() { return { error: { message: "Preview only." } }; }, async payOrder() { return { error: { message: "Preview only." } }; },
     async getDomain() { return { demo: true }; }, async setDomain() { return { error: { message: "Preview only." } }; }, async removeDomain() { return {}; },
     async partnerProfile() { return { profile: { on: false, city: "", state: "", methods: [], turnaround: 10, min_qty: 12, about: "" }, methods: { screen: "Screen print", embroidery: "Embroidery", dtf: "DTF", dtg: "DTG" }, demo: true }; },
     async savePartnerProfile() { return { error: { message: "The partner network works on the live site, not in this preview." } }; },
@@ -132,7 +132,7 @@
     async listOrders() { return { orders: this._orders().map((o) => ({ ...o, qty: o.items.reduce((a, i) => a + i.qty, 0) })) }; },
     async getOrder(id) { const o = this._orders().find((x) => x.id === id); return o ? { order: o } : { error: { message: "Order not found." } }; },
     async setTracking() { return { error: { message: "Tracking numbers work on the live site." } }; },
-    async uploadCustomerArt(slug, data) { return { id: uid(), url: data }; },
+    async uploadCustomerArt(slug, data) { return { id: uid(), url: data }; }, async requestQuote() { return { ok: true }; }, async saveCart() { return { ok: false }; }, async getSavedCart() { return { error: { message: "Preview only." } }; },
     async sendProof() { return { error: { message: "Proofs work on the live site, not in this preview." } }; },
     async quote(slug, body) { const st = await this.getStore(slug); let sub = 0; for (const it of body.items || []) { const p = (st.products || []).find((x) => x.id === it.product_id); if (!p) continue; const q = Object.values(it.sizes || {}).reduce((a, n) => a + n, 0); sub += unitPrice(p.price_cents, q) * q; } return { quote: { method: "arrange", subtotal: sub, discount: 0, shipping: 0, tax: 0, total: sub, coupon_error: body.coupon ? "Codes work on the live site." : null } }; },
     async getCheckout() { return { checkout: LS.get("inka_checkout_" + this._sid(), { pickup: false, flat: false, flat_cents: 0, free_over_cents: 0, tax_mode: "none", tax_rate: 0, tax_label: "Sales tax", pickup_note: "" }) }; },
@@ -223,6 +223,14 @@
     async getJob(id) { return call("/api/jobs/" + id); },
     async jobAction(id, body) { return call("/api/jobs/" + id, "PATCH", body); },
     async reports(from, to) { return call(`/api/reports?from=${from}&to=${to}`); },
+    async calendar(from, to) { return call(`/api/calendar?from=${from}&to=${to}`); },
+    async scheduleOrder(id, d) { return call("/api/calendar/order/" + id, "PUT", d); },
+    async setCapacity(capacity) { return call("/api/calendar/settings", "PUT", { capacity }); },
+    async listQuotes() { return call("/api/quotes"); },
+    async getQuote(id) { return call("/api/quotes/" + id); },
+    async saveQuote(id, q) { return call(id ? "/api/quotes/" + id : "/api/quotes", id ? "PUT" : "POST", q); },
+    async sendQuote(id) { return call(`/api/quotes/${id}/send`, "POST", {}); },
+    async deleteQuote(id) { return call("/api/quotes/" + id, "DELETE"); },
     async listTeams() { return call("/api/teams"); },
     async saveTeam(id, t) { return call(id ? "/api/teams/" + id : "/api/teams", id ? "PUT" : "POST", t); },
     async deleteTeam(id) { return call("/api/teams/" + id, "DELETE"); },
@@ -259,6 +267,9 @@
     async sendProof(id, body) { return call("/api/orders/" + id + "/proofs", "POST", body); },
     async setTracking(id, tracking, carrier) { return call("/api/orders/" + id, "PATCH", { tracking, carrier }); },
     async uploadCustomerArt(slug, data) { return call("/api/store/" + encodeURIComponent(slug) + "/upload", "POST", { data }); },
+    async requestQuote(slug, body) { return call("/api/store/" + encodeURIComponent(slug) + "/quote-request", "POST", body); },
+    async saveCart(slug, body) { return call("/api/store/" + encodeURIComponent(slug) + "/cart", "POST", body); },
+    async getSavedCart(slug, token) { return call("/api/store/" + encodeURIComponent(slug) + "/cart/" + token); },
     async quote(slug, body) { return call("/api/store/" + encodeURIComponent(slug) + "/quote", "POST", body); },
     async getCheckout() { return call("/api/checkout"); },
     async saveCheckout(cfg) { return call("/api/checkout", "PUT", cfg); },
