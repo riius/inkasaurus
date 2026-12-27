@@ -37,6 +37,15 @@ jobs:
           esac
           name=$(curl -s -u "$k:" https://api.stripe.com/v1/account | python3 -c "import sys,json;a=json.load(sys.stdin);s=a.get('settings',{}).get('dashboard',{});print(s.get('display_name') or a.get('business_profile',{}).get('name') or a.get('email') or a.get('error',{}).get('message','unknown'))" 2>/dev/null)
           echo "::notice title=Stripe key OK::Secret key in $mode, for the Stripe account: $name"
+          curl -s -u "$k:" "https://api.stripe.com/v1/webhook_endpoints?limit=20" | python3 -c "
+import sys,json
+d=json.load(sys.stdin).get('data') or []
+mine=[w for w in d if 'inkasaurus.com/api/stripe/webhook' in w.get('url','')]
+if not mine: print('::warning title=Stripe webhooks::No webhook in this Stripe mode points to https://inkasaurus.com/api/stripe/webhook yet.')
+for w in mine:
+    ev=w.get('enabled_events',[]); kind='connected accounts' if w.get('connect') else 'your account'
+    print('::notice title=Stripe webhook ('+kind+')::'+w.get('status','')+', events: '+', '.join(ev))
+"
       - name: Check the email key
         if: steps.key.outputs.ready == 'yes'
         env:
