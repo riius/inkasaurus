@@ -1007,7 +1007,6 @@ function settings() {
     <div class="field"><label for="cpemail">Contact email for customers</label><input id="cpemail" type="email" maxlength="120" placeholder="orders@yourshop.com" value="${esc(shop.contact_email || "")}"></div>
     <div class="field"><label for="cppol">Returns and refunds policy</label><textarea id="cppol" maxlength="2000" rows="5" placeholder="Custom printed items can’t be returned unless they arrive damaged or misprinted. Email us within 14 days with a photo and we’ll reprint or refund.">${esc(shop.policy || "")}</textarea></div>
     <button class="btn" type="button" id="cpsave" style="justify-self:start">Save</button></section>`}
-    ${role === "staff" ? "" : `<section class="panel" id="txp" style="display:grid;gap:12px;max-width:560px"><h2>Customer texting</h2><p class="note" style="margin:0">Loading…</p></section>`}
     ${role === "staff" ? "" : `<section class="panel" id="remp" style="display:grid;gap:12px;max-width:560px"><h2>Automatic reminders</h2><p class="note" style="margin:0">Loading…</p></section>`}
     <section class="panel" style="display:grid;gap:8px;max-width:560px"><h2>Help</h2><p class="note" style="margin:0">Questions, bugs or ideas? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and a real person will answer.</p></section>
     <section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Store address</h2>
