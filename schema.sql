@@ -241,3 +241,8 @@ CREATE INDEX IF NOT EXISTS jobs_order ON jobs (order_id);
 -- How customers reach a shop, and its returns policy
 ALTER TABLE shops ADD COLUMN contact_email TEXT;
 ALTER TABLE shops ADD COLUMN policy TEXT;
+
+-- Pro: automatic reminders (added December 2026)
+ALTER TABLE shops ADD COLUMN reminders TEXT;
+ALTER TABLE orders ADD COLUMN reminded_at INTEGER;
+ALTER TABLE proofs ADD COLUMN reminded_at INTEGER;

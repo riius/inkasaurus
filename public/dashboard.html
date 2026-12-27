@@ -27,6 +27,7 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICON = {
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   home: '<path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/>',
   store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v11H4zM9 20v-6h6v6"/>',
   box: '<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/>',
@@ -41,7 +42,7 @@ const ICON = {
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["production", "Production", "print"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["production", "Production", "print"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["reports", "Reports", "chart"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -528,6 +529,66 @@ async function checkoutSettings() {
 }
 
 /* ---------- Coupons ---------- */
+const RANGES = [["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["ytd", "This year"], ["365", "Last 12 months"]];
+let repRange = "30";
+async function reports() {
+  $("view").innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap"><div><h1>Reports</h1><p class="note">Sales from your store. Canceled orders aren’t counted.</p></div>
+    <div style="display:flex;gap:8px;align-items:center"><label for="rrange" class="sr-only">Date range</label><select id="rrange" class="rsel">${RANGES.map(([v, l]) => `<option value="${v}"${v === repRange ? " selected" : ""}>${l}</option>`).join("")}</select><a class="btn ghost sm" id="rcsv" href="#" download>Export orders (CSV)</a></div></div>
+    <div id="rv" style="margin-top:16px"><p class="note">Loading…</p></div>`;
+  const span = () => { const to = Date.now(); if (repRange === "ytd") return [new Date(new Date().getFullYear(), 0, 1).getTime(), to]; return [to - Number(repRange) * 864e5, to]; };
+  const load = async () => {
+    const [from, to] = span();
+    $("rcsv").href = `/api/reports/orders.csv?from=${from}&to=${to}`;
+    const r = await Inka.api.reports(from, to); if (view !== "reports") return;
+    if (r.error) {
+      const pro = /Pro plan/.test(r.error.message);
+      $("rcsv").hidden = pro;
+      $("rv").innerHTML = pro ? `<section class="panel" style="max-width:560px"><h2>Reports are part of Pro</h2><p class="note">See sales by day, product, coupon and customer, and export every order to a spreadsheet.</p>${role === "owner" ? '<button class="btn" type="button" data-go="billing" style="margin-top:6px">See plans</button>' : ""}</section>` : `<div class="err" role="alert">${esc(r.error.message)}</div>`;
+      return;
+    }
+    const money = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+    const t = r.totals, avg = t.orders ? Math.round(t.sales / t.orders) : 0, D = 864e5;
+    const byDay = new Map(r.days.map((d) => [d.day, d])), first = Math.floor(r.from / D) * D, all = [];
+    for (let d = first; d < r.to; d += D) all.push(byDay.get(d) || { day: d, orders: 0, sales: 0 });
+    const max = Math.max(1, ...r.days.map((d) => d.sales));
+    const stat = (n, l) => `<div class="rstat"><b>${n}</b><span>${l}</span></div>`;
+    const table = (head, rows, empty) => rows.length ? `<div class="twrap"><table class="table"><thead><tr>${head.map((h, i) => `<th${i ? ' class="num"' : ""}>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td${i ? ' class="num"' : ""}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : `<p class="note">${empty}</p>`;
+    $("rv").innerHTML = `<div class="rstats">${stat(money(t.sales), "Sales")}${stat(money(t.paid), "Paid by card")}${stat(t.orders, t.orders === 1 ? "Order" : "Orders")}${stat(money(avg), "Average order")}${stat(t.pieces, "Pieces sold")}${stat(t.customers, t.customers === 1 ? "Customer" : "Customers")}</div>
+      <section class="panel" style="margin-top:16px"><h2>Sales by day</h2>
+        ${r.days.length ? `<div class="rbars" role="img" aria-label="Sales by day, highest ${money(max)}">${all.map((d) => `<div class="rbar${d.sales ? "" : " zero"}" style="height:${d.sales ? Math.max(3, Math.round((d.sales / max) * 100)) : 1}%" title="${new Date(d.day).toLocaleDateString(undefined, { timeZone: "UTC", month: "short", day: "numeric" })}: ${money(d.sales)}, ${d.orders} ${d.orders === 1 ? "order" : "orders"}"></div>`).join("")}</div><div class="raxis"><span>${new Date(first).toLocaleDateString(undefined, { timeZone: "UTC", month: "short", day: "numeric" })}</span><span>Today</span></div><p class="note" style="margin:8px 0 0">Best day: ${money(max)}. Point at a bar to see the day.</p>` : '<p class="note">No orders in this range yet.</p>'}
+      </section>
+      <div class="rgrid">
+        <section class="panel"><h2>Top products</h2>${table(["Product", "Pieces", "Sales"], r.products.map((p) => [esc(p.name), p.pieces, money(p.sales)]), "No products sold in this range.")}</section>
+        <section class="panel"><h2>Top customers</h2>${table(["Customer", "Orders", "Spent"], r.customers.map((c) => [`${esc(c.name)}<br><span class="note">${esc(c.email)}</span>`, c.orders, money(c.sales)]), "No customers in this range.")}</section>
+        <section class="panel"><h2>Coupons</h2>${table(["Code", "Orders", "Discount given"], r.coupons.map((c) => [esc(c.code), c.orders, money(c.discount)]), "No coupons used in this range.")}</section>
+        <section class="panel"><h2>Money collected</h2>${table(["", "Amount"], [["Discounts given", "−" + money(t.discounts)], ["Shipping charged", money(t.shipping)], ["Sales tax collected", money(t.tax)]], "")}<p class="note" style="margin:8px 0 0">Sales tax collected is money you owe your state. Keep it aside for your tax filing.</p></section>
+      </div>`;
+  };
+  $("rrange").onchange = () => { repRange = $("rrange").value; load(); };
+  load();
+}
+
+async function drawReminders() {
+  const r = await Inka.api.getReminders(); const el = $("remp"); if (!el) return;
+  if (r.error) { el.innerHTML = `<h2>Automatic reminders</h2><div class="err" role="alert">${esc(r.error.message)}</div>`; return; }
+  const c = r.reminders, days = (id, v) => `<select id="${id}" aria-label="Days to wait">${[1, 2, 3, 5, 7].map((n) => `<option value="${n}"${n === v ? " selected" : ""}>${n} ${n === 1 ? "day" : "days"}</option>`).join("")}</select>`;
+  el.innerHTML = `<h2>Automatic reminders</h2>
+    <p class="note" style="margin:0">We email your customers once, from your shop’s name, so jobs don’t stall. Replies come to you.</p>
+    ${r.pro ? "" : `<p class="note" style="margin:0"><b>Part of the Pro plan.</b> <a href="#" data-go="billing">See plans</a></p>`}
+    <div class="err" id="remerr" role="alert" hidden></div>
+    <label class="remrow"><input type="checkbox" id="remp1"${c.proofs ? " checked" : ""}${r.pro ? "" : " disabled"}> <span>Remind customers about a proof waiting for approval after ${days("remd1", c.proof_days)}</span></label>
+    <label class="remrow"><input type="checkbox" id="remp2"${c.unpaid ? " checked" : ""}${r.pro ? "" : " disabled"}> <span>Remind customers who didn’t finish paying by card after ${days("remd2", c.unpaid_days)}, with a link to pay</span></label>
+    ${r.pro ? '<button class="btn" type="button" id="remsave" style="justify-self:start">Save reminders</button>' : ""}`;
+  if (!r.pro) el.querySelectorAll("select").forEach((x) => (x.disabled = true));
+  if ($("remsave")) $("remsave").onclick = async () => {
+    Inka.busy($("remsave"), true, "Saving…");
+    const x = await Inka.api.saveReminders({ proofs: $("remp1").checked, proof_days: +$("remd1").value, unpaid: $("remp2").checked, unpaid_days: +$("remd2").value });
+    Inka.busy($("remsave"), false);
+    if (x.error) return Inka.showError($("remerr"), x.error.message);
+    $("remerr").hidden = true; toast("Reminders saved.");
+  };
+}
+
 async function coupons() {
   $("view").innerHTML = `<h1>Coupons</h1><p class="note">Discount codes customers enter at checkout.</p><div id="cpv"><p class="note">Loading…</p></div>`;
   const r = await Inka.api.listCoupons(); if (view !== "coupons") return;
@@ -590,7 +651,7 @@ let billState = null, role = "owner";
 const PLAN_INFO = {
   starter: ["For small and new shops", ["3 staff seats", "Every store and selling tool", "Email support"]],
   growth: ["For busy shops with a team", ["10 staff seats", "Your own domain", "Priority email support"]],
-  pro: ["For larger shops and big teams", ["30 staff seats", "Everything in Growth", "Hands-on setup help"]]
+  pro: ["For larger shops and big teams", ["Everything in Growth", "Unlimited staff seats", "No Inkasaurus branding", "Sales reports and automatic reminders"]]
 };
 const dollars = (c) => "$" + Math.round(c / 100).toLocaleString("en-US");
 const longDate = (t) => new Date(t).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" });
@@ -752,7 +813,7 @@ async function team() {
   const row = (m) => `<tr><td>${esc(m.email)}</td><td>${m.status === "active" ? '<span class="pill-ok">Active</span>' : m.status === "invited" ? '<span class="soon">Invited</span>' : '<span class="soon">Invite expired</span>'}</td><td class="hide-s">${m.joined_at ? "Joined " + when(m.joined_at) : "Invited " + when(m.invited_at)}</td>
     <td style="text-align:right;white-space:nowrap">${owner && m.status !== "active" ? `<button type="button" class="btn ghost sm" data-resend="${esc(m.email)}">Resend</button> ` : ""}${owner ? `<button type="button" class="btn ghost sm" data-rm="${m.id}" data-email="${esc(m.email)}">Remove</button>` : m.email === r.me ? `<button type="button" class="btn ghost sm" data-rm="${m.id}" data-self="1">Leave team</button>` : ""}</td></tr>`;
   $("tmv").innerHTML = `${owner ? `<form id="tmf" class="panel" style="display:grid;gap:12px;max-width:720px" novalidate>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h2>Invite someone</h2><span class="note">${r.used} of ${r.seats} seats used on your ${esc(Inka.PLANS[shop.plan] || "Starter")} plan</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap"><h2>Invite someone</h2><span class="note">${r.seats >= 1000 ? `${r.used} ${r.used === 1 ? "person" : "people"}, unlimited seats` : `${r.used} of ${r.seats} seats used`} on your ${esc(Inka.PLANS[shop.plan] || "Starter")} plan</span></div>
       <div class="err" id="tmerr" role="alert" hidden></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="tme" type="email" autocomplete="off" placeholder="name@example.com" aria-label="Email to invite" style="flex:1;min-width:220px;min-height:48px;border-radius:12px;border:1.5px solid var(--line);padding:0 14px;font:inherit" ${free > 0 ? "" : "disabled"}><button class="btn" type="submit" id="tmgo" ${free > 0 ? "" : "disabled"}>Send invite</button></div>
       ${free > 0 ? "" : `<p class="note" style="margin:0">All seats are taken. Remove someone, or move to a bigger plan under <a href="#" data-go="billing">Billing</a>.</p>`}
@@ -825,11 +886,13 @@ function settings() {
     <div class="field"><label for="cpemail">Contact email for customers</label><input id="cpemail" type="email" maxlength="120" placeholder="orders@yourshop.com" value="${esc(shop.contact_email || "")}"></div>
     <div class="field"><label for="cppol">Returns and refunds policy</label><textarea id="cppol" maxlength="2000" rows="5" placeholder="Custom printed items can’t be returned unless they arrive damaged or misprinted. Email us within 14 days with a photo and we’ll reprint or refund.">${esc(shop.policy || "")}</textarea></div>
     <button class="btn" type="button" id="cpsave" style="justify-self:start">Save</button></section>`}
+    ${role === "staff" ? "" : `<section class="panel" id="remp" style="display:grid;gap:12px;max-width:560px"><h2>Automatic reminders</h2><p class="note" style="margin:0">Loading…</p></section>`}
     <section class="panel" style="display:grid;gap:8px;max-width:560px"><h2>Help</h2><p class="note" style="margin:0">Questions, bugs or ideas? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and a real person will answer.</p></section>
     <section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Store address</h2>
     <div class="sharebox"><div class="url">${esc(storeLabel())}</div><button class="btn ghost sm" type="button" id="copy">Copy</button></div>
     <div id="domv" style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px"><b>Use your own domain</b><p class="note" style="margin:0">Loading…</p></div></section>`;
   drawDomain();
+  if ($("remp")) drawReminders();
   if ($("cpsave")) $("cpsave").onclick = async (e) => {
     Inka.busy(e.currentTarget, true, "Saving…");
     const r = await Inka.api.updateShop(shop.id, { contact_email: $("cpemail").value.trim(), policy: $("cppol").value.trim() });
@@ -872,6 +935,7 @@ function go(v) {
   else if (v === "team") team();
   else if (v === "production") production();
   else if (v === "coupons") coupons();
+  else if (v === "reports") reports();
   else if (v === "payments") payments();
   else if (v === "billing") billing();
   else settings();

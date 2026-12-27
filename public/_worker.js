@@ -410,7 +410,7 @@ async function trackProofs(env, orderId) {
 
 
 /* ---------- staff: shop owners invite their team ---------- */
-const PLAN_SEATS = { starter: 3, growth: 10, pro: 30 };
+const PLAN_SEATS = { starter: 3, growth: 10, pro: 1000 }; // pro: unlimited
 const INVITE_DAYS = 14;
 async function shopForUser(env, u) {
   const own = await env.DB.prepare("SELECT * FROM shops WHERE owner_id = ?").bind(u.id).first();
@@ -453,6 +453,41 @@ function hostnameState(ch) {
   const status = ch.status === "active" && ssl.status === "active" ? "live" : ch.status === "active" ? "ssl" : "dns";
   return { status, errors };
 }
+function reminderCfg(shop) {
+  let c = {}; try { c = JSON.parse(shop.reminders || "{}") || {}; } catch {}
+  return { proofs: c.proofs !== false, proof_days: intIn(c.proof_days, 1, 14, 2), unpaid: c.unpaid !== false, unpaid_days: intIn(c.unpaid_days, 1, 14, 3) };
+}
+// Daily job: remind customers about proofs waiting and unpaid card orders (Pro shops). One reminder each.
+async function runReminders(env) {
+  if (!env.RESEND_API_KEY) return { sent: 0 };
+  const t = now(), day = 864e5, origin = "https://" + MAIN_HOST;
+  const { results: shops } = await env.DB.prepare("SELECT s.*, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.plan = 'pro' OR (s.status != 'active' AND s.trial_ends_at > ?)").bind(t).all();
+  let sent = 0;
+  for (const shop of shops) {
+    if (!proOn(shop) || !shopOpen(shop)) continue;
+    const cfg = reminderCfg(shop), from = shopSender(shop);
+    if (cfg.proofs) {
+      const { results } = await env.DB.prepare("SELECT p.id, o.number, o.track_token, c.name, c.email FROM proofs p JOIN orders o ON o.id = p.order_id JOIN customers c ON c.id = o.customer_id WHERE p.shop_id = ? AND p.status = 'pending' AND p.reminded_at IS NULL AND p.created_at < ? AND p.created_at > ? AND o.status != 'canceled' LIMIT 50").bind(shop.id, t - cfg.proof_days * day, t - 30 * day).all();
+      for (const r of results) {
+        await env.DB.prepare("UPDATE proofs SET reminded_at = ? WHERE id = ?").bind(t, r.id).run();
+        if (await sendMail(env, { to: r.email, replyTo: shop.contact_email || shop.owner_email, fromName: from, subject: `Reminder: your proof for order #${r.number} is waiting`,
+          text: `Hi ${r.name.split(" ")[0]},\n\nJust a reminder: ${shop.name} sent you a proof for order #${r.number}, and it’s waiting for your OK. We can’t start printing until you approve it or ask for changes.\n\nSee the proof here:\n${origin}/track/${r.track_token}\n\nQuestions? Reply to this email.\n\n${shop.name}` })) sent++;
+      }
+    }
+    if (cfg.unpaid && shop.payments_on && shop.stripe_account) {
+      const { results } = await env.DB.prepare("SELECT o.id, o.number, o.total_cents, o.track_token, c.name, c.email FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? AND o.payment = 'pending' AND o.status != 'canceled' AND o.reminded_at IS NULL AND o.created_at < ? AND o.created_at > ? LIMIT 50").bind(shop.id, t - cfg.unpaid_days * day, t - 30 * day).all();
+      for (const r of results) {
+        await env.DB.prepare("UPDATE orders SET reminded_at = ? WHERE id = ?").bind(t, r.id).run();
+        if (await sendMail(env, { to: r.email, replyTo: shop.contact_email || shop.owner_email, fromName: from, subject: `Reminder: order #${r.number} is waiting for payment`,
+          text: `Hi ${r.name.split(" ")[0]},\n\nYour order #${r.number} with ${shop.name} (${usd(r.total_cents)}) hasn’t been paid yet, so it’s on hold.\n\nYou can pay by card here:\n${origin}/track/${r.track_token}\n\nIf you’ve changed your mind or already paid another way, just reply to this email.\n\n${shop.name}` })) sent++;
+      }
+    }
+  }
+  return { sent };
+}
+
+// Pro features (also unlocked during the free trial)
+const proOn = (shop) => shop.plan === "pro" || (shop.status !== "active" && Number(shop.trial_ends_at) > Date.now());
 const domainAllowed = (shop) => shop.plan === "growth" || shop.plan === "pro" || (shop.status !== "active" && Number(shop.trial_ends_at) > Date.now());
 
 
@@ -485,13 +520,21 @@ async function jobView(env, j, side) {
 }
 
 /* ---------- email (Resend) ---------- */
-async function sendMail(env, { to, subject, text, replyTo }) {
+// Customer emails show the shop as sender: "Shop via Inkasaurus", or just "Shop" on Pro
+function mailFrom(env, fromName) {
+  const base = env.MAIL_FROM || "Inkasaurus <orders@inkasaurus.com>";
+  if (!fromName) return base;
+  const addr = (base.match(/<([^>]+)>/) || [null, base])[1];
+  return `"${String(fromName).replace(/["<>\r\n]/g, "").slice(0, 80)}" <${addr}>`;
+}
+const shopSender = (shop) => (proOn(shop) ? shop.name : shop.name + " via Inkasaurus");
+async function sendMail(env, { to, subject, text, replyTo, fromName }) {
   if (!env.RESEND_API_KEY || !to) return false;
   try {
-    const r = await fetch("https://api.resend.com/emails", {
+    const r = await fetch((env.RESEND_BASE || "https://api.resend.com") + "/emails", {
       method: "POST",
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.MAIL_FROM || "Inkasaurus <orders@inkasaurus.com>", to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) })
+      body: JSON.stringify({ from: mailFrom(env, fromName), to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) })
     });
     return r.ok;
   } catch (e) { console.error("mail", e); return false; }
@@ -673,7 +716,7 @@ async function api(req, env, path, ctx) {
     if (!shopOpen(shop)) return json({ paused: true, shop: { name: shop.name, slug: shop.slug, contact_email: shop.contact_email || null } });
     const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier, designer FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
     const p = publicShop(shop);
-    return json({ shop: { name: p.name, slug: p.slug, contact_email: p.contact_email, policy: p.policy, look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
+    return json({ shop: { name: p.name, slug: p.slug, contact_email: p.contact_email, policy: p.policy, white_label: proOn(shop), look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
         coupons: !!(await env.DB.prepare("SELECT 1 FROM coupons WHERE shop_id = ? AND active = 1 LIMIT 1").bind(shop.id).first()) }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
   }
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/subscribe$/)) && method === "POST") {
@@ -698,7 +741,7 @@ async function api(req, env, path, ctx) {
 
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/orders$/)) && method === "POST") {
     if (await limited(env, "order:" + ip, 20, 60)) return fail("Too many orders from this network. Try again in an hour.", 429);
-    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.stripe_account, s.payments_on, s.status, s.trial_ends_at, s.checkout, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
+    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.plan, s.stripe_account, s.payments_on, s.status, s.trial_ends_at, s.checkout, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
     if (!shopOpen(shop)) return fail("This store isn’t taking orders right now.", 403);
     const b = await readJson(req); if (!b) return fail("Bad request.");
@@ -760,7 +803,7 @@ async function api(req, env, path, ctx) {
     later(Promise.all([
       sendMail(env, { to: shop.owner_email, replyTo: email, subject: `New order #${number} from ${name} (${usd(q.total)})`,
         text: `You have a new order on ${shop.name}.\n\nOrder #${number}\nCustomer: ${name} <${email}>${phone ? "\nPhone: " + phone : ""}\n${delivery}\n\n${lines}\n\n${totalsText(qq, cfg)}${notes ? "\n\nNotes from the customer:\n" + notes : ""}\n\nOpen it in your dashboard: ${origin}/dashboard` }),
-      sendMail(env, { to: email, replyTo: shop.owner_email, subject: `We got your order #${number} from ${shop.name}`,
+      sendMail(env, { to: email, replyTo: shop.owner_email, fromName: shopSender(shop), subject: `We got your order #${number} from ${shop.name}`,
         text: `Hi ${name},\n\nThanks for your order with ${shop.name}. Here's what you sent:\n\n${lines}\n\n${totalsText(qq, cfg)}\n${delivery}\n\nTrack your order and approve proofs here:\n${trackUrl}\n\n${checkout_url ? "If you didn't finish paying by card, " + shop.name + " will follow up." : "No payment has been taken. " + shop.name + " will contact you to confirm the details and send an invoice."}\n\nQuestions? Just reply to this email.` })
     ]));
     return json({ order: { number, total_cents: q.total, track_url: trackUrl }, checkout_url, payment_note });
@@ -797,8 +840,13 @@ async function api(req, env, path, ctx) {
   /* ---------- public order tracking (private link per order) ---------- */
   if ((m = path.match(/^\/api\/track\/([A-Za-z0-9_-]{20,40})$/)) && method === "GET") {
     if (await limited(env, "track:" + ip, 300, 60)) return fail("Too many requests. Wait a minute.", 429);
-    const o = await env.DB.prepare(`SELECT o.*, s.name AS shop_name, s.slug, s.brand_color, s.checkout, s.layout, s.contact_email, s.policy, ow.email AS owner_email, c.name AS customer FROM orders o JOIN shops s ON s.id = o.shop_id JOIN users ow ON ow.id = s.owner_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?`).bind(m[1]).first();
+    const o = await env.DB.prepare(`SELECT o.*, s.name AS shop_name, s.slug, s.brand_color, s.checkout, s.layout, s.contact_email, s.policy, s.plan AS shop_plan, s.status AS shop_status, s.trial_ends_at AS shop_trial, (s.payments_on AND s.stripe_account IS NOT NULL) AS shop_pay, ow.email AS owner_email, c.name AS customer FROM orders o JOIN shops s ON s.id = o.shop_id JOIN users ow ON ow.id = s.owner_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?`).bind(m[1]).first();
     if (!o) return fail("We couldn’t find that order. Check the link in your email.", 404);
+    const back = str(new URL(req.url).searchParams.get("paid"), 200);
+    if (back && back === o.stripe_session && o.payment !== "paid" && env.STRIPE_SECRET_KEY) {
+      const acct = await env.DB.prepare("SELECT stripe_account FROM shops WHERE id = ?").bind(o.shop_id).first();
+      try { const sess = await stripe(env, "GET", "/v1/checkout/sessions/" + back, null, acct && acct.stripe_account); if (sess.payment_status === "paid") { await markPaid(env, back); o.payment = "paid"; } } catch (e) { console.error("confirm", e.message); }
+    }
     const { results } = await env.DB.prepare("SELECT product_name, color, sizes, qty, unit_cents, image, blank, mockup_file_id, design FROM order_items WHERE order_id = ?").bind(o.id).all();
     const cfg = checkoutCfg(o);
     let color = o.brand_color; try { const L = JSON.parse(o.layout || "{}"); if (L.theme && /^#[0-9a-f]{6}$/i.test(L.theme.color)) color = L.theme.color; } catch (e) {}
@@ -810,7 +858,74 @@ async function api(req, env, path, ctx) {
       tracking_number: o.tracking_number, carrier: o.carrier,
       items: results.map((r) => ({ name: r.product_name, color: r.color, sizes: JSON.parse(r.sizes), qty: r.qty, unit_cents: r.unit_cents, image: r.image, blank: r.blank, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null, box: r.design ? (JSON.parse(r.design).box || null) : null })),
       proofs
-    }, shop: { name: o.shop_name, slug: o.slug, color, contact_email: o.contact_email || o.owner_email, policy: o.policy || null } });
+    }, can_pay: o.payment === "pending" && o.status !== "canceled" && !!o.shop_pay, shop: { name: o.shop_name, slug: o.slug, color, white_label: proOn({ plan: o.shop_plan, status: o.shop_status, trial_ends_at: o.shop_trial }), contact_email: o.contact_email || o.owner_email, policy: o.policy || null } });
+  }
+
+  /* ---------- customer pays later from their tracking page ---------- */
+  if ((m = path.match(/^\/api\/track\/([A-Za-z0-9_-]{16,64})\/pay$/)) && method === "POST") {
+    if (await limited(env, "pay:" + (req.headers.get("cf-connecting-ip") || "local"), 20, 60)) return fail("Too many tries. Try again in a few minutes.", 429);
+    const o = await env.DB.prepare("SELECT o.id, o.number, o.total_cents, o.payment, o.status, o.track_token, c.email, s.id AS sid, s.name AS shop_name, s.stripe_account, s.payments_on, s.status AS shop_status, s.trial_ends_at FROM orders o JOIN shops s ON s.id = o.shop_id JOIN customers c ON c.id = o.customer_id WHERE o.track_token = ?").bind(m[1]).first();
+    if (!o) return fail("We couldn’t find that order.", 404);
+    if (o.payment === "paid") return fail("This order is already paid.");
+    if (o.status === "canceled") return fail("This order was canceled.");
+    if (!o.payments_on || !o.stripe_account || !env.STRIPE_SECRET_KEY) return fail("This shop isn’t taking card payments right now. Contact the shop to pay.");
+    const origin = new URL(req.url).origin;
+    try {
+      const sess = await stripe(env, "POST", "/v1/checkout/sessions", {
+        mode: "payment", customer_email: o.email, client_reference_id: o.id, metadata: { order_id: o.id, shop_id: o.sid },
+        line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: o.total_cents, product_data: { name: `Order #${o.number} from ${o.shop_name}` } } }],
+        success_url: `${origin}/track/${o.track_token}?paid={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/track/${o.track_token}`
+      }, o.stripe_account);
+      await env.DB.prepare("UPDATE orders SET payment = 'pending', stripe_session = ?, updated_at = ? WHERE id = ?").bind(sess.id, now(), o.id).run();
+      return json({ url: sess.url });
+    } catch (e) { console.error("repay", e.message); return fail("Card payment isn’t available right now. Try again soon, or contact the shop.", 502); }
+  }
+
+  /* ---------- Pro: sales reports ---------- */
+  if ((path === "/api/reports" || path === "/api/reports/orders.csv") && method === "GET") {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sf = await shopForUser(env, u), shop = sf.shop;
+    if (!shop) return fail("Set up your store first.", 404);
+    if (!proOn(shop)) return fail("Sales reports are part of the Pro plan.", 403);
+    const sp = new URL(req.url).searchParams, day = 864e5;
+    let to = Number(sp.get("to")) || now(), from = Number(sp.get("from")) || to - 30 * day;
+    if (!(from < to) || to - from > 3 * 366 * day) return fail("Pick a date range of up to three years.");
+    const where = "o.shop_id = ? AND o.created_at >= ? AND o.created_at < ? AND o.status != 'canceled'";
+    if (path.endsWith(".csv")) {
+      const { results } = await env.DB.prepare(`SELECT o.number, o.created_at, o.status, o.payment, o.subtotal_cents, o.discount_cents, o.shipping_cents, o.tax_cents, o.total_cents, o.coupon_code, o.ship_method, c.name, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS pieces FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? AND o.created_at >= ? AND o.created_at < ? ORDER BY o.number`).bind(shop.id, from, to).all();
+      const cell = (v) => { let t = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+      const money = (c) => (c == null ? "" : (c / 100).toFixed(2));
+      const rows = [["Order", "Date", "Customer", "Email", "Status", "Payment", "Pieces", "Subtotal", "Discount", "Shipping", "Tax", "Total", "Coupon", "Delivery"]]
+        .concat(results.map((r) => [r.number, new Date(r.created_at).toISOString().slice(0, 10), r.name, r.email, r.status, r.payment, r.pieces, money(r.subtotal_cents ?? r.total_cents), money(r.discount_cents), money(r.shipping_cents), money(r.tax_cents), money(r.total_cents), r.coupon_code, r.ship_method]));
+      return new Response("\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${shop.slug}-orders.csv"`, "cache-control": "no-store" } });
+    }
+    const b = (q) => env.DB.prepare(q).bind(shop.id, from, to);
+    const [tot, byProduct, byCoupon, top, byDay] = await env.DB.batch([
+      b(`SELECT COUNT(*) AS orders, COALESCE(SUM(o.total_cents),0) AS sales, COALESCE(SUM(CASE WHEN o.payment = 'paid' THEN o.total_cents ELSE 0 END),0) AS paid, COALESCE(SUM(o.discount_cents),0) AS discounts, COALESCE(SUM(o.shipping_cents),0) AS shipping, COALESCE(SUM(o.tax_cents),0) AS tax, COUNT(DISTINCT o.customer_id) AS customers, (SELECT COALESCE(SUM(i.qty),0) FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${where}) AS pieces FROM orders o WHERE ${where}`).bind(shop.id, from, to, shop.id, from, to),
+      b(`SELECT i.product_name AS name, SUM(i.qty) AS pieces, SUM(i.qty * i.unit_cents) AS sales, COUNT(DISTINCT o.id) AS orders FROM order_items i JOIN orders o ON o.id = i.order_id WHERE ${where} GROUP BY i.product_name ORDER BY sales DESC LIMIT 20`),
+      b(`SELECT o.coupon_code AS code, COUNT(*) AS orders, SUM(o.discount_cents) AS discount, SUM(o.total_cents) AS sales FROM orders o WHERE ${where} AND o.coupon_code IS NOT NULL GROUP BY o.coupon_code ORDER BY orders DESC LIMIT 20`),
+      b(`SELECT c.name, c.email, COUNT(*) AS orders, SUM(o.total_cents) AS sales FROM orders o JOIN customers c ON c.id = o.customer_id WHERE ${where} GROUP BY o.customer_id ORDER BY sales DESC LIMIT 10`),
+      b(`SELECT CAST(o.created_at / 86400000 AS INTEGER) AS d, COUNT(*) AS orders, SUM(o.total_cents) AS sales FROM orders o WHERE ${where} GROUP BY d ORDER BY d`)
+    ]);
+    return json({ from, to, totals: tot.results[0], products: byProduct.results, coupons: byCoupon.results, customers: top.results, days: byDay.results.map((r) => ({ day: r.d * day, orders: r.orders, sales: r.sales })) });
+  }
+
+  /* ---------- Pro: automatic reminder settings ---------- */
+  if (path === "/api/reminders" && (method === "GET" || method === "PUT")) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sf = await shopForUser(env, u), shop = sf.shop;
+    if (!shop) return fail("Set up your store first.", 404);
+    if (method === "PUT") {
+      if (sf.role !== "owner") return ownerOnly();
+      if (!proOn(shop)) return fail("Automatic reminders are part of the Pro plan.", 403);
+      const b = (await readJson(req)) || {};
+      const cfg = { proofs: !!b.proofs, proof_days: intIn(b.proof_days, 1, 14, 2), unpaid: !!b.unpaid, unpaid_days: intIn(b.unpaid_days, 1, 14, 3) };
+      await env.DB.prepare("UPDATE shops SET reminders = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(cfg), now(), shop.id).run();
+      return json({ reminders: cfg, pro: true });
+    }
+    return json({ reminders: reminderCfg(shop), pro: proOn(shop), role: sf.role });
   }
 
   /* ---------- card payment confirmation (customer returns from Stripe) ---------- */
@@ -1169,8 +1284,8 @@ async function api(req, env, path, ctx) {
             env.DB.prepare("UPDATE orders SET status = 'shipped', tracking_number = COALESCE(?, tracking_number), carrier = COALESCE(?, carrier), updated_at = ? WHERE id = ?").bind(tn || null, tn ? carrier : null, t, o.id)]);
           notify(`Your order #${o.number} shipped`, `${shop.name} shipped your order #${o.number}.${tn ? `\n\nTracking (${carrier.toUpperCase()}): ${tn}` : ""} Your customer was emailed their tracking page.`);
           if (o.status !== "shipped") {
-            const brand = await env.DB.prepare("SELECT s.name, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(j.brand_shop_id).first();
-            later(sendMail(env, { to: o.cemail, replyTo: brand.email, subject: `Your order #${o.number} from ${brand.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${brand.name} is on its way.${tn ? `\n\nTracking number (${carrier.toUpperCase()}): ${tn}` : ""}${o.track_token ? `\n\nFollow your order here:\n${origin}/track/${o.track_token}` : ""}\n\nQuestions? Just reply to this email.` }));
+            const brand = await env.DB.prepare("SELECT s.name, s.plan, s.status, s.trial_ends_at, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(j.brand_shop_id).first();
+            later(sendMail(env, { to: o.cemail, replyTo: brand.email, fromName: shopSender(brand), subject: `Your order #${o.number} from ${brand.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${brand.name} is on its way.${tn ? `\n\nTracking number (${carrier.toUpperCase()}): ${tn}` : ""}${o.track_token ? `\n\nFollow your order here:\n${origin}/track/${o.track_token}` : ""}\n\nQuestions? Just reply to this email.` }));
           }
         }
         const nj = await env.DB.prepare("SELECT * FROM jobs WHERE id = ?").bind(j.id).first();
@@ -1340,7 +1455,7 @@ async function api(req, env, path, ctx) {
         env.DB.prepare("UPDATE orders SET status = 'proof_sent', updated_at = ? WHERE id = ? AND status IN ('new', 'proof_sent', 'approved')").bind(now(), o.id)
       ]);
       const trackUrl = o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : "";
-      later(sendMail(env, { to: o.email, replyTo: u.email, subject: `Your proof for order #${o.number} from ${shop.name} is ready`,
+      later(sendMail(env, { to: o.email, replyTo: u.email, fromName: shopSender(shop), subject: `Your proof for order #${o.number} from ${shop.name} is ready`,
         text: `Hi ${o.customer},\n\n${shop.name} sent a proof for order #${o.number}. Take a look and approve it, or ask for changes:\n${trackUrl}${b.note ? "\n\nNote from the shop:\n" + str(b.note, 1000) : ""}\n\nNothing prints until you approve.` }));
       return json({ ok: true });
     }
@@ -1361,7 +1476,7 @@ async function api(req, env, path, ctx) {
           await env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").bind(b.status, now(), o.id).run();
           o.status = b.status;
           const trackUrl = o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : "";
-          if (b.status === "shipped" && was !== "shipped") later(sendMail(env, { to: o.email, replyTo: u.email, subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.${o.tracking_number ? `\n\nTracking number (${(o.carrier || "").toUpperCase()}): ${o.tracking_number}` : ""}${trackUrl ? `\n\nFollow your order here:\n${trackUrl}` : ""}\n\nQuestions? Just reply to this email.` }));
+          if (b.status === "shipped" && was !== "shipped") later(sendMail(env, { to: o.email, replyTo: u.email, fromName: shopSender(shop), subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.${o.tracking_number ? `\n\nTracking number (${(o.carrier || "").toUpperCase()}): ${o.tracking_number}` : ""}${trackUrl ? `\n\nFollow your order here:\n${trackUrl}` : ""}\n\nQuestions? Just reply to this email.` }));
         }
       }
       const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, unit_cents, art_file_id, image, design, mockup_file_id FROM order_items WHERE order_id = ?").bind(o.id).all();
@@ -1478,6 +1593,9 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     return secure(await route(req, env, ctx, url), url);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env).then((r) => console.log("reminders sent", r.sent)).catch((e) => console.error("reminders", e)));
   }
 };
 

@@ -611,19 +611,19 @@ $('rows').innerHTML=ROWS.map(r=>`<li class="rowi" style="--pc:${r[0]}"><span cla
 
 /* ---------- Pricing ---------- */
 const ck='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const SOON=new Set([]);
+const SOON=new Set(['stores']);
 const soonTag=k=>k&&SOON.has(k)?' <em class="soon-t">Soon</em>':'';
 const PLANS=[
  {n:'Starter',f:'For small and new shops',m:79,staff:'3',stores:'1',on:[['Drag-and-drop store builder'],['Card payments, no Inkasaurus fee'],['S&S Activewear catalog and stock'],['Online designer and proofs','designer'],['Order tracking for customers','tracking'],['Coupons and discount codes','coupons'],['Email support']]},
  {n:'Growth',f:'For busy shops with a team',m:149,hot:1,staff:'10',stores:'1',on:[['Everything in Starter'],['Your own domain','domain'],['10 staff seats','staff'],['Priority email support']]},
- {n:'Pro',f:'For larger shops and big teams',m:249,staff:'30',stores:'1',on:[['Everything in Growth'],['30 staff seats','staff'],['Hands-on setup help from our team']]}
+ {n:'Pro',f:'For larger shops and big teams',m:249,staff:'Unlimited',stores:'1',on:[['Everything in Growth'],['Unlimited staff seats','staff'],['No Inkasaurus branding on your store and emails'],['Sales reports and order export'],['Automatic proof and payment reminders'],['Separate stores for teams and events','stores']]}
 ];
 let yearly=false;
 function drawPlans(){$('plans').innerHTML=PLANS.map(p=>{const v=yearly?Math.round(p.m*10/12):p.m;return `<article class="plan${p.hot?' hot':''}">${p.hot?'<span class="badge">Most popular</span>':''}<div><h3>${p.n}</h3><p class="for">${p.f}</p></div><div class="price"><b>$${v}</b><span>/month</span><small>${yearly?`$${p.m*10} billed yearly`:'Billed monthly'}</small></div><div class="keys"><div><b>${p.staff}</b><span>staff seats${soonTag('staff')}</span></div><div><b>Unlimited</b><span>products and orders</span></div></div><ul>${p.on.map(([x,k])=>`<li>${ck}<span>${x}${soonTag(k)}</span></li>`).join('')}</ul><a class="btn" href="signup.html?plan=${p.n.toLowerCase()}">Start 14-day free trial</a></article>`}).join('')}
 drawPlans();
 $('billing').addEventListener('click',e=>{yearly=!yearly;e.currentTarget.setAttribute('aria-checked',yearly);drawPlans()});
 const Y=ck,N='<span class="no" aria-label="Not included">–</span>';
-const CMP=[['Selling',null],['Drag-and-drop store builder with fonts, textures and motion',Y,Y,Y],['Bulk pricing tables',Y,Y,Y],['Card payments through Stripe, no Inkasaurus fee',Y,Y,Y],['S&S Activewear catalog, colors and stock',Y,Y,Y],['Newsletter sign-ups',Y,Y,Y],['Online designer with mockups','designer',Y,Y,Y],['Coupons and discount codes','coupons',Y,Y,Y],['Running the shop',null],['Unlimited products and orders',Y,Y,Y],['Order board with status emails',Y,Y,Y],['Customer list',Y,Y,Y],['Artwork proofs and approvals','designer',Y,Y,Y],['Order tracking page for customers','tracking',Y,Y,Y],['Staff seats included','staff','3','10','30'],['Branding',null],['Your own domain','domain',N,Y,Y],['Help',null],['Email support',Y,Y,Y],['Priority email support',N,Y,Y],['Hands-on setup help',N,N,Y]];
+const CMP=[['Selling',null],['Drag-and-drop store builder with fonts, textures and motion',Y,Y,Y],['Bulk pricing tables',Y,Y,Y],['Card payments through Stripe, no Inkasaurus fee',Y,Y,Y],['S&S Activewear catalog, colors and stock',Y,Y,Y],['Newsletter sign-ups',Y,Y,Y],['Online designer with mockups','designer',Y,Y,Y],['Coupons and discount codes','coupons',Y,Y,Y],['Running the shop',null],['Unlimited products and orders',Y,Y,Y],['Order board with status emails',Y,Y,Y],['Customer list',Y,Y,Y],['Artwork proofs and approvals','designer',Y,Y,Y],['Order tracking page for customers','tracking',Y,Y,Y],['Staff seats included','staff','3','10','Unlimited'],['Sales reports and order export',N,N,Y],['Automatic proof and payment reminders',N,N,Y],['Separate stores for teams and events','stores',N,N,Y],['Branding',null],['Your own domain','domain',N,Y,Y],['No Inkasaurus branding',N,N,Y],['Help',null],['Email support',Y,Y,Y],['Priority email support',N,Y,Y]];
 const cmpRow=r=>{const k=typeof r[1]==='string'&&r.length===5?r[1]:null;const v=k?r.slice(2):r.slice(1);return `<tr><td>${r[0]}${soonTag(k)}</td><td>${v[0]}</td><td>${v[1]}</td><td>${v[2]}</td></tr>`};
 $('cmpbody').innerHTML=CMP.map(r=>r[1]===null?`<tr class="grp"><td colspan="4">${r[0]}</td></tr>`:cmpRow(r)).join('');
 

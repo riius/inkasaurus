@@ -52,12 +52,13 @@ h2{font-size:20px;font-weight:800;margin-bottom:12px}
 .err{background:#fdecea;color:#8f1d12;border-radius:10px;padding:10px 12px;font-size:14.5px}
 footer{color:var(--sub);font-size:13px;text-align:center;padding-bottom:32px}
 @media (max-width:600px){.steps{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px}.li{grid-template-columns:60px 1fr}.li>b{grid-column:2}.pic{width:60px;height:60px}}
+.paynow{margin-top:14px;padding:14px;border:1px solid #f1c27d;background:#fff8ec;border-radius:10px}
 </style>
 </head>
 <body>
 <header><div class="wrap"><b id="sname">Your order</b><a id="back" href="/" hidden>Visit the store</a></div></header>
 <main class="wrap" id="app" aria-live="polite"><div class="card"><p class="note">Loading your order…</p></div></main>
-<footer>Powered by Inkasaurus</footer>
+<footer id="pby">Powered by Inkasaurus</footer>
 <script src="app/app.js"></script>
 <script>
 {
@@ -78,9 +79,12 @@ function itemPic(it) {
 }
 async function load() {
   if (!token) { $("app").innerHTML = `<div class="card"><h1>Order not found</h1><p class="lead">Open the link from your order email.</p></div>`; return; }
-  const r = await fetch("/api/track/" + token).then((x) => x.json()).catch(() => ({ error: { message: "We couldn’t load your order. Check your connection and refresh." } }));
+  const back = new URLSearchParams(location.search).get("paid");
+  if (back) history.replaceState(null, "", location.pathname);
+  const r = await fetch("/api/track/" + token + (back ? "?paid=" + encodeURIComponent(back) : "")).then((x) => x.json()).catch(() => ({ error: { message: "We couldn’t load your order. Check your connection and refresh." } }));
   if (r.error) { $("app").innerHTML = `<div class="card"><h1>Order not found</h1><p class="lead">${esc(r.error.message)}</p></div>`; return; }
   const o = r.order, s = r.shop;
+  if (s.white_label && document.getElementById("pby")) document.getElementById("pby").hidden = true;
   if (/^#[0-9a-f]{6}$/i.test(s.color)) { document.documentElement.style.setProperty("--b", s.color); document.documentElement.style.setProperty("--on-b", onColor(s.color)); }
   document.title = `Order #${o.number} from ${s.name}`;
   $("sname").textContent = s.name; $("back").href = "/s/" + s.slug; $("back").hidden = false;
@@ -102,13 +106,20 @@ async function load() {
         ${o.tax_cents ? `<div><span>${esc(o.tax_label)}</span><span>${money(o.tax_cents)}</span></div>` : ""}
         <div class="big"><span>Total</span><span>${money(o.total_cents)}</span></div>
         <div><span>${delivery}</span><span>${o.payment === "paid" ? '<span class="pill">Paid</span>' : ""}</span></div></div>
+      ${r.can_pay ? `<div class="paynow"><p style="margin:0 0 10px">This order hasn’t been paid yet, so it’s on hold.</p><div class="err" id="payerr" role="alert" hidden></div><button class="btn" type="button" id="paybtn">Pay ${money(o.total_cents)} by card</button></div>` : ""}
     </section>
     <section class="card"><h2>Need help with this order?</h2>
       <p style="margin:0 0 8px">Your order is from ${esc(s.name)}, and the shop handles it, including returns, refunds and any problem with your items.${s.contact_email ? ` Email them at <a href="mailto:${esc(s.contact_email)}?subject=${encodeURIComponent("Order #" + o.number)}">${esc(s.contact_email)}</a>.` : ""}</p>
       ${s.policy ? `<details><summary style="cursor:pointer;font-weight:650">Returns &amp; refunds</summary><p style="margin:8px 0 0;white-space:pre-line">${esc(s.policy)}</p></details>` : ""}
-      <p class="note" style="margin:10px 0 0;font-size:13px">${esc(s.name)} uses Inkasaurus store software. <a href="https://inkasaurus.com/terms">Terms</a> · <a href="https://inkasaurus.com/privacy">Privacy</a></p>
+      <p class="note" style="margin:10px 0 0;font-size:13px">${s.white_label ? "" : esc(s.name) + " uses Inkasaurus store software. "}<a href="https://inkasaurus.com/terms">Terms</a> · <a href="https://inkasaurus.com/privacy">Privacy</a></p>
     </section>`;
   if (o.proofs && o.proofs.length) renderProofs(o, $("proofs"));
+  if ($("paybtn")) $("paybtn").onclick = async () => {
+    const b = $("paybtn"); b.disabled = true; b.textContent = "Opening secure payment…";
+    const x = await fetch(`/api/track/${token}/pay`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((y) => y.json()).catch(() => ({ error: { message: "We couldn’t reach the payment page. Check your connection and try again." } }));
+    if (x.url) { location.href = x.url; return; }
+    const e = $("payerr"); e.textContent = (x.error && x.error.message) || "Something went wrong."; e.hidden = false; b.disabled = false; b.textContent = "Try again";
+  };
 }
 function renderProofs(o, host) {
   const cur = o.proofs[0], older = o.proofs.slice(1);
