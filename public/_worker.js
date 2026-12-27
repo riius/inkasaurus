@@ -486,6 +486,62 @@ async function runReminders(env) {
   return { sent };
 }
 
+/* ---------- team stores ---------- */
+const teamOpen = (t) => !!t.active && !(t.closes_at && t.closes_at < Date.now());
+function teamView(t, stats) {
+  return { id: t.id, slug: t.slug, name: t.name, message: t.message, products: JSON.parse(t.products || "[]"), closes_at: t.closes_at, code: t.code || "", active: !!t.active, open: teamOpen(t), ...(stats || {}) };
+}
+
+/* ---------- customer texting (Twilio) ---------- */
+const SMS_LIMIT = 500; // texts per shop per month
+const smsReady = (env) => !!(env.TWILIO_SID && env.TWILIO_TOKEN && (env.TWILIO_FROM || env.TWILIO_MSID));
+function normPhone(p) {
+  const d = String(p || "").replace(/\D/g, "");
+  if (d.length === 10 && /^[2-9]/.test(d)) return "+1" + d;
+  if (d.length === 11 && d[0] === "1" && /^[2-9]/.test(d[1])) return "+" + d;
+  return null;
+}
+async function sendText(env, shop, orderId, to, body) {
+  if (!smsReady(env) || !to) return { error: "Texting isn’t set up yet." };
+  const month = new Date().toISOString().slice(0, 7);
+  const row = await env.DB.prepare("SELECT sms_month, sms_count FROM shops WHERE id = ?").bind(shop.id).first();
+  const used = row && row.sms_month === month ? row.sms_count : 0;
+  if (used >= SMS_LIMIT) return { error: `You’ve sent ${SMS_LIMIT} texts this month, the monthly limit. Texting resumes next month.` };
+  const form = new URLSearchParams({ To: to, Body: body.slice(0, 640) });
+  if (env.TWILIO_MSID) form.set("MessagingServiceSid", env.TWILIO_MSID); else form.set("From", env.TWILIO_FROM);
+  let ok = false, status = "failed";
+  try {
+    const r = await fetch(`${env.TWILIO_BASE || "https://api.twilio.com"}/2010-04-01/Accounts/${env.TWILIO_SID}/Messages.json`, {
+      method: "POST", headers: { authorization: "Basic " + btoa(env.TWILIO_SID + ":" + env.TWILIO_TOKEN), "content-type": "application/x-www-form-urlencoded" }, body: form });
+    const d = await r.json().catch(() => ({}));
+    ok = r.ok; status = ok ? (d.status || "sent") : "failed";
+    if (!ok) console.error("twilio", r.status, d.message);
+  } catch (e) { console.error("twilio", e.message); }
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO texts (id, shop_id, order_id, phone, direction, body, status, created_at) VALUES (?, ?, ?, ?, 'out', ?, ?, ?)").bind(crypto.randomUUID(), shop.id, orderId, to, body.slice(0, 640), status, now()),
+    ...(ok ? [env.DB.prepare("UPDATE shops SET sms_count = CASE WHEN sms_month = ? THEN sms_count + 1 ELSE 1 END, sms_month = ? WHERE id = ?").bind(month, month, shop.id)] : [])
+  ]);
+  return ok ? { ok: true } : { error: "The text didn’t go through. Check the phone number and try again." };
+}
+// Automatic texts for an order, when the shop has texting on (Pro) and the customer opted in
+async function textOrder(env, shopId, orderId, msg) {
+  const r = await env.DB.prepare("SELECT o.sms_to, s.id, s.name, s.plan, s.status, s.trial_ends_at, s.texting FROM orders o JOIN shops s ON s.id = o.shop_id WHERE o.id = ? AND s.id = ?").bind(orderId, shopId).first();
+  if (!r || !r.sms_to || !r.texting || !proOn(r) || !smsReady(env)) return;
+  await sendText(env, r, orderId, r.sms_to, `${r.name}: ${msg}`);
+}
+async function twilioSigOk(env, req, params) {
+  const sig = req.headers.get("x-twilio-signature") || "";
+  if (!env.TWILIO_TOKEN || !sig) return false;
+  const url = (env.TWILIO_HOOK_URL || req.url);
+  const data = url + Object.keys(params).sort().map((k) => k + params[k]).join("");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.TWILIO_TOKEN), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)));
+  const mine = btoa(String.fromCharCode(...mac));
+  if (mine.length !== sig.length) return false;
+  let diff = 0; for (let i = 0; i < mine.length; i++) diff |= mine.charCodeAt(i) ^ sig.charCodeAt(i);
+  return diff === 0;
+}
+
 // Pro features (also unlocked during the free trial)
 const proOn = (shop) => shop.plan === "pro" || (shop.status !== "active" && Number(shop.trial_ends_at) > Date.now());
 const domainAllowed = (shop) => shop.plan === "growth" || shop.plan === "pro" || (shop.status !== "active" && Number(shop.trial_ends_at) > Date.now());
@@ -714,9 +770,19 @@ async function api(req, env, path, ctx) {
     const shop = await env.DB.prepare("SELECT * FROM shops WHERE slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
     if (!shopOpen(shop)) return json({ paused: true, shop: { name: shop.name, slug: shop.slug, contact_email: shop.contact_email || null } });
-    const { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier, designer FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
+    const sp = new URL(req.url).searchParams, tslug = str(sp.get("team"), 44);
+    let team = null;
+    if (tslug) {
+      const t = await env.DB.prepare("SELECT * FROM team_stores WHERE shop_id = ? AND slug = ?").bind(shop.id, tslug).first();
+      if (!t || !t.active || !proOn(shop)) return fail("That team store isn’t available. Check the link with whoever sent it.", 404);
+      if (t.code && str(sp.get("code"), 40).toLowerCase() !== t.code.toLowerCase())
+        return json({ shop: { name: shop.name, slug: shop.slug, brand_color: shop.brand_color, look: shop.look, white_label: proOn(shop) }, team: { name: t.name, slug: t.slug, locked: true } });
+      team = t;
+    }
+    let { results } = await env.DB.prepare("SELECT id, name, description, blank, colors, price_cents, art_file_id, supplier, designer FROM products WHERE shop_id = ? AND active = 1 ORDER BY created_at").bind(shop.id).all();
+    if (team) { const ids = new Set(JSON.parse(team.products || "[]")); results = results.filter((r) => ids.has(r.id)); }
     const p = publicShop(shop);
-    return json({ shop: { name: p.name, slug: p.slug, contact_email: p.contact_email, policy: p.policy, white_label: proOn(shop), look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
+    return json({ team: team ? { name: team.name, slug: team.slug, message: team.message, closes_at: team.closes_at, open: teamOpen(team) } : null, shop: { name: p.name, slug: p.slug, contact_email: p.contact_email, policy: p.policy, white_label: proOn(shop), texts: !!(shop.texting && proOn(shop) && smsReady(env)), look: p.look, brand_color: p.brand_color, sections: p.sections, kind: p.kind, cards: !!(shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY), checkout: publicCheckout(checkoutCfg(shop)),
         coupons: !!(await env.DB.prepare("SELECT 1 FROM coupons WHERE shop_id = ? AND active = 1 LIMIT 1").bind(shop.id).first()) }, layout: parseLayout(shop.layout), products: results.map(publicProduct), tiers: TIERS });
   }
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/subscribe$/)) && method === "POST") {
@@ -741,13 +807,27 @@ async function api(req, env, path, ctx) {
 
   if ((m = path.match(/^\/api\/store\/([a-z0-9-]{2,44})\/orders$/)) && method === "POST") {
     if (await limited(env, "order:" + ip, 20, 60)) return fail("Too many orders from this network. Try again in an hour.", 429);
-    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.plan, s.stripe_account, s.payments_on, s.status, s.trial_ends_at, s.checkout, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
+    const shop = await env.DB.prepare("SELECT s.id, s.name, s.slug, s.plan, s.texting, s.stripe_account, s.payments_on, s.status, s.trial_ends_at, s.checkout, u.email AS owner_email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.slug = ?").bind(m[1]).first();
     if (!shop) return fail("We couldn’t find that store.", 404);
     if (!shopOpen(shop)) return fail("This store isn’t taking orders right now.", 403);
     const b = await readJson(req); if (!b) return fail("Bad request.");
     const name = str(b.name, 80), email = str(b.email, 254).toLowerCase(), phone = str(b.phone, 40), notes = str(b.notes, 1000);
     if (!name) return fail("Please enter your name.");
     if (!emailOk(email)) return fail("Please enter a valid email address.");
+    let team = null;
+    if (b.team) {
+      team = await env.DB.prepare("SELECT * FROM team_stores WHERE shop_id = ? AND slug = ?").bind(shop.id, str(b.team, 44)).first();
+      if (!team || !proOn(shop)) return fail("That team store isn’t available.", 404);
+      if (team.code && str(b.code, 40).toLowerCase() !== team.code.toLowerCase()) return fail("Enter the store’s access code.", 403);
+      if (!teamOpen(team)) return fail("This team store is closed, so it isn’t taking orders.", 403);
+      const ids = new Set(JSON.parse(team.products || "[]"));
+      if ((b.items || []).some((x) => !ids.has(x && x.product_id))) return fail("Something in your cart isn’t part of this team store.");
+    }
+    let smsTo = null;
+    if (b.sms) {
+      smsTo = normPhone(phone);
+      if (!smsTo) return fail("Enter a 10-digit US mobile number to get text updates.");
+    }
     const built = await buildItems(env, shop, b.items); if (built.error) return fail(built.error);
     const { items, subtotal } = built;
     const cp = await findCoupon(env, shop.id, b.coupon, subtotal);
@@ -780,6 +860,8 @@ async function api(req, env, path, ctx) {
         break;
       } catch (e) { if (i === 2) throw e; }
     }
+    const textsOn = !!(smsTo && shop.texting && proOn(shop) && smsReady(env));
+    if (team || textsOn) await env.DB.prepare("UPDATE orders SET team_store_id = ?, sms_to = ? WHERE id = ?").bind(team ? team.id : null, textsOn ? smsTo : null, orderId).run();
     const origin = new URL(req.url).origin, trackUrl = `${origin}/track/${track}`;
     let checkout_url = null, payment_note = null;
     if (shop.payments_on && shop.stripe_account && env.STRIPE_SECRET_KEY) {
@@ -791,7 +873,7 @@ async function api(req, env, path, ctx) {
         if (q.discount) { const sc = await stripe(env, "POST", "/v1/coupons", { amount_off: q.discount, currency: "usd", duration: "once", name: cp.coupon.code, max_redemptions: 1 }, shop.stripe_account); discounts = [{ coupon: sc.id }]; }
         const sess = await stripe(env, "POST", "/v1/checkout/sessions", {
           mode: "payment", customer_email: email, client_reference_id: orderId, metadata: { order_id: orderId, shop_id: shop.id }, line_items, ...(discounts ? { discounts } : {}),
-          success_url: `${origin}/s/${shop.slug}?paid={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/s/${shop.slug}?unpaid=${number}`
+          success_url: `${origin}/s/${shop.slug}${team ? "/" + team.slug : ""}?paid={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/s/${shop.slug}${team ? "/" + team.slug : ""}?unpaid=${number}`
         }, shop.stripe_account);
         await env.DB.prepare("UPDATE orders SET payment = 'pending', stripe_session = ? WHERE id = ?").bind(sess.id, orderId).run();
         checkout_url = sess.url;
@@ -806,6 +888,7 @@ async function api(req, env, path, ctx) {
       sendMail(env, { to: email, replyTo: shop.owner_email, fromName: shopSender(shop), subject: `We got your order #${number} from ${shop.name}`,
         text: `Hi ${name},\n\nThanks for your order with ${shop.name}. Here's what you sent:\n\n${lines}\n\n${totalsText(qq, cfg)}\n${delivery}\n\nTrack your order and approve proofs here:\n${trackUrl}\n\n${checkout_url ? "If you didn't finish paying by card, " + shop.name + " will follow up." : "No payment has been taken. " + shop.name + " will contact you to confirm the details and send an invoice."}\n\nQuestions? Just reply to this email.` })
     ]));
+    if (textsOn) later(textOrder(env, shop.id, orderId, `Thanks for your order #${number}. We’ll text you when there’s news. Track it: ${trackUrl} Reply STOP to opt out.`));
     return json({ order: { number, total_cents: q.total, track_url: trackUrl }, checkout_url, payment_note });
   }
 
@@ -1177,6 +1260,10 @@ async function api(req, env, path, ctx) {
       env.DB.prepare("DELETE FROM products WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM supplier_accounts WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM coupons WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM team_stores WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM tasks WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM commission_rates WHERE shop_id = ?").bind(shop.id),
+      env.DB.prepare("DELETE FROM texts WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM proofs WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM shop_members WHERE shop_id = ?").bind(shop.id),
       env.DB.prepare("DELETE FROM jobs WHERE brand_shop_id = ? OR partner_shop_id = ?").bind(shop.id, shop.id),
@@ -1285,6 +1372,7 @@ async function api(req, env, path, ctx) {
           notify(`Your order #${o.number} shipped`, `${shop.name} shipped your order #${o.number}.${tn ? `\n\nTracking (${carrier.toUpperCase()}): ${tn}` : ""} Your customer was emailed their tracking page.`);
           if (o.status !== "shipped") {
             const brand = await env.DB.prepare("SELECT s.name, s.plan, s.status, s.trial_ends_at, u.email FROM shops s JOIN users u ON u.id = s.owner_id WHERE s.id = ?").bind(j.brand_shop_id).first();
+            later(textOrder(env, j.brand_shop_id, o.id, `Your order #${o.number} has shipped!${tn ? ` Tracking: ${tn}.` : ""}`));
             later(sendMail(env, { to: o.cemail, replyTo: brand.email, fromName: shopSender(brand), subject: `Your order #${o.number} from ${brand.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${brand.name} is on its way.${tn ? `\n\nTracking number (${carrier.toUpperCase()}): ${tn}` : ""}${o.track_token ? `\n\nFollow your order here:\n${origin}/track/${o.track_token}` : ""}\n\nQuestions? Just reply to this email.` }));
           }
         }
@@ -1399,6 +1487,182 @@ async function api(req, env, path, ctx) {
   }
 
   /* ---------- shop owner: products, orders, customers ---------- */
+  /* ---------- text replies from customers (Twilio webhook) ---------- */
+  if (path === "/api/sms/inbound" && method === "POST") {
+    const params = Object.fromEntries(new URLSearchParams(await req.text()));
+    if (!(await twilioSigOk(env, req, params))) return new Response("Forbidden", { status: 403 });
+    const from = normPhone(params.From), body = str(params.Body, 1000);
+    const xml = () => new Response("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response></Response>", { headers: { "content-type": "text/xml" } });
+    if (!from || !body) return xml();
+    const o = await env.DB.prepare("SELECT o.id, o.number, o.shop_id, c.name, s.name AS shop_name, u.email AS owner_email, s.contact_email FROM orders o JOIN customers c ON c.id = o.customer_id JOIN shops s ON s.id = o.shop_id JOIN users u ON u.id = s.owner_id WHERE o.sms_to = ? ORDER BY o.created_at DESC LIMIT 1").bind(from).first();
+    if (!o) return xml();
+    await env.DB.prepare("INSERT INTO texts (id, shop_id, order_id, phone, direction, body, status, created_at) VALUES (?, ?, ?, ?, 'in', ?, 'received', ?)").bind(crypto.randomUUID(), o.shop_id, o.id, from, body, now()).run();
+    if (/^\s*(stop|stopall|unsubscribe|cancel|end|quit)\s*$/i.test(body)) {
+      await env.DB.prepare("UPDATE orders SET sms_to = NULL WHERE sms_to = ?").bind(from).run();
+    } else {
+      later(sendMail(env, { to: o.contact_email || o.owner_email, subject: `Text from ${o.name} about order #${o.number}`, text: `${o.name} replied by text about order #${o.number}:\n\n"${body}"\n\nReply from the order page in your dashboard: ${"https://" + MAIN_HOST}/dashboard?v=orders` }));
+    }
+    return xml();
+  }
+
+  /* ---------- Pro tools: team stores, tasks, commissions, texting ---------- */
+  if (/^\/api\/(teams|tasks|members|commissions|texting)(\/|$)/.test(path) || /^\/api\/orders\/[a-f0-9-]{36}\/(text|rep)$/.test(path)) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sf = await shopForUser(env, u), shop = sf.shop, owner = sf.role === "owner";
+    if (!shop) return fail("Set up your store first.", 404);
+    const pro = proOn(shop), needPro = (what) => fail(`${what} ${what.endsWith("s") ? "are" : "is"} part of the Pro plan.`, 403);
+    const members = async () => {
+      const { results } = await env.DB.prepare("SELECT u.id, u.name, u.email FROM users u WHERE u.id = ? UNION SELECT u.id, u.name, u.email FROM shop_members m JOIN users u ON u.id = m.user_id WHERE m.shop_id = ?").bind(shop.owner_id, shop.id).all();
+      return results.map((r) => ({ id: r.id, name: r.name || r.email.split("@")[0], email: r.email, owner: r.id === shop.owner_id }));
+    };
+    const isMember = async (id) => !!id && (await members()).some((x) => x.id === id);
+    const D = 864e5;
+
+    if (path === "/api/members" && method === "GET") return json({ members: await members(), me: u.id, owner });
+
+    // team stores
+    if (path === "/api/teams" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT t.*, (SELECT COUNT(*) FROM orders o WHERE o.team_store_id = t.id AND o.status != 'canceled') AS orders, (SELECT COALESCE(SUM(total_cents),0) FROM orders o WHERE o.team_store_id = t.id AND o.status != 'canceled') AS sales FROM team_stores t WHERE t.shop_id = ? ORDER BY t.created_at DESC").bind(shop.id).all();
+      return json({ pro, teams: results.map((t) => teamView(t, { orders: t.orders, sales: t.sales })) });
+    }
+    let m2;
+    if (path === "/api/teams" && method === "POST" || (m2 = path.match(/^\/api\/teams\/([a-f0-9-]{36})$/)) && (method === "PUT" || method === "DELETE")) {
+      if (!pro) return needPro("Team stores");
+      const cur = m2 ? await env.DB.prepare("SELECT * FROM team_stores WHERE id = ? AND shop_id = ?").bind(m2[1], shop.id).first() : null;
+      if (m2 && !cur) return fail("Team store not found.", 404);
+      if (method === "DELETE") {
+        await env.DB.batch([env.DB.prepare("UPDATE orders SET team_store_id = NULL WHERE team_store_id = ?").bind(cur.id), env.DB.prepare("DELETE FROM team_stores WHERE id = ?").bind(cur.id)]);
+        return json({ ok: true });
+      }
+      const b = (await readJson(req)) || {};
+      const name = str(b.name, 60); if (name.length < 2) return fail("Give the store a name, like Lincoln High Soccer.");
+      const slug = slugify(b.slug || name); if (slug.length < 2) return fail("Give the store a link name using letters or numbers.");
+      const { results: own } = await env.DB.prepare("SELECT id FROM products WHERE shop_id = ?").bind(shop.id).all();
+      const valid = new Set(own.map((r) => r.id)), products = [...new Set((Array.isArray(b.products) ? b.products : []).filter((x) => valid.has(x)))].slice(0, 100);
+      if (!products.length) return fail("Pick at least one product for this store.");
+      const closes = b.closes_at ? Number(b.closes_at) : null;
+      if (closes !== null && !(closes > 0)) return fail("Pick a valid closing date.");
+      const code = str(b.code, 40); if (code && !/^[A-Za-z0-9-]{3,40}$/.test(code)) return fail("Use 3 or more letters or numbers for the access code, no spaces.");
+      const row = [slug, name, str(b.message, 600), JSON.stringify(products), closes, code || null, b.active === false ? 0 : 1, now()];
+      try {
+        if (cur) await env.DB.prepare("UPDATE team_stores SET slug = ?, name = ?, message = ?, products = ?, closes_at = ?, code = ?, active = ?, updated_at = ? WHERE id = ?").bind(...row, cur.id).run();
+        else await env.DB.prepare("INSERT INTO team_stores (slug, name, message, products, closes_at, code, active, updated_at, id, shop_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(...row, crypto.randomUUID(), shop.id, now()).run();
+      } catch (e) { if (/UNIQUE/.test(e.message)) return fail("You already have a team store with that link. Pick another link name."); throw e; }
+      const t = await env.DB.prepare("SELECT * FROM team_stores WHERE shop_id = ? AND slug = ?").bind(shop.id, slug).first();
+      return json({ team: teamView(t) });
+    }
+    if ((m2 = path.match(/^\/api\/teams\/([a-f0-9-]{36})\/(summary|orders\.csv)$/)) && method === "GET") {
+      if (!pro) return needPro("Team stores");
+      const t = await env.DB.prepare("SELECT * FROM team_stores WHERE id = ? AND shop_id = ?").bind(m2[1], shop.id).first();
+      if (!t) return fail("Team store not found.", 404);
+      const { results } = await env.DB.prepare("SELECT o.number, o.created_at, o.payment, o.status, o.total_cents, c.name, c.email, i.product_name, i.color, i.sizes, i.qty FROM orders o JOIN customers c ON c.id = o.customer_id JOIN order_items i ON i.order_id = o.id WHERE o.team_store_id = ? AND o.status != 'canceled' ORDER BY o.number").bind(t.id).all();
+      if (m2[2] === "orders.csv") {
+        const cell = (v) => { let x = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
+        const rows = [["Order", "Date", "Customer", "Email", "Product", "Color", "Sizes", "Pieces", "Order total", "Payment"]].concat(results.map((r) => [r.number, new Date(r.created_at).toISOString().slice(0, 10), r.name, r.email, r.product_name, r.color, Object.entries(JSON.parse(r.sizes)).map(([k, n]) => `${k} x${n}`).join(" "), r.qty, (r.total_cents / 100).toFixed(2), r.payment]));
+        return new Response("\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n"), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${t.slug}-orders.csv"`, "cache-control": "no-store" } });
+      }
+      const groups = new Map(), orders = new Map();
+      for (const r of results) {
+        const k = r.product_name + "\u0000" + r.color, g = groups.get(k) || { product: r.product_name, color: r.color, sizes: {}, total: 0 };
+        for (const [sz, n] of Object.entries(JSON.parse(r.sizes))) { g.sizes[sz] = (g.sizes[sz] || 0) + n; g.total += n; }
+        groups.set(k, g);
+        if (!orders.has(r.number)) orders.set(r.number, { number: r.number, name: r.name, total_cents: r.total_cents, payment: r.payment, status: r.status });
+      }
+      return json({ team: teamView(t), items: [...groups.values()], orders: [...orders.values()] });
+    }
+
+    // tasks
+    if (path === "/api/tasks" && method === "GET") {
+      const sp = new URL(req.url).searchParams, oid = sp.get("order");
+      const q = "SELECT t.*, o.number AS order_number FROM tasks t LEFT JOIN orders o ON o.id = t.order_id WHERE t.shop_id = ?" + (oid ? " AND t.order_id = ?" : "") + " ORDER BY t.done_at IS NOT NULL, COALESCE(t.due_at, 9e15), t.created_at LIMIT 300";
+      const { results } = await (oid ? env.DB.prepare(q).bind(shop.id, oid) : env.DB.prepare(q).bind(shop.id)).all();
+      return json({ pro, tasks: results.map((t) => ({ id: t.id, title: t.title, notes: t.notes, due_at: t.due_at, assignee: t.assignee, order_id: t.order_id, order_number: t.order_number, done: !!t.done_at, done_at: t.done_at, created_at: t.created_at })) });
+    }
+    if (path === "/api/tasks" && method === "POST" || (m2 = path.match(/^\/api\/tasks\/([a-f0-9-]{36})$/)) && (method === "PATCH" || method === "DELETE")) {
+      if (!pro) return needPro("Tasks");
+      if (method === "DELETE") { await env.DB.prepare("DELETE FROM tasks WHERE id = ? AND shop_id = ?").bind(m2[1], shop.id).run(); return json({ ok: true }); }
+      const b = (await readJson(req)) || {};
+      if (method === "POST") {
+        const title = str(b.title, 140); if (!title) return fail("Write what needs doing.");
+        if (b.assignee && !(await isMember(b.assignee))) return fail("Pick someone on your team.");
+        let oid = null;
+        if (b.order_id) { const o = await env.DB.prepare("SELECT id FROM orders WHERE id = ? AND shop_id = ?").bind(b.order_id, shop.id).first(); if (!o) return fail("Order not found.", 404); oid = o.id; }
+        const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM tasks WHERE shop_id = ? AND done_at IS NULL").bind(shop.id).first();
+        if (n.n >= 2000) return fail("You have 2,000 open tasks. Finish or delete some first.");
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO tasks (id, shop_id, title, notes, due_at, assignee, order_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, shop.id, title, str(b.notes, 1000), Number(b.due_at) > 0 ? Number(b.due_at) : null, b.assignee || null, oid, u.id, now()).run();
+        if (b.assignee && b.assignee !== u.id) { const who = (await members()).find((x) => x.id === b.assignee); later(sendMail(env, { to: who.email, subject: `New task: ${title}`, text: `${u.email} gave you a task in ${shop.name}:\n\n${title}${b.notes ? "\n\n" + str(b.notes, 1000) : ""}${Number(b.due_at) > 0 ? "\n\nDue " + new Date(Number(b.due_at)).toDateString() : ""}\n\nSee your tasks: https://${MAIN_HOST}/dashboard?v=tasks` })); }
+        return json({ id });
+      }
+      const t = await env.DB.prepare("SELECT * FROM tasks WHERE id = ? AND shop_id = ?").bind(m2[1], shop.id).first();
+      if (!t) return fail("Task not found.", 404);
+      if ("assignee" in b && b.assignee && !(await isMember(b.assignee))) return fail("Pick someone on your team.");
+      await env.DB.prepare("UPDATE tasks SET title = ?, notes = ?, due_at = ?, assignee = ?, done_at = ? WHERE id = ?").bind(
+        "title" in b ? (str(b.title, 140) || t.title) : t.title, "notes" in b ? str(b.notes, 1000) : t.notes, "due_at" in b ? (Number(b.due_at) > 0 ? Number(b.due_at) : null) : t.due_at,
+        "assignee" in b ? (b.assignee || null) : t.assignee, "done" in b ? (b.done ? (t.done_at || now()) : null) : t.done_at, t.id).run();
+      return json({ ok: true });
+    }
+
+    // commissions
+    if (path === "/api/commissions" && method === "GET") {
+      if (!pro) return needPro("Commissions");
+      const sp = new URL(req.url).searchParams; const to = Number(sp.get("to")) || now(), from = Number(sp.get("from")) || to - 30 * D;
+      const { results: rates } = await env.DB.prepare("SELECT user_id, rate FROM commission_rates WHERE shop_id = ?").bind(shop.id).all();
+      const { results: sums } = await env.DB.prepare("SELECT sales_rep, COUNT(*) AS orders, COALESCE(SUM(COALESCE(subtotal_cents, total_cents) - discount_cents),0) AS sales FROM orders WHERE shop_id = ? AND sales_rep IS NOT NULL AND created_at >= ? AND created_at < ? AND status != 'canceled' AND (payment = 'paid' OR status IN ('paid', 'printing', 'shipped')) GROUP BY sales_rep").bind(shop.id, from, to).all();
+      const rate = new Map(rates.map((r) => [r.user_id, r.rate])), sum = new Map(sums.map((r) => [r.sales_rep, r]));
+      const people = (await members()).filter((x) => owner || x.id === u.id).map((x) => {
+        const r = rate.get(x.id) || 0, s2 = sum.get(x.id) || { orders: 0, sales: 0 };
+        return { ...x, rate: r, orders: s2.orders, sales: s2.sales, commission: Math.round(s2.sales * r / 100) };
+      });
+      return json({ from, to, owner, people });
+    }
+    if (path === "/api/commissions" && method === "PUT") {
+      if (!pro) return needPro("Commissions");
+      if (!owner) return ownerOnly();
+      const b = (await readJson(req)) || {}, rate = Number(b.rate);
+      if (!(await isMember(b.user_id))) return fail("Pick someone on your team.");
+      if (!(rate >= 0 && rate <= 50)) return fail("Set a commission between 0% and 50%.");
+      await env.DB.prepare("INSERT INTO commission_rates (shop_id, user_id, rate) VALUES (?, ?, ?) ON CONFLICT (shop_id, user_id) DO UPDATE SET rate = excluded.rate").bind(shop.id, b.user_id, Math.round(rate * 100) / 100).run();
+      return json({ ok: true });
+    }
+    if ((m2 = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/rep$/)) && method === "PUT") {
+      if (!pro) return needPro("Commissions");
+      const b = (await readJson(req)) || {};
+      if (b.user_id && !(await isMember(b.user_id))) return fail("Pick someone on your team.");
+      const r = await env.DB.prepare("UPDATE orders SET sales_rep = ?, updated_at = ? WHERE id = ? AND shop_id = ?").bind(b.user_id || null, now(), m2[1], shop.id).run();
+      if (!r.meta.changes) return fail("Order not found.", 404);
+      return json({ ok: true });
+    }
+
+    // texting
+    if (path === "/api/texting" && method === "GET") {
+      const row = await env.DB.prepare("SELECT texting, sms_month, sms_count FROM shops WHERE id = ?").bind(shop.id).first();
+      return json({ pro, available: smsReady(env), on: !!row.texting, used: row.sms_month === new Date().toISOString().slice(0, 7) ? row.sms_count : 0, limit: SMS_LIMIT, owner });
+    }
+    if (path === "/api/texting" && method === "PUT") {
+      if (!owner) return ownerOnly();
+      if (!pro) return needPro("Customer texting");
+      const b = (await readJson(req)) || {};
+      if (b.on && !smsReady(env)) return fail("Texting isn’t switched on for Inkasaurus yet. It will be available soon.");
+      await env.DB.prepare("UPDATE shops SET texting = ?, updated_at = ? WHERE id = ?").bind(b.on ? 1 : 0, now(), shop.id).run();
+      return json({ on: !!b.on });
+    }
+    if ((m2 = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/text$/)) && method === "POST") {
+      if (!pro) return needPro("Customer texting");
+      if (!shop.texting) return fail("Turn on customer texting in Settings first.");
+      if (await limited(env, "text:" + shop.id, 60, 60)) return fail("Too many texts at once. Wait a few minutes.", 429);
+      const o = await env.DB.prepare("SELECT id, sms_to FROM orders WHERE id = ? AND shop_id = ?").bind(m2[1], shop.id).first();
+      if (!o) return fail("Order not found.", 404);
+      if (!o.sms_to) return fail("This customer didn’t agree to texts, so you can only email them.");
+      const b = (await readJson(req)) || {}, body = str(b.body, 300);
+      if (!body) return fail("Write a message.");
+      const r = await sendText(env, shop, o.id, o.sms_to, `${shop.name}: ${body}`);
+      return r.error ? fail(r.error, 502) : json({ ok: true });
+    }
+    return fail("Not found.", 404);
+  }
+
   if (path.startsWith("/api/products") || path.startsWith("/api/orders") || path === "/api/customers" || path === "/api/subscribers" || path === "/api/checkout" || path.startsWith("/api/coupons")) {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
@@ -1436,7 +1700,7 @@ async function api(req, env, path, ctx) {
     }
     if (path === "/api/orders" && method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT o.id, o.number, o.status, o.payment, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
+        "SELECT o.id, o.number, o.status, o.payment, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty, (SELECT name FROM team_stores WHERE id = o.team_store_id) AS team FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
       ).bind(shop.id).all();
       return json({ orders: results });
     }
@@ -1455,6 +1719,7 @@ async function api(req, env, path, ctx) {
         env.DB.prepare("UPDATE orders SET status = 'proof_sent', updated_at = ? WHERE id = ? AND status IN ('new', 'proof_sent', 'approved')").bind(now(), o.id)
       ]);
       const trackUrl = o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : "";
+      later(textOrder(env, shop.id, o.id, `Your proof for order #${o.number} is ready. Approve it or ask for changes: ${trackUrl}`));
       later(sendMail(env, { to: o.email, replyTo: u.email, fromName: shopSender(shop), subject: `Your proof for order #${o.number} from ${shop.name} is ready`,
         text: `Hi ${o.customer},\n\n${shop.name} sent a proof for order #${o.number}. Take a look and approve it, or ask for changes:\n${trackUrl}${b.note ? "\n\nNote from the shop:\n" + str(b.note, 1000) : ""}\n\nNothing prints until you approve.` }));
       return json({ ok: true });
@@ -1476,6 +1741,7 @@ async function api(req, env, path, ctx) {
           await env.DB.prepare("UPDATE orders SET status = ?, updated_at = ? WHERE id = ?").bind(b.status, now(), o.id).run();
           o.status = b.status;
           const trackUrl = o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : "";
+          if (b.status === "shipped" && was !== "shipped") later(textOrder(env, shop.id, o.id, `Your order #${o.number} has shipped!${o.tracking_number ? ` Tracking: ${o.tracking_number}.` : ""} ${trackUrl}`));
           if (b.status === "shipped" && was !== "shipped") later(sendMail(env, { to: o.email, replyTo: u.email, fromName: shopSender(shop), subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.${o.tracking_number ? `\n\nTracking number (${(o.carrier || "").toUpperCase()}): ${o.tracking_number}` : ""}${trackUrl ? `\n\nFollow your order here:\n${trackUrl}` : ""}\n\nQuestions? Just reply to this email.` }));
         }
       }
@@ -1485,6 +1751,8 @@ async function api(req, env, path, ctx) {
         subtotal_cents: o.subtotal_cents ?? o.total_cents, discount_cents: o.discount_cents || 0, shipping_cents: o.shipping_cents || 0, tax_cents: o.tax_cents || 0, tax_label: cfgO.tax_label, coupon_code: o.coupon_code,
         ship_method: o.ship_method, ship_address: o.ship_address ? JSON.parse(o.ship_address) : null, tracking_number: o.tracking_number, carrier: o.carrier,
         track_url: o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : null, proofs: await trackProofs(env, o.id),
+        team: o.team_store_id ? ((await env.DB.prepare("SELECT name FROM team_stores WHERE id = ?").bind(o.team_store_id).first()) || {}).name || null : null, sales_rep: o.sales_rep || null,
+        sms: !!o.sms_to, texts: (await env.DB.prepare("SELECT direction, body, status, created_at FROM texts WHERE order_id = ? ORDER BY created_at DESC LIMIT 50").bind(o.id).all()).results,
         job: await (async () => { const j = await env.DB.prepare("SELECT j.id, j.status, j.quote_cents, j.quote_note, j.tracking_number, j.carrier, s.name AS partner FROM jobs j JOIN shops s ON s.id = j.partner_shop_id WHERE j.order_id = ? ORDER BY j.created_at DESC LIMIT 1").bind(o.id).first(); return j || null; })(),
         items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes), design: r.design ? JSON.parse(r.design) : null, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null })) } });
     }
@@ -1559,7 +1827,7 @@ function comingSoon() {
 }
 async function previewGate(req, url) {
   if (LAUNCHED) return null;
-  if (url.pathname === "/favicon.svg" || url.pathname === "/logo.svg" || url.pathname === "/api/stripe/webhook") return null;
+  if (url.pathname === "/favicon.svg" || url.pathname === "/logo.svg" || url.pathname === "/api/stripe/webhook" || url.pathname === "/api/sms/inbound") return null;
   const key = url.searchParams.get("preview");
   if (key && (await sha256(key)) === PREVIEW_HASH) {
     url.searchParams.delete("preview");
@@ -1629,7 +1897,7 @@ async function route(req, env, ctx, url) {
       const page = await env.ASSETS.fetch(new Request(new URL("/track", url), req));
       return new HTMLRewriter().on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } }).transform(page);
     }
-    if (/^\/s\/[a-z0-9-]{2,44}\/?$/.test(url.pathname)) {
+    if (/^\/s\/[a-z0-9-]{2,44}(\/[a-z0-9-]{2,44})?\/?$/.test(url.pathname)) {
       const page = await env.ASSETS.fetch(new Request(new URL("/store", url), req));
       return new HTMLRewriter().on("head", { element(el) { el.prepend('<base href="/">', { html: true }); } }).transform(page);
     }

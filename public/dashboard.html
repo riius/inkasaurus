@@ -27,6 +27,8 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ICON = {
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  check: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12l3 3 5-6"/>',
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   home: '<path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3z"/>',
   store: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v11H4zM9 20v-6h6v6"/>',
@@ -42,7 +44,7 @@ const ICON = {
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["production", "Production", "print"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["reports", "Reports", "chart"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["production", "Production", "print"], ["teams", "Team stores", "flag"], ["tasks", "Tasks", "check"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["reports", "Reports", "chart"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -415,7 +417,7 @@ async function orders() {
   const draw = () => {
     const q = orderSearch.trim().toLowerCase();
     const list = all.filter((o) => (orderFilter === "all" || (orderFilter === "open" ? !["shipped", "canceled"].includes(o.status) : o.status === orderFilter)) && (!q || ("#" + o.number + " " + o.customer + " " + o.email).toLowerCase().includes(q)));
-    $("otable").innerHTML = list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th class="num hide-s">Pieces</th><th class="num">Total</th><th class="hide-s">Status</th></tr></thead><tbody>${list.map((o) => `<tr data-id="${o.id}" tabindex="0"><td><b>#${o.number}</b>${o.payment === "paid" ? ' <span class="pill-ok">Paid</span>' : ""}<span class="pill ${o.status} show-s">${statusName(o.status)}</span></td><td>${esc(o.customer)}<small>${esc(o.email)}</small></td><td class="hide-s">${when(o.created_at)}</td><td class="num hide-s">${o.qty}</td><td class="num">${money(o.total_cents)}</td><td class="hide-s"><span class="pill ${o.status}">${statusName(o.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="margin:8px 0">No orders match.</p>`;
+    $("otable").innerHTML = list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th class="num hide-s">Pieces</th><th class="num">Total</th><th class="hide-s">Status</th></tr></thead><tbody>${list.map((o) => `<tr data-id="${o.id}" tabindex="0"><td><b>#${o.number}</b>${o.payment === "paid" ? ' <span class="pill-ok">Paid</span>' : ""}<span class="pill ${o.status} show-s">${statusName(o.status)}</span></td><td>${esc(o.customer)}${o.team ? ` <span class="soon" style="font-size:12px">${esc(o.team)}</span>` : ""}<small>${esc(o.email)}</small></td><td class="hide-s">${when(o.created_at)}</td><td class="num hide-s">${o.qty}</td><td class="num">${money(o.total_cents)}</td><td class="hide-s"><span class="pill ${o.status}">${statusName(o.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="margin:8px 0">No orders match.</p>`;
     $("otable").querySelectorAll("tr[data-id]").forEach((tr) => { tr.onclick = () => orderDetail(tr.dataset.id); tr.onkeydown = (e) => { if (e.key === "Enter") orderDetail(tr.dataset.id); }; });
   };
   $("view").lastElementChild.outerHTML = `<section class="panel" style="display:grid;gap:14px"><div class="head" style="align-items:center"><div class="filters" id="ofil">${F.map(([v, l]) => `<button type="button" data-f="${v}" aria-pressed="${orderFilter === v}">${l}</button>`).join("")}</div><div class="field" style="min-width:min(260px,100%)"><input id="osearch" type="search" placeholder="Search name, email or #" aria-label="Search orders" value="${esc(orderSearch)}" style="min-height:40px"></div></div><div id="otable"></div></section>`;
@@ -430,7 +432,7 @@ async function orderDetail(id) {
   if (r.error) { $("view").lastElementChild.outerHTML = `<section class="panel"><div class="err">${esc(r.error.message)}</div></section>`; return; }
   const o = r.order, flow = Inka.STATUSES.filter((s) => s[0] !== "canceled"), at = flow.findIndex((s) => s[0] === o.status);
   $("view").innerHTML = `<button type="button" class="back" data-go="orders">← Orders</button>
-    <div class="head"><div><h1>Order #${o.number}</h1><p class="note">Placed ${when(o.created_at)} · <span class="pill ${o.status}">${statusName(o.status)}</span> ${payTag(o)}</p></div></div>
+    <div class="head"><div><h1>Order #${o.number}</h1><p class="note">Placed ${when(o.created_at)} · <span class="pill ${o.status}">${statusName(o.status)}</span> ${payTag(o)}${o.team ? ` · <span class="soon">${esc(o.team)}</span>` : ""}</p></div></div>
     <div class="grid2">
       <section class="panel"><h2>Items</h2>${o.items.map((it) => `<div class="line-item">${it.design ? designPic(it) : it.image ? `<div class="pt" style="background:#eceae6"><img src="${esc(it.image)}" alt="">${it.art_url || it.art_file_id ? `<img class="u" src="${esc(it.art_url || "/api/files/" + it.art_file_id)}" alt="">` : ""}</div>` : prodPic({ blank: it.blank }, it.color, it.art_url || (it.art_file_id ? "/api/files/" + it.art_file_id : null))}<div><b>${esc(it.product_name)}</b><small>${esc(C[it.blank] ? C[it.blank].name : it.blank === "supplier" ? "S&S Activewear" : it.blank)} · ${(Inka.COLOR_NAMES[it.color] || it.color) || esc(it.color)}</small><small>${Object.entries(it.sizes).map(([k, n]) => `${esc(k)} × ${n}`).join(" · ")}</small>${it.art_file_id ? `<small><a href="/api/files/${it.art_file_id}" target="_blank" rel="noopener">Download artwork</a></small>` : ""}</div><div class="num" style="text-align:right"><b>${money(it.unit_cents * it.qty)}</b><small>${it.qty} × ${money(it.unit_cents)}</small></div></div>`).join("")}
         ${o.items.some((it) => it.design) ? `<div class="dzfiles"><b>Customer designs</b>${o.items.map((it, n) => it.design ? `<div><span>${esc(it.product_name)} (${esc(Inka.COLOR_NAMES[it.color] || it.color)})</span><span><a href="${esc(it.mockup_url)}" download="order-${o.number}-item-${n + 1}-print.webp">Print file</a>${it.design.layers.filter((l) => l.t === "img").map((l, k) => ` · <a href="/api/files/${esc(l.file)}" download="order-${o.number}-item-${n + 1}-art-${k + 1}">Artwork ${k + 1}</a>`).join("")}${it.design.layers.some((l) => l.t === "text") ? ` · Text: ${it.design.layers.filter((l) => l.t === "text").map((l) => `“${esc(l.text)}” in ${esc(l.font)}`).join(", ")}` : ""}</span></div>` : "").join("")}<small class="note">The print file is the customer’s design at full print size, with a see-through background.</small></div>` : ""}
@@ -441,6 +443,10 @@ async function orderDetail(id) {
         <section class="panel"><h2>Status</h2><p class="note" style="margin:0 0 12px">Tap the step this order is at.</p>
           <div class="flow" id="flow">${flow.map((s, i) => `<button type="button" data-s="${s[0]}" class="${o.status !== "canceled" && i < at ? "done" : ""}" ${s[0] === o.status ? 'aria-current="step"' : ""}>${s[1]}</button>`).join("")}</div>
           <div style="margin-top:12px">${o.status === "canceled" ? '<button type="button" class="btn ghost sm" data-s="new">Reopen order</button>' : '<button type="button" class="btn ghost sm" data-s="canceled">Cancel order</button>'}</div></section>
+        <section class="panel" id="oteam"><h2>Sales rep &amp; tasks</h2><p class="note">Loading…</p></section>
+        ${o.sms || (o.texts || []).length ? `<section class="panel" id="otext"><h2>Texts</h2>
+          ${(o.texts || []).length ? `<ul class="texts">${o.texts.slice().reverse().map((x) => `<li class="${x.direction}"><span>${esc(x.body)}</span><small>${x.direction === "in" ? esc(o.customer.split(" ")[0]) : "You"} · ${new Date(x.created_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}${x.status === "failed" ? " · didn’t send" : ""}</small></li>`).join("")}</ul>` : '<p class="note">No texts yet.</p>'}
+          ${o.sms ? `<form id="txf" style="display:flex;gap:8px;margin-top:10px" novalidate><label for="txb" class="sr-only">Text message</label><input id="txb" maxlength="300" placeholder="Text ${esc(o.customer.split(" ")[0])}…" style="flex:1;min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 12px;font:inherit"><button class="btn sm" type="submit" id="txgo">Send</button></form>` : '<p class="note" style="margin:8px 0 0">This customer turned texts off.</p>'}</section>` : ""}
         <section class="panel"><h2>Print shop</h2>${o.job && !["declined", "canceled"].includes(o.job.status) ? `<p style="margin:8px 0 0">With <b>${esc(o.job.partner)}</b> · ${jobPill(o.job.status)}${o.job.quote_cents ? ` · ${money(o.job.quote_cents)}` : ""}</p><button type="button" class="btn ghost sm" data-openjob="${o.job.id}" style="margin-top:10px">Open job</button>`
           : `${o.job ? `<p class="note" style="margin:6px 0 0">${esc(o.job.partner)} ${o.job.status === "declined" ? "declined" : "was canceled"}. You can send it to another shop.</p>` : `<p class="note" style="margin:6px 0 0">Don’t print yourself? Send this order to a print shop on Inkasaurus for a price.</p>`}
             <form id="sjf" style="display:grid;gap:8px;margin-top:10px" novalidate><select id="sjp" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit"><option value="">Loading print shops…</option></select><textarea id="sjn" maxlength="1000" placeholder="Note for the print shop (optional): ink colors, deadline" style="min-height:60px;border-radius:10px;border:1.5px solid var(--line);padding:10px 12px;font:inherit"></textarea><button class="btn sm" type="submit" id="sjgo" style="justify-self:start">Ask for a price</button></form>`}</section>
@@ -457,6 +463,16 @@ async function orderDetail(id) {
         <section class="panel"><h2>Customer</h2><dl class="kv" style="margin-top:10px"><div><dt>Name</dt><dd>${esc(o.customer)}</dd></div><div><dt>Email</dt><dd><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Your order #" + o.number + " from " + shop.name)}">${esc(o.email)}</a></dd></div>${o.phone ? `<div><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd></div>` : ""}${o.notes ? `<div><dt>Notes from the customer</dt><dd style="white-space:pre-wrap;font-weight:500">${esc(o.notes)}</dd></div>` : ""}</dl></section>
       </div>
     </div>`;
+  (async () => {
+    const [mm, tk] = await Promise.all([Inka.api.members(), Inka.api.listTasks(o.id)]); const el = $("oteam"); if (!el || view !== "order") return;
+    if (tk.error || !tk.pro) { el.innerHTML = `<h2>Sales rep &amp; tasks</h2><p class="note">Assign a salesperson for commissions and add tasks with the Pro plan.</p>`; return; }
+    const ms = mm.members || [];
+    el.innerHTML = `<h2>Sales rep &amp; tasks</h2><div class="field" style="margin:8px 0 12px"><label for="orep">Sales rep</label><select id="orep"><option value="">No one</option>${ms.map((x) => `<option value="${x.id}"${o.sales_rep === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+      <div id="otl">${taskList(tk.tasks, ms, false)}</div>${taskForm(ms, o.id)}`;
+    $("orep").onchange = async () => { const x = await Inka.api.setRep(o.id, $("orep").value || null); toast(x.error ? x.error.message : "Sales rep saved."); };
+    wireTasks($("otl"), () => orderDetail(o.id)); wireTaskForm(o.id, () => orderDetail(o.id));
+  })();
+  if ($("txf")) $("txf").onsubmit = async (e) => { e.preventDefault(); const v = $("txb").value.trim(); if (!v) return; Inka.busy($("txgo"), true, "Sending…"); const x = await Inka.api.sendText(o.id, v); Inka.busy($("txgo"), false); if (x.error) return toast(x.error.message); toast("Text sent."); orderDetail(o.id); };
   if ($("view").querySelector("[data-openjob]")) $("view").querySelector("[data-openjob]").onclick = (e) => { setNav("production"); jobDetail(e.currentTarget.dataset.openjob); };
   if ($("sjf")) {
     Inka.api.listPartners().then((r) => { const l = (r && r.partners) || []; $("sjp").innerHTML = l.length ? `<option value="">Choose a print shop</option>${l.map((p) => `<option value="${p.id}">${esc(p.name)} · ${esc(p.city)}, ${esc(p.state)} · ${esc(p.methods.join(", "))}</option>`).join("")}` : '<option value="">No print shops are taking work yet</option>'; });
@@ -536,7 +552,7 @@ async function reports() {
     <div style="display:flex;gap:8px;align-items:center"><label for="rrange" class="sr-only">Date range</label><select id="rrange" class="rsel">${RANGES.map(([v, l]) => `<option value="${v}"${v === repRange ? " selected" : ""}>${l}</option>`).join("")}</select><a class="btn ghost sm" id="rcsv" href="#" download>Export orders (CSV)</a></div></div>
     <div id="rv" style="margin-top:16px"><p class="note">Loading…</p></div>`;
   const span = () => { const to = Date.now(); if (repRange === "ytd") return [new Date(new Date().getFullYear(), 0, 1).getTime(), to]; return [to - Number(repRange) * 864e5, to]; };
-  const load = async () => {
+  let load = async () => {
     const [from, to] = span();
     $("rcsv").href = `/api/reports/orders.csv?from=${from}&to=${to}`;
     const r = await Inka.api.reports(from, to); if (view !== "reports") return;
@@ -561,9 +577,18 @@ async function reports() {
         <section class="panel"><h2>Top products</h2>${table(["Product", "Pieces", "Sales"], r.products.map((p) => [esc(p.name), p.pieces, money(p.sales)]), "No products sold in this range.")}</section>
         <section class="panel"><h2>Top customers</h2>${table(["Customer", "Orders", "Spent"], r.customers.map((c) => [`${esc(c.name)}<br><span class="note">${esc(c.email)}</span>`, c.orders, money(c.sales)]), "No customers in this range.")}</section>
         <section class="panel"><h2>Coupons</h2>${table(["Code", "Orders", "Discount given"], r.coupons.map((c) => [esc(c.code), c.orders, money(c.discount)]), "No coupons used in this range.")}</section>
+        <section class="panel" id="rcom" style="grid-column:1/-1"><h2>Commissions</h2><p class="note">Loading…</p></section>
         <section class="panel"><h2>Money collected</h2>${table(["", "Amount"], [["Discounts given", "−" + money(t.discounts)], ["Shipping charged", money(t.shipping)], ["Sales tax collected", money(t.tax)]], "")}<p class="note" style="margin:8px 0 0">Sales tax collected is money you owe your state. Keep it aside for your tax filing.</p></section>
       </div>`;
   };
+  const loadCom = async (from, to) => {
+    const c = await Inka.api.commissions(from, to), el = $("rcom"); if (!el || view !== "reports") return;
+    if (c.error) { el.innerHTML = `<h2>Commissions</h2><p class="note">${esc(c.error.message)}</p>`; return; }
+    el.innerHTML = `<h2>Commissions</h2><p class="note" style="margin:0 0 10px">Paid orders with a sales rep, on product sales after discounts (not shipping or tax). Set the rep on each order page.</p>
+      <div class="twrap"><table class="table"><thead><tr><th>Person</th><th class="num">Rate</th><th class="num">Orders</th><th class="num">Sales</th><th class="num">Commission</th></tr></thead><tbody>${c.people.map((x) => `<tr><td><b>${esc(x.name)}</b><br><span class="note">${esc(x.email)}</span></td><td class="num">${c.owner ? `<label class="sr-only" for="cr-${x.id}">Commission rate for ${esc(x.name)}</label><input class="crate" id="cr-${x.id}" data-rate="${x.id}" inputmode="decimal" value="${x.rate}" aria-describedby="crhint">%` : x.rate + "%"}</td><td class="num">${x.orders}</td><td class="num">${money(x.sales)}</td><td class="num"><b>${money(x.commission)}</b></td></tr>`).join("")}</tbody></table></div>${c.owner ? '<p class="note" id="crhint" style="margin:8px 0 0">Change a rate and press Enter or click away to save. Totals use the current rate.</p>' : ""}`;
+    el.querySelectorAll("[data-rate]").forEach((inp) => (inp.onchange = async () => { const x = await Inka.api.setRate(inp.dataset.rate, parseFloat(inp.value) || 0); toast(x.error ? x.error.message : "Rate saved."); if (!x.error) loadCom(from, to); }));
+  };
+  const _load = load; load = async () => { await _load(); if ($("rcom")) { const [f, t] = span(); loadCom(f, t); } };
   $("rrange").onchange = () => { repRange = $("rrange").value; load(); };
   load();
 }
@@ -587,6 +612,102 @@ async function drawReminders() {
     if (x.error) return Inka.showError($("remerr"), x.error.message);
     $("remerr").hidden = true; toast("Reminders saved.");
   };
+}
+
+/* ---------- Pro: team stores ---------- */
+function teamLink(t) { return shop.domain ? `https://${shop.domain}/s/${shop.slug}/${t.slug}` : Inka.live ? `${location.origin}/s/${shop.slug}/${t.slug}` : new URL(`store.html?s=${encodeURIComponent(shop.slug)}&team=${t.slug}`, location.href).href; }
+const proNote = (what) => `<section class="panel" style="max-width:560px"><h2>${what} are part of Pro</h2><p class="note">Upgrade to Pro to use them. Every shop gets them during the free trial.</p>${role === "owner" ? '<button class="btn" type="button" data-go="billing" style="margin-top:6px">See plans</button>' : ""}</section>`;
+async function teams() {
+  $("view").innerHTML = `<div class="head"><div><h1>Team stores</h1><p class="note">A separate store for each school, team, business or event, with its own products, link and closing date.</p></div><button class="btn" type="button" id="tnew">New team store</button></div><div id="tv"><p class="note">Loading…</p></div>`;
+  const r = await Inka.api.listTeams(); if (view !== "teams") return;
+  if (r.error) { $("tv").innerHTML = `<div class="err">${esc(r.error.message)}</div>`; return; }
+  if (!r.pro) { $("tnew").hidden = true; $("tv").innerHTML = proNote("Team stores"); return; }
+  $("tnew").onclick = () => teamEdit(null);
+  const state = (t) => !t.active ? ["Off", "soon"] : !t.open ? ["Closed", "soon"] : t.closes_at ? [`Closes ${when(t.closes_at)}`, "pill-ok"] : ["Open", "pill-ok"];
+  $("tv").innerHTML = r.teams.length ? `<section class="panel"><div class="twrap"><table class="table"><thead><tr><th>Store</th><th class="hide-s">Status</th><th class="num">Orders</th><th class="num hide-s">Sales</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${r.teams.map((t) => { const st = state(t); return `<tr><td><b>${esc(t.name)}</b>${t.code ? ' <span class="note">· code</span>' : ""}<br><a class="note" href="${esc(teamLink(t))}" target="_blank" rel="noopener">${esc(teamLink(t).replace(/^https?:\/\//, ""))}</a></td><td class="hide-s"><span class="${st[1]}">${st[0]}</span></td><td class="num">${t.orders}</td><td class="num hide-s">${money(t.sales)}</td><td style="white-space:nowrap;text-align:right"><button class="btn ghost sm" type="button" data-sum="${t.id}">Sizes &amp; orders</button> <button class="btn ghost sm" type="button" data-copy="${esc(teamLink(t))}">Copy link</button> <button class="btn ghost sm" type="button" data-edit="${t.id}">Edit</button></td></tr>`; }).join("")}</tbody></table></div></section>`
+    : `<section class="panel empty"><span class="ico">${svg("flag")}</span><h2>No team stores yet</h2><p>Make one for a school, team or fundraiser. Pick the products, set a closing date and share the link.</p><button class="btn" type="button" id="tnew2">New team store</button></section>`;
+  if ($("tnew2")) $("tnew2").onclick = () => teamEdit(null);
+  $("tv").querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => teamEdit(r.teams.find((t) => t.id === b.dataset.edit))));
+  $("tv").querySelectorAll("[data-sum]").forEach((b) => (b.onclick = () => teamSummaryView(b.dataset.sum)));
+  $("tv").querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast("Link copied."))));
+}
+async function teamEdit(t) {
+  view = "team-edit";
+  const pr = await Inka.api.listProducts(); if (view !== "team-edit") return;
+  const list = pr.products || [], pick = new Set(t ? t.products : []);
+  const dt = t && t.closes_at ? new Date(t.closes_at - new Date(t.closes_at).getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "";
+  $("view").innerHTML = `<button type="button" class="back" data-go="teams">← Team stores</button><h1>${t ? "Edit " + esc(t.name) : "New team store"}</h1>
+    <form id="tf" class="panel" style="display:grid;gap:16px;max-width:720px" novalidate><div class="err" id="terr" role="alert" hidden></div>
+      <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:12px"><div class="field"><label for="tn">Store name</label><input id="tn" maxlength="60" placeholder="Lincoln High Soccer" value="${esc(t ? t.name : "")}"></div>
+        <div class="field"><label for="ts">Link name</label><input id="ts" maxlength="40" placeholder="lincoln-soccer" value="${esc(t ? t.slug : "")}"></div></div>
+      <p class="note" style="margin:-8px 0 0">Link: <span id="tlink">${esc(t ? teamLink(t) : "")}</span></p>
+      <div class="field"><label for="tm">Welcome message <span class="note">(optional)</span></label><textarea id="tm" maxlength="600" placeholder="Order your spirit wear by Friday. Everything ships to the school.">${esc(t ? t.message : "")}</textarea></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div class="field"><label for="tc">Orders close <span class="note">(optional)</span></label><input id="tc" type="datetime-local" value="${dt}"></div>
+        <div class="field"><label for="tk">Access code <span class="note">(optional, for private stores)</span></label><input id="tk" maxlength="40" placeholder="No code" value="${esc(t ? t.code : "")}"></div></div>
+      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:650;margin-bottom:8px">Products in this store</legend>${list.length ? `<div class="tpick">${list.map((p) => `<label class="remrow"><input type="checkbox" value="${p.id}"${pick.has(p.id) ? " checked" : ""}><span>${esc(p.name)} <span class="note">${money(p.price_cents)}</span></span></label>`).join("")}</div>` : '<p class="note">Add products first, then pick them here.</p>'}</fieldset>
+      <label class="remrow"><input type="checkbox" id="ta"${!t || t.active ? " checked" : ""}><span>Store is on</span></label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn" type="submit" id="tsave">${t ? "Save" : "Create team store"}</button>${t ? '<button class="btn ghost" type="button" id="tdel">Delete</button>' : ""}</div></form>`;
+  const sl = () => { const v = ($("ts").value || $("tn").value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); $("tlink").textContent = v ? teamLink({ slug: v }) : ""; };
+  let touched = !!t; $("ts").oninput = () => { touched = true; sl(); }; $("tn").oninput = () => { if (!touched) $("ts").value = $("tn").value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40); sl(); };
+  $("tf").onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: $("tn").value.trim(), slug: $("ts").value.trim(), message: $("tm").value.trim(), closes_at: $("tc").value ? new Date($("tc").value).getTime() : null, code: $("tk").value.trim(), active: $("ta").checked, products: [...$("tf").querySelectorAll(".tpick input:checked")].map((x) => x.value) };
+    Inka.busy($("tsave"), true, "Saving…"); const x = await Inka.api.saveTeam(t && t.id, body); Inka.busy($("tsave"), false);
+    if (x.error) return Inka.showError($("terr"), x.error.message);
+    toast(t ? "Saved." : "Team store created."); go("teams");
+  };
+  if ($("tdel")) $("tdel").onclick = async () => { if (!confirm(`Delete ${t.name}? Its orders stay in your Orders list.`)) return; await Inka.api.deleteTeam(t.id); toast("Deleted."); go("teams"); };
+}
+async function teamSummaryView(id) {
+  view = "team-sum";
+  $("view").innerHTML = `<button type="button" class="back" data-go="teams">← Team stores</button><section class="panel note">Loading…</section>`;
+  const r = await Inka.api.teamSummary(id); if (view !== "team-sum") return;
+  if (r.error) { $("view").lastElementChild.outerHTML = `<div class="err">${esc(r.error.message)}</div>`; return; }
+  const sizes = [...new Set(r.items.flatMap((g) => Object.keys(g.sizes)))].sort((a, b) => { const O = ["YXS", "YS", "YM", "YL", "YXL", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"], i = O.indexOf(a), j = O.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || a.localeCompare(b); });
+  $("view").innerHTML = `<button type="button" class="back" data-go="teams">← Team stores</button>
+    <div class="head"><div><h1>${esc(r.team.name)}</h1><p class="note">${r.orders.length} ${r.orders.length === 1 ? "order" : "orders"} · ${r.items.reduce((n, g) => n + g.total, 0)} pieces${r.team.closes_at ? ` · ${r.team.open ? "closes" : "closed"} ${when(r.team.closes_at)}` : ""}</p></div><a class="btn ghost" href="/api/teams/${r.team.id}/orders.csv" download>Export orders (CSV)</a></div>
+    <section class="panel"><h2>What to print</h2><p class="note" style="margin:0 0 10px">Every size ordered, added up across all orders. Canceled orders aren’t counted.</p>
+      ${r.items.length ? `<div class="twrap"><table class="table"><thead><tr><th>Product</th>${sizes.map((z) => `<th class="num">${esc(z)}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>${r.items.map((g) => `<tr><td><b>${esc(g.product)}</b><br><span class="note">${esc(Inka.COLOR_NAMES[g.color] || g.color)}</span></td>${sizes.map((z) => `<td class="num">${g.sizes[z] || ""}</td>`).join("")}<td class="num"><b>${g.total}</b></td></tr>`).join("")}</tbody></table></div>` : '<p class="note">No orders yet.</p>'}</section>
+    <section class="panel" style="margin-top:16px"><h2>Orders</h2>${r.orders.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="num">Total</th><th>Payment</th></tr></thead><tbody>${r.orders.map((o) => `<tr><td>#${o.number}</td><td>${esc(o.name)}</td><td class="num">${money(o.total_cents)}</td><td>${o.payment === "paid" ? '<span class="pill-ok">Paid</span>' : o.payment === "pending" ? '<span class="soon">Not paid</span>' : '<span class="soon">Invoice</span>'}</td></tr>`).join("")}</tbody></table></div>` : '<p class="note">No orders yet.</p>'}</section>`;
+}
+
+/* ---------- Pro: tasks ---------- */
+let taskWho = "all";
+async function tasks() {
+  $("view").innerHTML = `<h1>Tasks</h1><p class="note">Who’s doing what, and when. Link a task to an order to see it there too.</p><div id="tkv"><p class="note">Loading…</p></div>`;
+  const [r, mm] = await Promise.all([Inka.api.listTasks(), Inka.api.members()]); if (view !== "tasks") return;
+  if (r.error) { $("tkv").innerHTML = `<div class="err">${esc(r.error.message)}</div>`; return; }
+  if (!r.pro) { $("tkv").innerHTML = proNote("Tasks"); return; }
+  $("tkv").innerHTML = taskForm(mm.members || [], null) + `<section class="panel" style="margin-top:16px"><div class="head" style="align-items:center"><h2>To do</h2><div class="filters" id="twho"><button type="button" data-w="all" aria-pressed="${taskWho === "all"}">Everyone</button><button type="button" data-w="me" aria-pressed="${taskWho === "me"}">Mine</button></div></div><div id="tlist"></div></section>`;
+  const draw = () => { $("tlist").innerHTML = taskList(r.tasks.filter((t) => taskWho === "all" || t.assignee === mm.me), mm.members || [], true); wireTasks($("tlist"), () => tasks()); };
+  $("twho").onclick = (e) => { const b = e.target.closest("[data-w]"); if (!b) return; taskWho = b.dataset.w; $("twho").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); };
+  wireTaskForm(null, () => tasks()); draw();
+}
+function taskForm(members, orderId) {
+  return `<form class="panel taskf" id="tkf" novalidate style="display:grid;gap:10px${orderId ? ";padding:0;border:0;box-shadow:none" : ""}"><div class="err" id="tkerr" role="alert" hidden></div>
+    <div class="taskrow${orderId ? " narrow" : ""}"><label for="tkt" class="sr-only">Task</label><input id="tkt" maxlength="140" placeholder="${orderId ? "Add a task for this order" : "What needs doing? e.g. Burn screens for #1042"}">
+      <label for="tkd" class="sr-only">Due date</label><input id="tkd" type="date" title="Due date">
+      <label for="tka" class="sr-only">Assign to</label><select id="tka"><option value="">Anyone</option>${members.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select>
+      <button class="btn sm" type="submit" id="tkgo">Add</button></div><input type="hidden" id="tko" value="${orderId || ""}"></form>`;
+}
+function wireTaskForm(orderId, done) {
+  $("tkf").onsubmit = async (e) => {
+    e.preventDefault(); const title = $("tkt").value.trim(); if (!title) return Inka.showError($("tkerr"), "Write what needs doing.");
+    Inka.busy($("tkgo"), true, "Adding…");
+    const x = await Inka.api.addTask({ title, due_at: $("tkd").value ? new Date($("tkd").value + "T17:00:00").getTime() : null, assignee: $("tka").value || null, order_id: orderId || null });
+    Inka.busy($("tkgo"), false); if (x.error) return Inka.showError($("tkerr"), x.error.message); toast("Task added."); done();
+  };
+}
+function taskList(list, members, showOrder) {
+  const who = (id) => (members.find((x) => x.id === id) || {}).name || "", today = new Date(); today.setHours(0, 0, 0, 0);
+  const open = list.filter((t) => !t.done), done = list.filter((t) => t.done).slice(0, 15);
+  const row = (t) => { const late = !t.done && t.due_at && t.due_at < today.getTime(); return `<li class="task${t.done ? " done" : ""}"><label class="remrow"><input type="checkbox" data-done="${t.id}"${t.done ? " checked" : ""}><span><b>${esc(t.title)}</b><span class="note"> ${[t.due_at ? `<span class="${late ? "late" : ""}">${late ? "Overdue, " : "Due "}${when(t.due_at)}</span>` : "", t.assignee ? esc(who(t.assignee)) : "", showOrder && t.order_number ? `<a href="#" data-ord="${t.order_id}">Order #${t.order_number}</a>` : ""].filter(Boolean).join(" · ")}</span></span></label><button type="button" class="linkx" data-del="${t.id}" aria-label="Delete task">×</button></li>`; };
+  return (open.length ? `<ul class="tasks">${open.map(row).join("")}</ul>` : '<p class="note">Nothing to do. Nice.</p>') + (done.length ? `<details style="margin-top:12px"><summary class="note" style="cursor:pointer">Done (${done.length})</summary><ul class="tasks">${done.map(row).join("")}</ul></details>` : "");
+}
+function wireTasks(host, done) {
+  host.querySelectorAll("[data-done]").forEach((c) => (c.onchange = async () => { await Inka.api.updateTask(c.dataset.done, { done: c.checked }); done(); }));
+  host.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => { if (!confirm("Delete this task?")) return; await Inka.api.deleteTask(b.dataset.del); done(); }));
+  host.querySelectorAll("[data-ord]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); setNav("orders"); orderDetail(a.dataset.ord); }));
 }
 
 async function coupons() {
@@ -886,6 +1007,7 @@ function settings() {
     <div class="field"><label for="cpemail">Contact email for customers</label><input id="cpemail" type="email" maxlength="120" placeholder="orders@yourshop.com" value="${esc(shop.contact_email || "")}"></div>
     <div class="field"><label for="cppol">Returns and refunds policy</label><textarea id="cppol" maxlength="2000" rows="5" placeholder="Custom printed items can’t be returned unless they arrive damaged or misprinted. Email us within 14 days with a photo and we’ll reprint or refund.">${esc(shop.policy || "")}</textarea></div>
     <button class="btn" type="button" id="cpsave" style="justify-self:start">Save</button></section>`}
+    ${role === "staff" ? "" : `<section class="panel" id="txp" style="display:grid;gap:12px;max-width:560px"><h2>Customer texting</h2><p class="note" style="margin:0">Loading…</p></section>`}
     ${role === "staff" ? "" : `<section class="panel" id="remp" style="display:grid;gap:12px;max-width:560px"><h2>Automatic reminders</h2><p class="note" style="margin:0">Loading…</p></section>`}
     <section class="panel" style="display:grid;gap:8px;max-width:560px"><h2>Help</h2><p class="note" style="margin:0">Questions, bugs or ideas? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and a real person will answer.</p></section>
     <section class="panel" style="display:grid;gap:12px;max-width:560px"><h2>Store address</h2>
@@ -893,6 +1015,13 @@ function settings() {
     <div id="domv" style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px"><b>Use your own domain</b><p class="note" style="margin:0">Loading…</p></div></section>`;
   drawDomain();
   if ($("remp")) drawReminders();
+  if ($("txp")) (async () => {
+    const t = await Inka.api.texting(), el = $("txp"); if (!el) return;
+    el.innerHTML = `<h2>Customer texting</h2><p class="note" style="margin:0">Customers who tick “text me updates” at checkout get a text when you send a proof and when their order ships, and you can text them from the order page. Their replies are emailed to you.</p>
+      ${!t.pro ? `<p class="note" style="margin:0"><b>Part of the Pro plan.</b> <a href="#" data-go="billing">See plans</a></p>` : !t.available ? '<p class="note" style="margin:0"><b>Coming soon.</b> Texting is being switched on for Inkasaurus. You’ll be able to turn it on here.</p>'
+        : `<label class="remrow"><input type="checkbox" id="txon"${t.on ? " checked" : ""}><span>Offer text updates at checkout</span></label><p class="note" style="margin:0">${t.used} of ${t.limit} texts used this month.</p>`}`;
+    if ($("txon")) $("txon").onchange = async () => { const x = await Inka.api.setTexting($("txon").checked); if (x.error) { $("txon").checked = !$("txon").checked; return toast(x.error.message); } toast($("txon").checked ? "Texting is on." : "Texting is off."); };
+  })();
   if ($("cpsave")) $("cpsave").onclick = async (e) => {
     Inka.busy(e.currentTarget, true, "Saving…");
     const r = await Inka.api.updateShop(shop.id, { contact_email: $("cpemail").value.trim(), policy: $("cppol").value.trim() });
@@ -936,6 +1065,8 @@ function go(v) {
   else if (v === "production") production();
   else if (v === "coupons") coupons();
   else if (v === "reports") reports();
+  else if (v === "teams") teams();
+  else if (v === "tasks") tasks();
   else if (v === "payments") payments();
   else if (v === "billing") billing();
   else settings();

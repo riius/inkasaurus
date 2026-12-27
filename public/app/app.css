@@ -278,3 +278,23 @@ tr.click{cursor:pointer}tr.click:hover td,tr.click:focus-visible td{background:v
 .remrow{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start;line-height:1.6;cursor:pointer}
 .remrow input{width:18px;height:18px;margin:4px 0 0;accent-color:var(--brand,#e0216f)}
 .remrow select{font:inherit;padding:2px 6px;border:1px solid var(--line,#ccc);border-radius:6px;margin:0 2px}
+
+/* Team stores, tasks, texts */
+.tpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 16px}
+.taskrow{display:grid;grid-template-columns:1fr 150px 150px auto;gap:8px}
+.taskrow input,.taskrow select{min-height:42px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit;min-width:0}
+@media (max-width:700px){.taskrow{grid-template-columns:1fr 1fr}.taskrow input:first-of-type{grid-column:1/-1}}
+.tasks{list-style:none;margin:6px 0 0;padding:0;display:grid}
+.task{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.task:last-child{border-bottom:0}
+.task.done b{text-decoration:line-through;color:var(--sub,#777);font-weight:500}
+.task .late{color:#b42318;font-weight:600}
+.linkx{background:none;border:0;font-size:20px;line-height:1;color:var(--sub,#888);cursor:pointer;padding:2px 6px;border-radius:6px}
+.linkx:hover{background:#f2f0eb;color:var(--ink)}
+.texts{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;max-height:320px;overflow:auto}
+.texts li{max-width:85%;padding:8px 12px;border-radius:12px;background:#f1efea;display:grid;gap:2px}
+.texts li.out{justify-self:end;background:#fde7f0}
+.texts small{color:var(--sub,#777);font-size:11.5px}
+.crate{width:60px;text-align:right;min-height:34px;border:1.5px solid var(--line);border-radius:8px;padding:0 6px;font:inherit;margin-right:2px}
+.taskrow.narrow{grid-template-columns:1fr 1fr auto}.taskrow.narrow input:first-of-type{grid-column:1/-1}
+.texts li span{overflow-wrap:anywhere}

@@ -135,8 +135,12 @@ jobs:
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           STRIPE_BILLING_WEBHOOK_SECRET: ${{ secrets.STRIPE_BILLING_WEBHOOK_SECRET }}
           CF_SAAS_TOKEN: ${{ secrets.CF_SAAS_TOKEN }}
+          TWILIO_SID: ${{ secrets.TWILIO_SID }}
+          TWILIO_TOKEN: ${{ secrets.TWILIO_TOKEN }}
+          TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
+          TWILIO_MSID: ${{ secrets.TWILIO_MSID }}
         run: |
-          for name in RESEND_API_KEY MAIL_FROM STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_BILLING_WEBHOOK_SECRET CF_SAAS_TOKEN; do
+          for name in RESEND_API_KEY MAIL_FROM STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_BILLING_WEBHOOK_SECRET CF_SAAS_TOKEN TWILIO_SID TWILIO_TOKEN TWILIO_FROM TWILIO_MSID; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf '%s' "$value" | npx --yes wrangler@4 secret put "$name" >/dev/null && echo "Set $name"

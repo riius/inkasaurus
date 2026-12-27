@@ -246,3 +246,56 @@ ALTER TABLE shops ADD COLUMN policy TEXT;
 ALTER TABLE shops ADD COLUMN reminders TEXT;
 ALTER TABLE orders ADD COLUMN reminded_at INTEGER;
 ALTER TABLE proofs ADD COLUMN reminded_at INTEGER;
+
+-- Pro: team stores, tasks, commissions, customer texting (added December 2026)
+CREATE TABLE IF NOT EXISTS team_stores (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  slug        TEXT NOT NULL,
+  name        TEXT NOT NULL,
+  message     TEXT NOT NULL DEFAULT '',
+  products    TEXT NOT NULL DEFAULT '[]',
+  closes_at   INTEGER,
+  code        TEXT,
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  UNIQUE (shop_id, slug)
+);
+CREATE TABLE IF NOT EXISTS tasks (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  title       TEXT NOT NULL,
+  notes       TEXT NOT NULL DEFAULT '',
+  due_at      INTEGER,
+  assignee    TEXT,
+  order_id    TEXT,
+  done_at     INTEGER,
+  created_by  TEXT,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tasks_shop ON tasks (shop_id, done_at, due_at);
+CREATE TABLE IF NOT EXISTS commission_rates (
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL,
+  rate        REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (shop_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS texts (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  order_id    TEXT,
+  phone       TEXT NOT NULL,
+  direction   TEXT NOT NULL CHECK (direction IN ('out', 'in')),
+  body        TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'sent',
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS texts_order ON texts (order_id, created_at);
+CREATE INDEX IF NOT EXISTS texts_phone ON texts (phone, created_at);
+ALTER TABLE orders ADD COLUMN team_store_id TEXT;
+ALTER TABLE orders ADD COLUMN sales_rep TEXT;
+ALTER TABLE orders ADD COLUMN sms_to TEXT;
+ALTER TABLE shops ADD COLUMN texting INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE shops ADD COLUMN sms_month TEXT;
+ALTER TABLE shops ADD COLUMN sms_count INTEGER NOT NULL DEFAULT 0;
