@@ -46,6 +46,15 @@ jobs:
               ev=w.get('enabled_events',[]); kind='connected accounts' if w.get('connect') else 'your account'
               print('::notice title=Stripe webhook ('+kind+')::'+w.get('status','')+', events: '+', '.join(ev))
           "
+          curl -s -u "$k:" -H "Stripe-Version: 2026-12-16.endive" "https://api.stripe.com/v2/core/event_destinations?limit=20" | python3 -c "
+          import sys,json
+          d=json.load(sys.stdin)
+          for w in d.get('data') or []:
+              url=((w.get('webhook_endpoint') or {}).get('url')) or ''
+              if 'inkasaurus.com/api/stripe/webhook' not in url: continue
+              print('::notice title=Stripe destination '+str(w.get('name') or '')+'::events from '+','.join(w.get('events_from') or [])+'; payload '+str(w.get('event_payload'))+'; '+str(w.get('status'))+'; events: '+', '.join(w.get('enabled_events') or []))
+          if d.get('error'): print('::warning title=Stripe destinations::'+str(d['error'].get('message')))
+          "
       - name: Check the email key
         if: steps.key.outputs.ready == 'yes'
         env:
