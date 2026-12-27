@@ -357,3 +357,54 @@ CREATE TABLE IF NOT EXISTS mail_optout (
   created_at  INTEGER NOT NULL,
   PRIMARY KEY (shop_id, email)
 );
+
+-- Ink-color pricing, deposits, profit, automations, batches, affiliates (added December 2026)
+ALTER TABLE products ADD COLUMN ink TEXT;
+ALTER TABLE products ADD COLUMN cost_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE order_items ADD COLUMN inks INTEGER;
+ALTER TABLE order_items ADD COLUMN cost_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN paid_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN deposit_cents INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS payments (
+  session_id  TEXT PRIMARY KEY,
+  order_id    TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS payments_order ON payments (order_id);
+CREATE TABLE IF NOT EXISTS order_expenses (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  order_id    TEXT NOT NULL,
+  label       TEXT NOT NULL,
+  cents       INTEGER NOT NULL,
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS expenses_order ON order_expenses (order_id);
+CREATE TABLE IF NOT EXISTS automations (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  trigger     TEXT NOT NULL,
+  actions     TEXT NOT NULL DEFAULT '[]',
+  active      INTEGER NOT NULL DEFAULT 1,
+  runs        INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS automations_shop ON automations (shop_id, trigger);
+CREATE TABLE IF NOT EXISTS batches (
+  id          TEXT PRIMARY KEY,
+  shop_id     TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  orders      TEXT NOT NULL DEFAULT '[]',
+  done        INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+ALTER TABLE team_stores ADD COLUMN aff_name TEXT;
+ALTER TABLE team_stores ADD COLUMN aff_email TEXT;
+ALTER TABLE team_stores ADD COLUMN aff_rate REAL;
+ALTER TABLE team_stores ADD COLUMN aff_token TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS team_aff ON team_stores (aff_token);
+UPDATE orders SET paid_cents = total_cents WHERE payment = 'paid' AND paid_cents = 0;

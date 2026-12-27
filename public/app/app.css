@@ -327,3 +327,13 @@ tr.click{cursor:pointer}tr.click:hover td,tr.click:focus-visible td{background:v
 .calside .caldrop{display:grid;gap:5px;min-height:60px;border:1px dashed var(--line);border-radius:8px;padding:6px}
 .calside .cchip{white-space:normal}
 .qline .money input{padding-left:24px}
+.inkgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}.inkgrid label{display:grid;gap:3px;font-size:12px;font-weight:650;color:var(--sub)}.inkgrid input{min-height:40px;width:100%;border:1.5px solid var(--line);border-radius:8px;font:inherit;padding:0 8px 0 22px}
+
+/* Automations */
+.recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.recipe{all:unset;box-sizing:border-box;cursor:pointer;border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:4px;background:#fff}.recipe:hover,.recipe:focus-visible{border-color:var(--ink)}.recipe span{font-size:13px;color:var(--sub)}.recipe[disabled]{opacity:.55;cursor:default}
+.astep{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}.astep-h{display:flex;justify-content:space-between;align-items:center}
+.arow{display:grid;grid-template-columns:1fr auto 150px auto;gap:8px;align-items:center}
+.astep input,.astep select,.astep textarea{min-height:40px;border-radius:8px;border:1.5px solid var(--line);padding:0 10px;font:inherit;width:100%;min-width:0}.astep textarea{padding:8px 10px}
+.adays{display:flex;align-items:center;gap:6px;font-size:14px;white-space:nowrap}.adays input{width:60px!important}
+@media (max-width:700px){.arow{grid-template-columns:1fr 1fr}.arow input:first-child{grid-column:1/-1}}

@@ -27,6 +27,9 @@
     return { name: c.name, sub: c.sub, supplier: false, tote: p && p.blank === "tote", colors: c.colors.map((k) => ({ key: k, name: COLOR_NAMES[k], hex: COLOR_HEX[k], img: "img/" + c.img[k] + ".webp", sizes: c.sizes })) };
   }
   const colorOf = (p, key) => { const sp = spec(p); return sp.colors.find((c) => c.key === key) || sp.colors[0]; };
+  const INK_BREAKS = [1, 12, 48, 144];
+  const inkExtra = (ink, qty) => { if (!ink || !Array.isArray(ink.extra)) return 0; let k = 0; INK_BREAKS.forEach((b, i) => { if (qty >= b) k = i; }); return ink.extra[k] || 0; };
+  const unitWithInk = (p, qty, inks) => unitPrice(p.price_cents, qty) + (p.ink && inks > 1 ? (inks - 1) * inkExtra(p.ink, qty) : 0);
   const money = (c) => (c < 0 ? "−$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, "");
   const STATUSES = [["new", "New"], ["proof_sent", "Proof sent"], ["approved", "Approved"], ["paid", "Paid"], ["printing", "Printing"], ["shipped", "Shipped"], ["canceled", "Canceled"]];
 
@@ -87,7 +90,7 @@
     },
     async getShop(id) { return LS.get("inka_shop_" + id, null); },
     async getRole() { return "owner"; },
-    async reports() { return { error: { message: "Preview only." } }; }, async calendar() { return { error: { message: "Preview only." } }; }, async scheduleOrder() { return { error: { message: "Preview only." } }; }, async setCapacity() { return { error: { message: "Preview only." } }; }, async listQuotes() { return { quotes: [], pro: true }; }, async getQuote() { return { error: { message: "Preview only." } }; }, async saveQuote() { return { error: { message: "Preview only." } }; }, async sendQuote() { return { error: { message: "Preview only." } }; }, async deleteQuote() { return {}; }, async listTeams() { return { teams: [], pro: true }; }, async saveTeam() { return { error: { message: "Preview only." } }; }, async deleteTeam() { return {}; }, async teamSummary() { return { error: { message: "Preview only." } }; },
+    async reports() { return { error: { message: "Preview only." } }; }, async calendar() { return { error: { message: "Preview only." } }; }, async scheduleOrder() { return { error: { message: "Preview only." } }; }, async setCapacity() { return { error: { message: "Preview only." } }; }, async addExpense() { return { error: { message: "Preview only." } }; }, async deleteExpense() { return {}; }, async listAutomations() { return { automations: [], pro: true }; }, async saveAutomation() { return { error: { message: "Preview only." } }; }, async deleteAutomation() { return {}; }, async listBatches() { return { batches: [], pro: true }; }, async createBatch() { return { error: { message: "Preview only." } }; }, async getBatch() { return { error: { message: "Preview only." } }; }, async batchStatus() { return { error: { message: "Preview only." } }; }, async updateBatch() { return {}; }, async deleteBatch() { return {}; }, async listQuotes() { return { quotes: [], pro: true }; }, async getQuote() { return { error: { message: "Preview only." } }; }, async saveQuote() { return { error: { message: "Preview only." } }; }, async sendQuote() { return { error: { message: "Preview only." } }; }, async deleteQuote() { return {}; }, async listTeams() { return { teams: [], pro: true }; }, async saveTeam() { return { error: { message: "Preview only." } }; }, async deleteTeam() { return {}; }, async teamSummary() { return { error: { message: "Preview only." } }; },
     async listTasks() { return { tasks: [], pro: true }; }, async addTask() { return { error: { message: "Preview only." } }; }, async updateTask() { return {}; }, async deleteTask() { return {}; }, async members() { return { members: [], me: "", owner: true }; },
     async commissions() { return { error: { message: "Preview only." } }; }, async setRate() { return { error: { message: "Preview only." } }; }, async setRep() { return { error: { message: "Preview only." } }; },
     async texting() { return { pro: true, available: false, on: false, used: 0, limit: 500, owner: true }; }, async setTexting() { return { error: { message: "Preview only." } }; }, async sendText() { return { error: { message: "Preview only." } }; },
@@ -226,6 +229,17 @@
     async calendar(from, to) { return call(`/api/calendar?from=${from}&to=${to}`); },
     async scheduleOrder(id, d) { return call("/api/calendar/order/" + id, "PUT", d); },
     async setCapacity(capacity) { return call("/api/calendar/settings", "PUT", { capacity }); },
+    async addExpense(orderId, e) { return call(`/api/orders/${orderId}/expenses`, "POST", e); },
+    async deleteExpense(orderId, id) { return call(`/api/orders/${orderId}/expenses/${id}`, "DELETE"); },
+    async listAutomations() { return call("/api/automations"); },
+    async saveAutomation(id, a) { return call(id ? "/api/automations/" + id : "/api/automations", id ? "PUT" : "POST", a); },
+    async deleteAutomation(id) { return call("/api/automations/" + id, "DELETE"); },
+    async listBatches() { return call("/api/batches"); },
+    async createBatch(b) { return call("/api/batches", "POST", b); },
+    async getBatch(id) { return call("/api/batches/" + id); },
+    async batchStatus(id, status) { return call(`/api/batches/${id}/status`, "POST", { status }); },
+    async updateBatch(id, b) { return call("/api/batches/" + id, "PUT", b); },
+    async deleteBatch(id) { return call("/api/batches/" + id, "DELETE"); },
     async listQuotes() { return call("/api/quotes"); },
     async getQuote(id) { return call("/api/quotes/" + id); },
     async saveQuote(id, q) { return call(id ? "/api/quotes/" + id : "/api/quotes", id ? "PUT" : "POST", q); },
@@ -303,7 +317,7 @@
   };
 
   /* Decide once per page: live if the server answers, demo otherwise. */
-  const Inka = { live: false, api: demo, PLANS, slugify, colorPicker, PALETTE, spec, colorOf, CATALOG, COLOR_NAMES, COLOR_HEX, TIERS, unitPrice, money, STATUSES };
+  const Inka = { live: false, api: demo, PLANS, slugify, colorPicker, PALETTE, spec, colorOf, CATALOG, COLOR_NAMES, COLOR_HEX, TIERS, unitPrice, money, STATUSES, INK_BREAKS, inkExtra, unitWithInk };
   Inka.ready = (async () => {
     try {
       const r = await fetch("/api/health", { headers: { accept: "application/json" } });

@@ -94,6 +94,7 @@ footer{border-top:1px solid var(--line);padding:22px 0;color:var(--sub);font-siz
 .smsok{display:grid;grid-template-columns:20px 1fr;gap:10px;align-items:start;font-size:13.5px;color:var(--sub);line-height:1.45;margin:-4px 0 6px}.smsok input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--brand,#e0216f)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .hdr-act{display:flex;gap:10px;align-items:center;margin-left:auto}.quotebtn{background:none;border:1.5px solid var(--line,#ddd);border-radius:8px;min-height:40px;padding:0 14px;font:inherit;font-weight:650;font-size:14.5px;cursor:pointer;color:inherit}.quotebtn:hover{border-color:currentColor}
+.inksel{width:100%;min-height:44px;border:1.5px solid var(--line,#ddd);border-radius:8px;padding:0 10px;font:inherit;margin-top:4px;background:#fff}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
 .soldby{color:var(--sub);text-align:center;font-size:12.5px;line-height:1.45}.soldby a{color:inherit}
 .poldlg{max-width:min(520px,calc(100% - 32px));border:0;border-radius:12px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.25)}.poldlg::backdrop{background:rgba(0,0,0,.45)}.poldlg h2{margin:0 0 10px}.poldlg p{line-height:1.55}.poldlg .note{color:var(--sub);font-size:14px}
@@ -207,11 +208,12 @@ function product(id) {
     <h1>${esc(p.name)}</h1><div style="color:var(--sub);margin-top:6px">${esc(sp.name)}${sp.sub ? " · " + esc(sp.sub) : ""}</div>${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
     ${p.colors.length > 1 ? `<span class="lbl">Color</span><div class="cols" id="cols">${p.colors.map((c) => { const co = Inka.colorOf(p, c); return `<button type="button" data-c="${esc(c)}" aria-pressed="${c === color}"><i style="background:${esc(co.hex)}"></i>${esc(co.name)}</button>`; }).join("")}</div>` : `<span class="lbl">Color: ${esc(Inka.colorOf(p, color).name)}</span>`}
     ${p.designer ? '<div id="dtools"></div>' : ""}
+    ${p.ink ? `<span class="lbl"><label for="inkn">Print colors</label></span><select id="inkn" class="inksel">${Array.from({ length: p.ink.max }, (_, k) => k + 1).map((n) => `<option value="${n}">${n} color${n > 1 ? "s" : ""}${n > 1 ? ` (+${money((n - 1) * p.ink.extra[0])} each)` : ""}</option>`).join("")}</select><small style="display:block;color:var(--sub);margin:4px 0 0">How many ink colors are in your design. Extra colors cost less as you order more.</small>` : ""}
     <span class="lbl" id="szl">Quantity by size</span><div class="sizes" id="szg" role="group" aria-labelledby="szl">${sizeGrid()}</div>
     <div class="sum" id="sum"></div><div class="err" id="perr" role="alert" hidden></div>
     <button class="btn" type="button" id="add" style="width:100%;margin-top:14px">Add to cart</button></div></div></div>`);
   const sum = () => {
-    const qty = Object.values(sizes).reduce((a, n) => a + n, 0), unit = Inka.unitPrice(p.price_cents, Math.max(qty, 1));
+    const qty = Object.values(sizes).reduce((a, n) => a + n, 0), inks = $("inkn") ? +$("inkn").value : 1, unit = Inka.unitWithInk(p, Math.max(qty, 1), inks);
     const next = Inka.TIERS.slice().reverse().find((t) => t[0] > qty && t[1] > 0);
     $("sum").innerHTML = `<div class="row"><span>${qty || 0} ${qty === 1 ? "piece" : "pieces"} × ${money(unit)}</span><span class="big">${money(unit * qty)}</span></div>${next ? `<small>Order ${next[0] - qty} more for ${Math.round(next[1] * 100)}% off each.</small>` : `<small>Best price unlocked.</small>`}`;
   };
@@ -221,6 +223,7 @@ function product(id) {
     const cc = Inka.colorOf(p, color);
     dz = InkaDesigner.mount($("ppic"), $("dtools"), { box: p.designer.box, inches: p.designer.inches, image: cc.img, alt: `${p.name} in ${cc.name}`, dark: /^#([0-5][0-9a-f]){3}$/i.test(cc.hex || ""), upload: (data) => Inka.api.uploadCustomerArt(slug, data) });
   }
+  if ($("inkn")) $("inkn").onchange = sum;
   $("szg").oninput = (e) => { const inp = e.target.closest("[data-s]"); if (!inp) return; sizes[inp.dataset.s] = Math.max(0, Math.min(5000, parseInt(inp.value, 10) || 0)); sum(); };
   const cols = $("cols"); if (cols) cols.onclick = (e) => {
     const b = e.target.closest("[data-c]"); if (!b) return;
@@ -239,12 +242,13 @@ function product(id) {
       const btn = $("add"); btn.disabled = true; btn.textContent = "Saving your design…"; $("perr").hidden = true;
       try {
         const d = await dz.exportPrint();
-        cart.push({ product_id: p.id, color, sizes: clean, qty, design: d.design, preview: { print_url: d.print_url, box: p.designer.box } });
+        cart.push({ product_id: p.id, color, sizes: clean, qty, ...($("inkn") ? { inks: +$("inkn").value } : {}), design: d.design, preview: { print_url: d.print_url, box: p.designer.box } });
       } catch (err) { btn.disabled = false; btn.textContent = "Add to cart"; $("perr").textContent = err.message; $("perr").hidden = false; return; }
       btn.disabled = false; btn.textContent = "Add to cart";
     } else {
-      const same = cart.find((i) => i.product_id === p.id && i.color === color && !i.design);
-      if (same) { for (const [k, n] of Object.entries(clean)) same.sizes[k] = (same.sizes[k] || 0) + n; same.qty += qty; } else cart.push({ product_id: p.id, color, sizes: clean, qty });
+      const inks = $("inkn") ? +$("inkn").value : undefined;
+      const same = cart.find((i) => i.product_id === p.id && i.color === color && !i.design && (i.inks || undefined) === inks);
+      if (same) { for (const [k, n] of Object.entries(clean)) same.sizes[k] = (same.sizes[k] || 0) + n; same.qty += qty; } else cart.push({ product_id: p.id, color, sizes: clean, qty, ...(inks ? { inks } : {}) });
     }
     saveCart(); openCart(false);
   };
@@ -253,7 +257,7 @@ function product(id) {
 
 /* ---------- checkout: delivery, address, coupon and live totals ---------- */
 const checkoutState = { method: null, coupon: "", address: {} };
-const cartItems = () => cart.map((i) => ({ product_id: i.product_id, color: i.color, sizes: i.sizes, design: i.design || undefined }));
+const cartItems = () => cart.map((i) => ({ product_id: i.product_id, color: i.color, sizes: i.sizes, inks: i.inks || undefined, design: i.design || undefined }));
 function ckOptions() { return (shop.checkout && shop.checkout.options) || [{ id: "arrange", label: "Delivery arranged with the shop", cents: 0 }]; }
 function deliveryFields() {
   const opts = ckOptions();
@@ -273,7 +277,7 @@ function readAddress() { const v = (id) => ($(id) ? $(id).value.trim() : ""); re
 function totalsHtml(q) {
   const row = (l, v, big) => `<div style="display:flex;justify-content:space-between;${big ? "font-size:18px;font-weight:800;margin-top:4px" : "color:var(--sub);font-size:14.5px"}"><span>${l}</span><span>${v}</span></div>`;
   const tl = (shop.checkout && shop.checkout.tax_label) || "Sales tax";
-  return `${q.discount || q.shipping || q.tax || q.method === "ship" ? row("Subtotal", money(q.subtotal)) : ""}${q.discount ? row(`Discount${q.code ? " (" + esc(q.code) + ")" : ""}`, "−" + money(q.discount)) : ""}${q.method === "ship" ? row("Shipping", q.shipping ? money(q.shipping) : "Free") : ""}${q.tax ? row(esc(tl), money(q.tax)) : ""}${row("Total", money(q.total), true)}`;
+  return `${q.discount || q.shipping || q.tax || q.method === "ship" ? row("Subtotal", money(q.subtotal)) : ""}${q.discount ? row(`Discount${q.code ? " (" + esc(q.code) + ")" : ""}`, "−" + money(q.discount)) : ""}${q.method === "ship" ? row("Shipping", q.shipping ? money(q.shipping) : "Free") : ""}${q.tax ? row(esc(tl), money(q.tax)) : ""}${row("Total", money(q.total), true)}${q.deposit ? `<div style="margin-top:8px;padding:10px 12px;border-radius:8px;background:#f6f5f1;font-size:14px"><b>Pay ${money(q.deposit)} deposit now.</b> The balance of ${money(q.total - q.deposit)} is due later, and you can pay it from your order page.</div>` : ""}`;
 }
 let quoteTimer = 0, quoteSeq = 0;
 function requote() {
@@ -306,13 +310,13 @@ function wireCheckout() {
   ["a1", "a2", "ac", "as", "az"].forEach((id) => $(id) && $(id).addEventListener("input", readAddress));
   requote();
 }
-function lineTotal(i) { const p = products.find((x) => x.id === i.product_id); return p ? Inka.unitPrice(p.price_cents, i.qty) * i.qty : 0; }
+function lineTotal(i) { const p = products.find((x) => x.id === i.product_id); return p ? Inka.unitWithInk(p, i.qty, i.inks || 1) * i.qty : 0; }
 function openCart(custom) {
   cart = cart.filter((i) => products.some((p) => p.id === i.product_id));
   const d = $("drawer"), total = cart.reduce((a, i) => a + lineTotal(i), 0);
   d.innerHTML = `<div class="top"><h2 style="font-size:22px">${custom ? "Request a quote" : "Your cart"}</h2><button type="button" id="cx">Close</button></div>
     <form class="body" id="co" novalidate>
-      ${custom ? "" : cart.length ? cart.map((i, n) => { const p = products.find((x) => x.id === i.product_id); return `<div class="li">${pic(p, i.color, i)}<div><b>${esc(p.name)}${i.design ? ' <span style="font-weight:600;color:var(--sub);font-size:13px">· your design</span>' : ""}</b><small>${esc(Inka.colorOf(p, i.color).name)} · ${Object.entries(i.sizes).map(([k, v]) => `${esc(k)} × ${v}`).join(", ")}</small><button type="button" class="x" data-rm="${n}">Remove</button></div><b>${money(lineTotal(i))}</b></div>`; }).join("") : `<p style="color:var(--sub)">Your cart is empty.</p>`}
+      ${custom ? "" : cart.length ? cart.map((i, n) => { const p = products.find((x) => x.id === i.product_id); return `<div class="li">${pic(p, i.color, i)}<div><b>${esc(p.name)}${i.design ? ' <span style="font-weight:600;color:var(--sub);font-size:13px">· your design</span>' : ""}</b><small>${esc(Inka.colorOf(p, i.color).name)}${i.inks ? ` · ${i.inks} print color${i.inks > 1 ? "s" : ""}` : ""} · ${Object.entries(i.sizes).map(([k, v]) => `${esc(k)} × ${v}`).join(", ")}</small><button type="button" class="x" data-rm="${n}">Remove</button></div><b>${money(lineTotal(i))}</b></div>`; }).join("") : `<p style="color:var(--sub)">Your cart is empty.</p>`}
       ${custom || cart.length ? `<div style="border-top:1px solid var(--line);padding-top:14px;display:grid;gap:12px">
         <div class="f"><label for="cn">Your name</label><input id="cn" autocomplete="name" maxlength="80"></div>
         <div class="f"><label for="ce">Email</label><input id="ce" type="email" autocomplete="email" maxlength="254"${!custom && shop.cart_emails ? ' aria-describedby="cenote"' : ""}>${!custom && shop.cart_emails ? `<small id="cenote" style="color:var(--sub);font-size:12.5px">If you don’t finish, ${esc(shop.name)} may email you once with a link back to your cart.</small>` : ""}</div>

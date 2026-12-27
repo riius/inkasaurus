@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your affiliate sales</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..900&display=swap" rel="stylesheet">
+<style>
+:root{--b:#e0216f;--on-b:#fff;--bg:#f6f5f2;--fg:#17171b;--sub:#5e5b56;--card:#fff;--line:#e8e5df;--ok:#0a7a46}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 16px/1.55 Archivo,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}h1,h2{margin:0;letter-spacing:-.03em;line-height:1.08}
+:focus-visible{outline:3px solid var(--b);outline-offset:3px;border-radius:6px}
+.wrap{width:min(760px,100% - 32px);margin-inline:auto}
+header{background:#fff;border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;min-height:64px}
+header b{font-size:17px;font-weight:800}
+main{padding:32px 0 64px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.kick{font-size:13px;font-weight:700;color:var(--sub);letter-spacing:.02em}
+h1{font-size:clamp(28px,6vw,40px);font-weight:850;margin-top:4px}
+.lead{color:var(--sub);margin:8px 0 0;max-width:56ch}
+h2{font-size:20px;font-weight:800;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stat b{display:block;font-size:26px;font-weight:850;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.stat span{font-size:13.5px;color:var(--sub);font-weight:600}
+.stat.big{background:var(--b);color:var(--on-b);border-color:transparent}.stat.big span{color:inherit;opacity:.85}
+.share{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.share input{flex:1 1 260px;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:0 12px;font:500 15px ui-monospace,Menlo,monospace;background:var(--bg);color:var(--fg)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--b);color:var(--on-b);font:700 15px Archivo,sans-serif;text-decoration:none;cursor:pointer;transition:transform .15s ease}
+.btn:hover{transform:translateY(-1px)}.btn:active{transform:translateY(0)}
+.pill{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:#e7f5ee;color:var(--ok)}.pill.off{background:#eeece8;color:var(--sub)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:10px 6px;border-top:1px solid var(--line);font-size:15px}th{font-size:13px;color:var(--sub);font-weight:700;border-top:0}
+.num{text-align:right}
+.note{color:var(--sub);font-size:14px}
+.err{background:#fdecea;color:#8f1d12;padding:14px;border-radius:10px;font-weight:600}
+@media (max-width:640px){.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><b id="sname">Affiliate sales</b></div></header>
+<main class="wrap" id="main"><p class="note">Loading…</p></main>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const day = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const token = (location.pathname.match(/\/a\/([A-Za-z0-9_-]{20,40})/) || [])[1];
+fetch("/api/aff/" + token).then((r) => r.json()).catch(() => ({ error: { message: "We couldn’t load your page. Check your connection and try again." } })).then((d) => {
+  if (!token || d.error) { $("main").innerHTML = `<div class="err" role="alert">${esc(d.error ? d.error.message : "We couldn’t find that page.")}</div>`; return; }
+  document.title = `${d.store}: your sales`; $("sname").textContent = d.shop;
+  if (d.color && /^#[0-9a-f]{6}$/i.test(d.color)) { const n = parseInt(d.color.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; document.documentElement.style.setProperty("--b", d.color); document.documentElement.style.setProperty("--on-b", L > 0.62 ? "#17171b" : "#fff"); }
+  $("main").innerHTML = `<section class="card"><div class="kick">Hi ${esc(d.name)}</div><h1>${esc(d.store)}</h1>
+      <p class="lead">You earn ${d.rate}% of this store’s product sales, after discounts, not counting shipping or tax. ${esc(d.shop)} pays you directly.</p>
+      <p style="margin:12px 0 0"><span class="pill${d.open ? "" : " off"}">${d.open ? "Store is open" : "Store is closed"}</span>${d.closes_at ? ` <span class="note">${d.open ? "Closes" : "Closed"} ${day(d.closes_at)}</span>` : ""}</p></section>
+    <div class="stats"><div class="stat big"><b>${money(d.earned)}</b><span>You’ve earned</span></div><div class="stat"><b>${d.orders}</b><span>${d.orders === 1 ? "Order" : "Orders"}</span></div><div class="stat"><b>${d.pieces}</b><span>Pieces</span></div><div class="stat"><b>${money(d.sales)}</b><span>Product sales</span></div></div>
+    <section class="card"><h2>Share the store</h2><div class="share"><label class="note" for="lnk" style="flex-basis:100%">Send this link to your team, members or customers.</label><input id="lnk" readonly value="${esc(d.link)}"><button class="btn" type="button" id="cp">Copy link</button></div></section>
+    <section class="card"><h2>Recent orders</h2>${d.recent.length ? `<table><thead><tr><th>Order</th><th>Date</th><th class="num">Pieces</th><th class="num">You earned</th></tr></thead><tbody>${d.recent.map((r) => `<tr><td>#${r.number}</td><td>${day(r.date)}</td><td class="num">${r.pieces}</td><td class="num">${money(r.earned)}</td></tr>`).join("")}</tbody></table>` : '<p class="note" style="margin:0">No orders yet. Share the link above to get the first one.</p>'}</section>`;
+  $("cp").onclick = async () => { try { await navigator.clipboard.writeText(d.link); } catch { $("lnk").select(); document.execCommand("copy"); } $("cp").textContent = "Copied"; setTimeout(() => ($("cp").textContent = "Copy link"), 1800); };
+});
+}
+</script>
+</body>
+</html>
