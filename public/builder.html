@@ -64,6 +64,30 @@ body{margin:0;background:#eeece8;overflow:hidden}
 .sf-block.sel{outline-color:var(--m)}
 .sf-block.is-hidden{opacity:.35}
 .sf-block iframe{pointer-events:none}
+.imgf{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:center;border:1.5px dashed #cfccc5;border-radius:12px;padding:10px;background:#fbfaf8;transition:border-color .15s,background .15s}
+.imgf.over{border-color:var(--m);background:color-mix(in srgb,var(--m) 6%,#fff)}
+.imgf-pv{width:88px;height:88px;border-radius:9px;overflow:hidden;background:#efede8 repeating-conic-gradient(#e6e3dd 0 25%,transparent 0 50%) 0 0/14px 14px;display:grid;place-items:center;color:var(--mute)}
+.imgf-pv img{width:100%;height:100%;object-fit:contain}.imgf-pv svg{width:30px;height:30px}
+.imgf.round .imgf-pv{border-radius:50%}.imgf.round .imgf-pv img{object-fit:cover}
+.imgf-t{display:grid;gap:2px;min-width:0}.imgf-t b{font-size:13.5px}.imgf-t small{font-size:12px;color:var(--mute)}
+.imgf-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.imgf-b .btn.sm{min-height:34px;padding:0 12px;font-size:13px}
+.imgf-s{margin-top:8px}.imgf-s summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--mute);list-style:none}.imgf-s summary::-webkit-details-marker{display:none}.imgf-s summary::before{content:"+ "}.imgf-s[open] summary::before{content:"– "}.imgf-s .imgs{margin-top:8px}
+.ilbl{display:block;font-size:12.5px;font-weight:650;color:var(--mute);margin:8px 0 4px}
+.item .imgf{grid-template-columns:64px minmax(0,1fr);padding:8px}.item .imgf-pv{width:64px;height:64px}
+.seps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+.seps button{aspect-ratio:1/1;border:1.5px solid var(--line);background:#fff;border-radius:8px;font-size:16px;cursor:pointer;color:var(--ink);padding:0}
+.seps button.none{grid-column:span 2;aspect-ratio:auto;font:650 12px Archivo,sans-serif}
+.seps button[aria-pressed=true]{border-color:var(--m);background:color-mix(in srgb,var(--m) 8%,#fff)}
+.crow{display:grid;gap:6px;margin-top:12px;font-weight:650;font-size:13.5px}
+.cs-l{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.cs{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line);background:var(--c);cursor:pointer;padding:0;position:relative;display:inline-block;flex:none}
+.cs.auto{width:auto;border-radius:8px;padding:0 8px;font:650 12px Archivo,sans-serif;color:var(--mute);background:#fff;height:28px}
+.cs[aria-pressed=true],.cs.pick.on{box-shadow:0 0 0 2px var(--m)}
+.cs.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.lbl.sec{border-top:1px solid var(--line);padding-top:12px;margin-top:14px!important}
+.shp{display:flex!important;align-items:center;gap:10px}.shp input{flex:1}
+.bprev{font:700 12px Archivo,sans-serif;font-style:normal;background:var(--ink);color:#fff;padding:7px 12px;flex:none;transition:border-radius .1s}
+.cprev{width:34px;height:34px;flex:none;background:#e7e4de;border:1.5px solid #cfccc5}
 .iimg{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.iimg img{width:44px;height:44px;object-fit:cover;border-radius:8px;background:#eee}.iimg span{font-size:13px;color:var(--mute);flex:1}
 .sf-block .tag{position:absolute;left:8px;top:8px;z-index:3;background:var(--m);color:#fff;font:700 12px Archivo,sans-serif;border-radius:7px;padding:4px 8px;display:none;letter-spacing:0}
 .sf-block:hover .tag,.sf-block.sel .tag{display:block}
@@ -205,6 +229,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none}
 <div class="toast" id="toast" role="status"></div>
 
 <script src="app/app.js"></script>
+<script src="app/social.js"></script>
 <script src="app/blocks.js"></script>
 <script>
 {
@@ -248,7 +273,7 @@ const ctx = () => ({ products, base: "", editing: true, allowAnyArt: true });
 function drawCanvas() {
   const f = $("frame");
   f.className = "frame sf" + (device === "phone" ? " phone" : "") + (L.theme.dark ? " dark" : "") + InkaBlocks.themeClass(L.theme);
-  f.setAttribute("style", themeStyle(L.theme)); InkaBlocks.loadFonts(L.theme);
+  f.setAttribute("style", themeStyle(L.theme)); InkaBlocks.loadFonts(L.theme); InkaBlocks.loadBlockFonts(L);
   const inner = L.blocks.length ? renderBlocks(L, ctx(), { editing: true }) : `<div class="empty-c">Drag a block here from the Add panel, or tap one to add it.</div>`;
   f.innerHTML = `<div class="fhead"><div>${esc(shop.name)}</div><span>Cart 0</span></div>${inner}<div class="ffoot">© ${new Date().getFullYear()} ${esc(shop.name)} · Powered by Inkasaurus</div>`;
   f.querySelectorAll(".sf-block").forEach((el) => {
@@ -260,10 +285,14 @@ function drawCanvas() {
 }
 $("frame").addEventListener("submit", (e) => e.preventDefault());
 $("frame").addEventListener("click", (e) => {
-  const a = e.target.closest("a,button:not([data-a]),summary"); if (a) e.preventDefault();
+  const a = e.target.closest("a,button:not([data-a])"); if (a) e.preventDefault();
   const t = e.target.closest("[data-a]"), el = e.target.closest(".sf-block");
   if (t && el) { if (t.dataset.a !== "drag") act(t.dataset.a, el.dataset.block); return; }
-  if (el) select(el.dataset.block, true);
+  if (!el || el.dataset.block === sel) return;
+  const sm = e.target.closest("summary"), di = sm ? [...el.querySelectorAll("details")].indexOf(sm.parentElement) : -1;
+  if (sm) e.preventDefault();
+  select(el.dataset.block, true);
+  if (di >= 0) { const d = $("frame").querySelectorAll(`.sf-block[data-block="${sel}"] details`)[di]; if (d) d.open = true; }
 });
 function select(id, fromCanvas) {
   sel = id; drawCanvas(); drawLeft(); drawIns();
@@ -308,6 +337,7 @@ function drawLeft() {
       <div class="field"><span class="lbl">Body text</span><button type="button" class="fpick" data-fp="body"><span style="font-family:'${esc(F.body)}',system-ui">${esc(F.body)}</span><small>Change</small></button></div>
       <div id="flist"></div>
       <div class="field"><span class="lbl">Corners</span><div class="seg">${THEMES.corners.map(([v, l]) => `<button type="button" data-corner="${v}" aria-pressed="${(t.corners || "soft") === v}">${l}</button>`).join("")}</div></div>
+      <div class="field">${thRange(t)}</div>
       ${bgPanel(t.bg, "theme")}
       <div class="field" style="border-top:1px solid var(--line);padding-top:12px;margin-top:10px"><label class="tog">Motion effects<span><input type="checkbox" id="tmotion" ${t.motion !== false ? "checked" : ""}><i></i></span></label><p class="hint3">Turn off every animation on your store at once. Visitors who ask their device to reduce motion never see them.</p></div>
     </div>`;
@@ -324,19 +354,28 @@ function drawLeft() {
     p.querySelectorAll("[data-pair]").forEach((b) => (b.onclick = () => { const x = InkaBlocks.PAIRINGS.find((q) => q[0] === b.dataset.pair); mutate(() => { L.theme.head = x[1]; L.theme.body = x[2]; delete L.theme.font; }); }));
     p.querySelectorAll("[data-corner]").forEach((b) => (b.onclick = () => mutate(() => (L.theme.corners = b.dataset.corner))));
     p.querySelectorAll("[data-fp]").forEach((b) => (b.onclick = () => fontList(b.dataset.fp)));
+    const tr = p.querySelector("[data-thr]"); let trBefore = null;
+    tr.oninput = () => { if (!trBefore) trBefore = snap(); L.theme.btnr = +tr.value; p.querySelector("[data-thout]").textContent = shapeLabel(+tr.value); p.querySelector(".bprev").style.borderRadius = shapeCss(+tr.value); drawCanvas(); };
+    tr.onchange = () => { if (trBefore) { commit(trBefore); trBefore = null; } };
   }
 }
+const shapeLabel = (v) => v >= 40 ? "Pill" : v === 0 ? "Square" : v + "px";
+const shapeCss = (v) => v >= 40 ? "999px" : v + "px";
+const themeBtnR = () => (L.theme.btnr !== undefined && L.theme.btnr !== "" ? +L.theme.btnr : Math.round(({ soft: 14, round: 26, sharp: 2 }[L.theme.corners] || 14) * 0.8));
+function thRange(t) { const v = themeBtnR(); return `<label class="rng"><span>Button shape<b data-thout>${shapeLabel(v)}</b></span><span class="shp"><input type="range" min="0" max="40" step="1" value="${v}" data-thr aria-label="Button roundness"><i class="bprev" style="border-radius:${shapeCss(v)}">Button</i></span></label><p class="hint3">Slide all the way right for pill-shaped buttons on your whole store.</p>`; }
 /* Searchable Google Fonts list; previews load only the letters they show. */
 let fontGroup = "All";
-function fontList(which) {
-  const box = $("flist"), cur = InkaBlocks.themeFonts(L.theme)[which];
-  box.innerHTML = `<div class="fl"><div class="fl-top"><b>${which === "head" ? "Heading font" : "Body font"}</b><button type="button" class="fl-x" aria-label="Close font list">✕</button></div>
+function fontList(which, scope) {
+  const blk = scope === "block", st = blk ? stObj(false) || {} : null;
+  const box = blk ? $("bflist") : $("flist"), cur = blk && st[which] ? st[which] : InkaBlocks.themeFonts(L.theme)[which];
+  if (!box) return;
+  box.innerHTML = `<div class="fl"><div class="fl-top"><b>${which === "head" ? "Heading font" : blk ? "Text font" : "Body font"}${blk ? " for this block" : ""}</b><button type="button" class="fl-x" aria-label="Close font list">✕</button></div>${blk && st[which] ? `<button type="button" class="btn ghost sm fl-store" style="width:100%;margin-bottom:8px">Use the store font again</button>` : ""}
     <input type="search" class="fl-q" placeholder="Search Google Fonts" aria-label="Search fonts">
     <div class="fl-g">${["All", ...InkaBlocks.FONT_GROUPS].map((g) => `<button type="button" data-g="${g}" aria-pressed="${g === fontGroup}">${g}</button>`).join("")}</div>
     <ul class="fl-l" role="listbox" aria-label="Fonts"></ul>
     <div class="fl-any"><label for="fl-own">Any other Google Font</label><div><input id="fl-own" placeholder="Exact name, like Josefin Sans" maxlength="40"><button type="button" class="btn ghost sm" id="fl-use">Use</button></div><small>Find names at fonts.google.com</small></div></div>`;
   const q = box.querySelector(".fl-q"), ul = box.querySelector(".fl-l");
-  const pick = (f) => { const keep = q.value; mutate(() => { L.theme[which] = f; if (!L.theme.head || !L.theme.body) { const d = InkaBlocks.themeFonts(L.theme); L.theme.head = L.theme.head || d.head; L.theme.body = L.theme.body || d.body; } delete L.theme.font; }); fontList(which); const nq = $("flist").querySelector(".fl-q"); if (nq && keep) { nq.value = keep; nq.dispatchEvent(new Event("input")); } };
+  const pick = blk ? (f) => { const keep = q.value; mutate(() => { if (f) stObj(true)[which] = f; else { const o = stObj(false); if (o) delete o[which]; } }); fontList(which, "block"); const nq = $("bflist") && $("bflist").querySelector(".fl-q"); if (nq && keep) { nq.value = keep; nq.dispatchEvent(new Event("input")); } } : (f) => { const keep = q.value; mutate(() => { L.theme[which] = f; if (!L.theme.head || !L.theme.body) { const d = InkaBlocks.themeFonts(L.theme); L.theme.head = L.theme.head || d.head; L.theme.body = L.theme.body || d.body; } delete L.theme.font; }); fontList(which); const nq = $("flist").querySelector(".fl-q"); if (nq && keep) { nq.value = keep; nq.dispatchEvent(new Event("input")); } };
   const draw = () => {
     const term = q.value.trim().toLowerCase();
     const list = InkaBlocks.FONTS.filter((f) => (fontGroup === "All" || f[1] === fontGroup) && (!term || f[0].toLowerCase().includes(term)));
@@ -348,6 +387,7 @@ function fontList(which) {
   box.querySelector(".fl-g").onclick = (e) => { const b = e.target.closest("[data-g]"); if (!b) return; fontGroup = b.dataset.g; box.querySelectorAll(".fl-g button").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); };
   ul.onclick = (e) => { const b = e.target.closest("[data-font]"); if (b) pick(b.dataset.font); };
   box.querySelector(".fl-x").onclick = () => (box.innerHTML = "");
+  if (box.querySelector(".fl-store")) box.querySelector(".fl-store").onclick = () => pick("");
   box.querySelector("#fl-use").onclick = () => { const v = InkaBlocks.okFont(box.querySelector("#fl-own").value); if (!v) return toast("Use letters, numbers and spaces only."); pick(v.replace(/\b\w/g, (m) => m.toUpperCase())); toast(v + " added. If it doesn’t change, check the spelling on fonts.google.com."); };
   draw(); q.focus(); box.scrollIntoView({ block: "nearest" });
 }
@@ -367,9 +407,16 @@ function drawIns() {
   if (!b) { box.innerHTML = `<h2>Edit your store</h2><p class="sub">Click any block in the preview to change its words, pictures and layout.</p><p class="sub">Changes save as a draft automatically. Customers see them after you press <b>Publish</b>.</p>`; return; }
   const def = B[b.type], p = { ...def.defaults(), ...b.props };
   box.innerHTML = `<h2>${esc(def.label)}</h2><p class="sub">${b.hidden ? "Hidden from customers" : "Shown on your store"}</p>${def.fields.filter((f) => !f.when || f.when(p)).map((f) => field(f, p[f.k], f.k)).join("")}
+    ${stylePanel(b)}
     ${bgPanel(b.props && b.props.bg, "block")}
-    ${motionPanel(b.props && b.props.motion)}
+    ${def.noMotion ? "" : motionPanel(b.props && b.props.motion)}
     <div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn ghost sm" data-a="dup">Duplicate</button><button type="button" class="btn ghost sm" data-a="del">Delete</button></div>`;
+}
+const ACCEPT = "image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/avif";
+const FORMATS = "PNG, JPG, WebP, SVG or GIF";
+function imgDrop(path, cur, label, round) {
+  const ok = safeImg(cur) ? cur : "";
+  return `<div class="imgf${round ? " round" : ""}" data-drop="${path}"><div class="imgf-pv">${ok ? `<img src="${esc(ok)}" alt="">` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16l4.5-4.5a2 2 0 0 1 2.8 0L16 16M14 14l1.5-1.5a2 2 0 0 1 2.8 0L20 14M4 5h16v14H4zM9 9.5h.01"/></svg>`}</div><div class="imgf-t"><b>${ok ? esc(label) : "Drop an image here"}</b><small>${FORMATS}</small><div class="imgf-b"><label class="btn ghost sm">${ok ? "Replace" : "Upload"}<input type="file" accept="${ACCEPT}" data-up="${path}" hidden></label>${ok ? `<button type="button" class="btn ghost sm" data-clear="${path}">Remove</button>` : ""}</div></div></div>`;
 }
 function field(f, v, path) {
   const id = "f-" + path.replace(/[^a-z0-9]/gi, "-");
@@ -388,14 +435,16 @@ function field(f, v, path) {
   }
   if (f.t === "image") {
     const cur = v || "";
-    return `<div class="field"><span class="lbl">${esc(f.label)}</span><div class="imgs">${PRESET_IMAGES.map(([u, l]) => `<button type="button" data-img="${path}" data-v="${u}" aria-pressed="${cur === u}" aria-label="${esc(l)}"><img src="${u}" alt=""></button>`).join("")}${cur && !cur.startsWith("img/") && safeImg(cur) ? `<button type="button" aria-pressed="true" aria-label="Your upload"><img src="${esc(cur)}" alt=""></button>` : ""}</div><label class="up">Upload your own<input type="file" accept="image/png,image/jpeg,image/webp" data-up="${path}" hidden></label></div>`;
+    return `<div class="field"><span class="lbl">${esc(f.label)}</span>${imgDrop(path, cur, cur.startsWith("img/") ? "Sample photo" : "Your image")}<details class="imgf-s"${cur.startsWith("img/") ? " open" : ""}><summary>Or use a sample photo</summary><div class="imgs">${PRESET_IMAGES.map(([u, l]) => `<button type="button" data-img="${path}" data-v="${u}" aria-pressed="${cur === u}" aria-label="${esc(l)}"><img src="${u}" alt=""></button>`).join("")}</div></details></div>`;
   }
+  if (f.t === "sep") return `<div class="field"><span class="lbl">${esc(f.label)}</span><div class="seps" role="group" aria-label="${esc(f.label)}">${InkaBlocks.SEPS.map((c) => `<button type="button" data-k="${path}" data-v="${esc(c)}" aria-pressed="${v === c}">${esc(c)}</button>`).join("")}<button type="button" class="none" data-k="${path}" data-v="" aria-pressed="${!v}">None</button></div><input type="text" id="${id}" data-k="${path}" value="${esc(v)}" maxlength="4" placeholder="Or type or paste your own, like ☀ or 🔥" aria-label="Your own separator" style="margin-top:8px"></div>`;
   if (f.t === "product") return `<div class="field">${L2}${products.length ? `<select id="${id}" data-k="${path}">${products.map((x) => `<option value="${esc(x.id)}" ${x.id === v ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : `<p class="sub" style="margin:0">Add products in your dashboard first.</p>`}</div>`;
   if (f.t === "list") {
     const arr = Array.isArray(v) ? v : [];
-    return `<div class="field"><span class="lbl">${esc(f.label)}</span><div class="items">${arr.map((it, i) => `<div class="item"><div class="row"><span>${i + 1}</span><div><button type="button" data-li="${path}" data-op="up" data-i="${i}" aria-label="Move up">${ico("up")}</button><button type="button" data-li="${path}" data-op="down" data-i="${i}" aria-label="Move down">${ico("down")}</button><button type="button" data-li="${path}" data-op="del" data-i="${i}" aria-label="Remove">${ico("x")}</button></div></div>${f.item.map((sf) => sf.t === "textarea" ? `<textarea data-k="${path}.${i}.${sf.k}" rows="2" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="2000">${esc(it[sf.k])}</textarea>`
+    return `<div class="field"><span class="lbl">${esc(f.label)}</span><div class="items">${arr.map((it, i) => `<div class="item"><div class="row"><span>${i + 1}</span><div><button type="button" data-li="${path}" data-op="up" data-i="${i}" aria-label="Move up">${ico("up")}</button><button type="button" data-li="${path}" data-op="down" data-i="${i}" aria-label="Move down">${ico("down")}</button><button type="button" data-li="${path}" data-op="del" data-i="${i}" aria-label="Remove">${ico("x")}</button></div></div>${f.item.filter((sf) => !sf.when || sf.when(it || {})).map((sf) => sf.t === "textarea" ? `<textarea data-k="${path}.${i}.${sf.k}" rows="2" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="2000">${esc(it[sf.k])}</textarea>`
       : sf.t === "select" ? `<select data-k="${path}.${i}.${sf.k}" aria-label="${esc(sf.label)}">${sf.options.map(([o, l]) => `<option value="${esc(o)}" ${String(it[sf.k]) === o ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
-      : sf.t === "image" ? `<div class="iimg">${safeImg(it[sf.k]) ? `<img src="${esc(it[sf.k])}" alt="">` : `<span>${esc(sf.label)}</span>`}<label class="btn ghost sm">${safeImg(it[sf.k]) ? "Replace" : "Upload"}<input type="file" accept="image/png,image/jpeg,image/webp" data-up="${path}.${i}.${sf.k}" hidden></label>${safeImg(it[sf.k]) ? `<button type="button" class="btn ghost sm" data-clear="${path}.${i}.${sf.k}">Remove</button>` : ""}</div>`
+      : sf.t === "image" ? `<span class="ilbl">${esc(sf.label)}</span>${imgDrop(`${path}.${i}.${sf.k}`, it[sf.k], sf.k === "photo" ? "Their photo" : sf.k === "img" ? "Your icon" : "Your image", sf.k === "photo")}`
+      : sf.t === "net" ? `<select data-k="${path}.${i}.${sf.k}" aria-label="${esc(sf.label)}"><option value="auto" ${!it[sf.k] || it[sf.k] === "auto" ? "selected" : ""}>Icon: detect from the link</option>${(window.InkaSocial || []).map((n) => `<option value="${n[0]}" ${it[sf.k] === n[0] ? "selected" : ""}>Icon: ${esc(n[1])}</option>`).join("")}<option value="other" ${it[sf.k] === "other" ? "selected" : ""}>Icon: upload my own</option></select>`
       : `<input type="text" data-k="${path}.${i}.${sf.k}" value="${esc(it[sf.k])}" placeholder="${esc(sf.label)}" aria-label="${esc(sf.label)}" maxlength="300">`).join("")}</div>`).join("")}${arr.length < 20 ? `<button type="button" class="add-item" data-li="${path}" data-op="add">Add one</button>` : ""}</div></div>`;
   }
   return "";
@@ -424,8 +473,7 @@ $("ins").addEventListener("change", async (e) => {
   const t = e.target;
   if (t.dataset.up) {
     const file = t.files[0]; if (!file) return;
-    try { status("Uploading image…"); const data = await shrink(file); const r = await Inka.api.uploadImage(data); if (r.error) throw new Error(r.error.message); const k = t.dataset.up; mutate(() => setProp(k, r.url)); }
-    catch (err) { status(err.message, true); toast(err.message); }
+    await uploadTo(t.dataset.up, file);
     return;
   }
   if (t.dataset.link) { const v = t.value === "custom" ? "https://" : t.value; mutate(() => setProp(t.dataset.link, v)); return; }
@@ -453,13 +501,64 @@ $("ins").addEventListener("click", (e) => {
 function drawLeftIfLayers() { if (ltab === "layers") drawLeft(); }
 function shrink(file) {
   return new Promise((res, rej) => {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return rej(new Error("Use a PNG, JPG or WebP image."));
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => { let out = ""; for (const max of [1600, 1200, 900]) { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); out = c.toDataURL("image/webp", 0.86); if (!out.startsWith("data:image/webp")) out = c.toDataURL("image/jpeg", 0.86); if (out.length < 1500000) break; } URL.revokeObjectURL(url); out.length < 1500000 ? res(out) : rej(new Error("That image is too large. Try a smaller one.")); };
+    if (!/^image\/(png|jpeg|webp|svg\+xml|gif|avif)$/.test(file.type)) return rej(new Error("Use a " + FORMATS + " image."));
+    if (file.size > 15e6) return rej(new Error("That file is over 15 MB. Try a smaller one."));
+    const svg = file.type === "image/svg+xml", img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const w = img.naturalWidth || 1200, h = img.naturalHeight || 1200; let out = "";
+      for (const max of [1600, 1200, 900]) {
+        const k = svg ? max / Math.max(w, h) : Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/webp", 0.88);
+        if (!out.startsWith("data:image/webp")) { out = c.toDataURL("image/png"); if (out.length > 1500000) out = c.toDataURL("image/jpeg", 0.86); }
+        if (out.length < 1500000) break;
+      }
+      URL.revokeObjectURL(url); out.length < 1500000 ? res(out) : rej(new Error("That image is too large. Try a smaller one."));
+    };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("We couldn’t read that image.")); };
     img.src = url;
   });
 }
+async function uploadTo(path, file) {
+  try { status("Uploading image…"); const data = await shrink(file); const r = await Inka.api.uploadImage(data); if (r.error) throw new Error(r.error.message); mutate(() => setProp(path, r.url)); status("Image added"); }
+  catch (err) { status(err.message, true); toast(err.message); }
+}
+$("ins").addEventListener("dragover", (e) => { const d = e.target.closest("[data-drop]"); if (!d || ![...(e.dataTransfer.types || [])].includes("Files")) return; e.preventDefault(); d.classList.add("over"); });
+$("ins").addEventListener("dragleave", (e) => { const d = e.target.closest("[data-drop]"); if (d && !d.contains(e.relatedTarget)) d.classList.remove("over"); });
+$("ins").addEventListener("drop", (e) => { const d = e.target.closest("[data-drop]"); if (!d) return; e.preventDefault(); d.classList.remove("over"); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) uploadTo(d.dataset.drop, f); });
+
+/* ---------- style panel: fonts, colors, button shape, corners ---------- */
+function stObj(create) { const b = L.blocks.find((x) => x.id === sel); if (!b) return null; if (!b.props) b.props = {}; if (create && !b.props.st) b.props.st = {}; return b.props.st || null; }
+function stylePanel(b) {
+  const st = (b.props && b.props.st) || {}, F = InkaBlocks.themeFonts(L.theme), brand = L.theme.color || "#e0216f";
+  const used = Object.keys(st).length > 0, btn = InkaBlocks.BTN_TYPES.includes(b.type);
+  const prevF = (f) => `font-family:'${esc(f)}',system-ui;font-weight:${(InkaBlocks.FONTS.find((x) => x[0] === f) || [, , 700])[2]}`;
+  const crow = (k, label) => { const v = InkaBlocks.okHex(st[k]); return `<div class="crow"><span>${label}</span><div class="cs-l"><button type="button" class="cs auto" data-stc="${k}" data-v="" aria-pressed="${!v}" title="Automatic">Auto</button>${[["#ffffff", "White"], ["#17171b", "Black"], [brand, "Brand color"]].map(([c, n]) => `<button type="button" class="cs" data-stc="${k}" data-v="${c}" style="--c:${c}" aria-pressed="${v.toLowerCase() === c.toLowerCase()}" aria-label="${n}" title="${n}"></button>`).join("")}<label class="cs pick${v && ![brand.toLowerCase(), "#ffffff", "#17171b"].includes(v.toLowerCase()) ? " on" : ""}" style="--c:${v && ![brand.toLowerCase(), "#ffffff", "#17171b"].includes(v.toLowerCase()) ? v : "conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"}" title="Any color"><input type="color" data-stcol="${k}" value="${v || "#888888"}" aria-label="${label}: any color"></label></div></div>`; };
+  const r = (k, label, v, fmt) => `<label class="rng"><span>${label}<b data-out="st-${k}">${fmt(v)}</b></span><span class="shp"><input type="range" min="0" max="40" step="1" value="${v}" data-stk="${k}" aria-label="${label}">${k === "btnr" ? `<i class="bprev" style="border-radius:${shapeCss(v)}">Button</i>` : `<i class="cprev" style="border-radius:${v}px"></i>`}</span></label>`;
+  const corner = st.r !== undefined ? +st.r : ({ soft: 14, round: 26, sharp: 2 }[L.theme.corners] || 14);
+  return `<details class="bgbox" ${used ? "open" : ""}><summary>Style</summary>
+    <span class="lbl">Heading font</span><button type="button" class="fpick" data-bfp="head"><span style="${prevF(st.head || F.head)}">${esc(st.head || F.head)}</span><small>${st.head ? "Change" : "Store font · Change"}</small></button>
+    <span class="lbl" style="margin-top:10px">Text font</span><button type="button" class="fpick" data-bfp="body"><span style="font-family:'${esc(st.body || F.body)}',system-ui">${esc(st.body || F.body)}</span><small>${st.body ? "Change" : "Store font · Change"}</small></button>
+    <div id="bflist"></div>
+    ${crow("ink", "Text color")}${crow("bgc", "Background color")}
+    ${btn ? `<span class="lbl sec">Button</span>${crow("btnbg", "Button color")}${crow("btnink", "Button text color")}${r("btnr", "Button shape", st.btnr !== undefined ? +st.btnr : themeBtnR(), shapeLabel)}` : ""}
+    ${r("r", "Corner roundness", corner, (x) => x === 0 ? "Square" : x + "px")}
+    <p class="hint3">Rounds the photos, cards and boxes in this block.</p>
+    ${used ? `<button type="button" class="btn ghost sm" data-streset style="width:100%;margin-top:10px">Reset this block’s style</button>` : ""}
+  </details>`;
+}
+let stBefore = null;
+$("ins").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-stc]"); if (c) { mutate(() => { if (c.dataset.v) stObj(true)[c.dataset.stc] = c.dataset.v; else { const o = stObj(false); if (o) delete o[c.dataset.stc]; } }); return; }
+  const f = e.target.closest("[data-bfp]"); if (f) { fontList(f.dataset.bfp, "block"); return; }
+  if (e.target.closest("[data-streset]")) mutate(() => { const b = L.blocks.find((x) => x.id === sel); if (b && b.props) delete b.props.st; });
+});
+$("ins").addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.dataset.stcol) { if (!stBefore) stBefore = snap(); stObj(true)[t.dataset.stcol] = t.value; t.closest(".cs").style.setProperty("--c", t.value); drawCanvas(); return; }
+  if (t.dataset.stk) { if (!stBefore) stBefore = snap(); const v = +t.value; stObj(true)[t.dataset.stk] = v; const out = t.closest(".rng").querySelector("[data-out]"); out.textContent = t.dataset.stk === "btnr" ? shapeLabel(v) : v === 0 ? "Square" : v + "px"; const pv = t.parentElement.querySelector("i"); if (pv) pv.style.borderRadius = t.dataset.stk === "btnr" ? shapeCss(v) : v + "px"; drawCanvas(); }
+});
+$("ins").addEventListener("change", (e) => { if ((e.target.dataset.stcol || e.target.dataset.stk) && stBefore) { commit(stBefore); stBefore = null; drawIns(); } });
 
 /* ---------- backgrounds: textures and photos (Fill / Fit / Crop / Tile) ---------- */
 const { TEXTURES, isTex, BG_MODES, bgMode } = InkaBlocks;
@@ -474,7 +573,7 @@ function bgPanel(bg, scope) {
   return `<details class="bgbox" ${src || scope === "theme" ? "open" : ""}><summary>${scope === "theme" ? "Page texture" : "Background"}</summary>
     <span class="lbl">Textures</span><div class="bgsws">${sw("", "None", "none")}${TEXTURES.map(([u, l]) => sw(u, l, "tx")).join("")}</div>
     <span class="lbl">Photos</span><div class="bgsws">${PRESET_IMAGES.map(([u, l]) => sw(u, l, "ph")).join("")}${src && !isTex(src) && !src.startsWith("img/") ? sw(src, "Your upload", "ph") : ""}</div>
-    <label class="up">Upload a texture or photo<input type="file" accept="image/png,image/jpeg,image/webp" data-bgup="${scope}" hidden></label>
+    <label class="up">Upload a texture or photo<input type="file" accept="${ACCEPT}" data-bgup="${scope}" hidden></label>
     ${src ? `<div class="seg bgmodes" role="group" aria-label="How the picture fits">${BG_MODES.map(([m, l]) => `<button type="button" data-bgmode="${m}" data-scope="${scope}" aria-pressed="${mode === m}">${l}</button>`).join("")}</div>
       <p class="hint3">${MODE_HINT[mode]}</p>
       ${mode === "tile" ? rng("size", "Tile size", 16, 800, 4, num("size", isTex(src) ? 200 : 320), "px", scope) : ""}

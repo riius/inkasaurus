@@ -31,9 +31,10 @@
   }
   const btn = (label, link, cls) => label ? `<a class="sf-btn ${cls || ""}" href="${esc(safeLink(link))}"${/^https?:/.test(link || "") ? ' target="_blank" rel="noopener"' : ""}>${esc(label)}</a>` : "";
 
-  function productCard(p, ctx) {
-    const sp = Inka.spec(p);
-    return `<button class="sf-card" type="button" data-p="${esc(p.id)}">${productPic(p, p.colors[0], ctx)}<b>${esc(p.name)}</b><span>${esc(sp.name)} · ${Inka.money(p.price_cents)}${ctx.showFrom !== false ? `, as low as ${Inka.money(Inka.unitPrice(p.price_cents, 144))}` : ""}</span></button>`;
+  function productCard(p, ctx, o) {
+    const sp = Inka.spec(p); o = o || {};
+    const bits = [o.type !== false ? esc(sp.name) : "", o.price !== false ? Inka.money(p.price_cents) + (ctx.showFrom !== false && o.bulk !== false ? `, as low as ${Inka.money(Inka.unitPrice(p.price_cents, 144))}` : "") : ""].filter(Boolean);
+    return `<button class="sf-card" type="button" data-p="${esc(p.id)}">${productPic(p, p.colors[0], ctx)}<b>${esc(p.name)}</b>${bits.length ? `<span>${bits.join(" · ")}</span>` : ""}</button>`;
   }
   function productPic(p, color, ctx) {
     const sp = Inka.spec(p), c = Inka.colorOf(p, color);
@@ -47,9 +48,9 @@
   const B = {};
   B.announcement = {
     label: "Announcement bar", group: "Basics", icon: "M4 9h16M4 15h10",
-    fields: [{ k: "text", t: "text", label: "Message" }, { k: "link", t: "link", label: "Link (optional)" }],
-    defaults: () => ({ text: "Free local pickup on every order", link: "" }),
-    render: (p) => `<div class="sf-ann">${p.link ? `<a href="${esc(safeLink(p.link))}">${esc(p.text)}</a>` : esc(p.text)}</div>`
+    fields: [{ k: "text", t: "text", label: "Message" }, { k: "link", t: "link", label: "Link (optional)" }, { k: "size", t: "select", label: "Text size", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]] }, { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
+    defaults: () => ({ text: "Free local pickup on every order", link: "", size: "s", align: "center" }),
+    render: (p) => `<div class="sf-ann sz-${["s", "m", "l"].includes(p.size) ? p.size : "s"}${p.align === "left" ? " left" : ""}">${p.link ? `<a href="${esc(safeLink(p.link))}">${esc(p.text)}</a>` : esc(p.text)}</div>`
   };
   B.hero = {
     label: "Banner", group: "Basics", icon: "M3 5h18v14H3zM7 10h7M7 14h4",
@@ -69,28 +70,30 @@
   };
   B.products = {
     label: "Product grid", group: "Selling", icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
-    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "cols", t: "select", label: "Columns on desktop", options: [["2", "2"], ["3", "3"], ["4", "4"]] }, { k: "limit", t: "select", label: "Show", options: [["0", "All products"], ["3", "First 3"], ["4", "First 4"], ["6", "First 6"], ["8", "First 8"]] }],
-    defaults: () => ({ heading: "Shop", cols: "3", limit: "0" }),
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "text", t: "textarea", label: "Text under the heading (optional)", rows: 2 }, { k: "cols", t: "select", label: "Columns on desktop", options: [["2", "2"], ["3", "3"], ["4", "4"]] }, { k: "limit", t: "select", label: "Show", options: [["0", "All products"], ["3", "First 3"], ["4", "First 4"], ["6", "First 6"], ["8", "First 8"]] },
+      { k: "count", t: "toggle", label: "Show how many items" }, { k: "ptype", t: "toggle", label: "Show the product type" }, { k: "price", t: "toggle", label: "Show the price" }, { k: "bulk", t: "toggle", label: "Show the bulk price", when: (p) => p.price !== false }],
+    defaults: () => ({ heading: "Shop", text: "", cols: "3", limit: "0", count: true, ptype: true, price: true, bulk: true }),
     render: (p, ctx) => {
-      const n = +p.limit || 0, list = n ? ctx.products.slice(0, n) : ctx.products;
-      return `<section class="sf-sec sf-wrap" id="shop"><div class="sf-sh"><h2>${esc(p.heading)}</h2><span>${ctx.products.length} ${ctx.products.length === 1 ? "item" : "items"}</span></div>${list.length ? `<div class="sf-grid c${esc(p.cols || "3")}">${list.map((x) => productCard(x, ctx)).join("")}</div>` : `<div class="sf-empty">${ctx.editing ? "Your products show up here. Add some under Products in your dashboard." : "New products are on the way. Check back soon."}</div>`}</section>`;
+      const n = +p.limit || 0, list = n ? ctx.products.slice(0, n) : ctx.products, o = { type: p.ptype !== false, price: p.price !== false, bulk: p.bulk !== false };
+      return `<section class="sf-sec sf-wrap" id="shop"><div class="sf-sh"><div><h2>${esc(p.heading)}</h2>${p.text ? `<p class="sf-shp">${nl(p.text)}</p>` : ""}</div>${p.count !== false ? `<span>${ctx.products.length} ${ctx.products.length === 1 ? "item" : "items"}</span>` : ""}</div>${list.length ? `<div class="sf-grid c${esc(p.cols || "3")}">${list.map((x) => productCard(x, ctx, o)).join("")}</div>` : `<div class="sf-empty">${ctx.editing ? "Your products show up here. Add some under Products in your dashboard." : "New products are on the way. Check back soon."}</div>`}</section>`;
     }
   };
   B.featured = {
     label: "Featured product", group: "Selling", icon: "M4 5h8v14H4zM15 8h5M15 12h5M15 16h3",
-    fields: [{ k: "product", t: "product", label: "Product" }, { k: "heading", t: "text", label: "Headline (optional)" }, { k: "text", t: "textarea", label: "Text" }, { k: "button", t: "text", label: "Button label" }, { k: "side", t: "select", label: "Photo side", options: [["left", "Left"], ["right", "Right"]] }],
-    defaults: () => ({ product: "", heading: "", text: "Our best seller. Soft, heavyweight cotton with a print that lasts.", button: "Order now", side: "left" }),
+    fields: [{ k: "product", t: "product", label: "Product" }, { k: "heading", t: "text", label: "Headline (optional)" }, { k: "text", t: "textarea", label: "Text" }, { k: "button", t: "text", label: "Button label" }, { k: "side", t: "select", label: "Photo side", options: [["left", "Left"], ["right", "Right"]] }, { k: "price", t: "toggle", label: "Show the price" }, { k: "bulk", t: "toggle", label: "Show the bulk price", when: (p) => p.price !== false }],
+    defaults: () => ({ product: "", heading: "", text: "Our best seller. Soft, heavyweight cotton with a print that lasts.", button: "Order now", side: "left", price: true, bulk: true }),
     render: (p, ctx) => {
       const prod = ctx.products.find((x) => x.id === p.product) || ctx.products[0];
       if (!prod) return `<section class="sf-sec sf-wrap"><div class="sf-empty">${ctx.editing ? "Pick a product to feature. Add products in your dashboard first." : ""}</div></section>`;
-      return `<section class="sf-sec sf-wrap"><div class="sf-split ${p.side === "right" ? "rev" : ""}"><button type="button" class="sf-feat-pic" data-p="${esc(prod.id)}" aria-label="${esc(prod.name)}">${productPic(prod, prod.colors[0], ctx)}</button><div><h2>${esc(p.heading || prod.name)}</h2><p class="sf-price">${Inka.money(prod.price_cents)} <span>as low as ${Inka.money(Inka.unitPrice(prod.price_cents, 144))} in bulk</span></p>${p.text ? `<p>${nl(p.text)}</p>` : ""}${p.button ? `<button type="button" class="sf-btn" data-p="${esc(prod.id)}">${esc(p.button)}</button>` : ""}</div></div></section>`;
+      return `<section class="sf-sec sf-wrap"><div class="sf-split ${p.side === "right" ? "rev" : ""}"><button type="button" class="sf-feat-pic" data-p="${esc(prod.id)}" aria-label="${esc(prod.name)}">${productPic(prod, prod.colors[0], ctx)}</button><div><h2>${esc(p.heading || prod.name)}</h2>${p.price !== false ? `<p class="sf-price">${Inka.money(prod.price_cents)}${p.bulk !== false ? ` <span>as low as ${Inka.money(Inka.unitPrice(prod.price_cents, 144))} in bulk</span>` : ""}</p>` : ""}${p.text ? `<p>${nl(p.text)}</p>` : ""}${p.button ? `<button type="button" class="sf-btn" data-p="${esc(prod.id)}">${esc(p.button)}</button>` : ""}</div></div></section>`;
     }
   };
   B.imagetext = {
     label: "Image with text", group: "Content", icon: "M3 6h8v12H3zM14 8h7M14 12h7M14 16h4",
-    fields: [{ k: "image", t: "image", label: "Image" }, { k: "heading", t: "text", label: "Heading" }, { k: "text", t: "textarea", label: "Text" }, { k: "button", t: "text", label: "Button label" }, { k: "link", t: "link", label: "Button link" }, { k: "side", t: "select", label: "Image side", options: [["left", "Left"], ["right", "Right"]] }],
-    defaults: () => ({ image: "img/hoodies.webp", heading: "Need something custom?", text: "Pick any product, then describe your design in the order notes. You get a proof before anything prints.", button: "Start an order", link: "#shop", side: "left" }),
-    render: (p, ctx) => { const img = imgSrc(p.image, ctx); return `<section class="sf-sec sf-wrap"><div class="sf-split ${p.side === "right" ? "rev" : ""}"><div class="sf-imgbox">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ""}</div><div><h2>${esc(p.heading)}</h2>${p.text ? `<p>${nl(p.text)}</p>` : ""}${btn(p.button, p.link)}</div></div></section>`; }
+    fields: [{ k: "image", t: "image", label: "Image" }, { k: "heading", t: "text", label: "Heading" }, { k: "text", t: "textarea", label: "Text" }, { k: "button", t: "text", label: "Button label" }, { k: "link", t: "link", label: "Button link" }, { k: "side", t: "select", label: "Image side", options: [["left", "Left"], ["right", "Right"]] },
+      { k: "shape", t: "select", label: "Image shape", options: [["ls", "Landscape"], ["sq", "Square"], ["pt", "Portrait"], ["wide", "Wide"]] }, { k: "fit", t: "select", label: "Image fit", options: [["fill", "Fill the box"], ["fit", "Show all of it"]] }],
+    defaults: () => ({ image: "img/hoodies.webp", heading: "Need something custom?", text: "Pick any product, then describe your design in the order notes. You get a proof before anything prints.", button: "Start an order", link: "#shop", side: "left", shape: "ls", fit: "fill" }),
+    render: (p, ctx) => { const img = imgSrc(p.image, ctx); return `<section class="sf-sec sf-wrap"><div class="sf-split ${p.side === "right" ? "rev" : ""}"><div class="sf-imgbox sh-${["sq", "pt", "wide"].includes(p.shape) ? p.shape : "ls"}${p.fit === "fit" ? " fit" : ""}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ""}</div><div><h2>${esc(p.heading)}</h2>${p.text ? `<p>${nl(p.text)}</p>` : ""}${btn(p.button, p.link)}</div></div></section>`; }
   };
   B.text = {
     label: "Text", group: "Content", icon: "M5 6h14M5 10h14M5 14h10M5 18h12",
@@ -123,15 +126,16 @@
   };
   B.faq = {
     label: "Questions (FAQ)", group: "Content", icon: "M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V14M12 18h.01",
-    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Questions", item: [{ k: "q", t: "text", label: "Question" }, { k: "a", t: "textarea", label: "Answer" }], add: { q: "New question", a: "" } }],
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Questions", item: [{ k: "q", t: "text", label: "Question" }, { k: "a", t: "textarea", label: "Answer" }], add: { q: "New question", a: "" } }, { k: "first", t: "toggle", label: "Open the first question" }],
     defaults: () => ({ heading: "Questions", items: [{ q: "How long does an order take?", a: "Most orders ship 7 to 10 business days after you approve the proof." }, { q: "Is there a minimum?", a: "No minimum. Bulk discounts start at 12 pieces." }, { q: "Can I mix sizes?", a: "Yes. Sizes in the same style count together toward the bulk price." }] }),
-    render: (p) => `<section class="sf-sec sf-wrap sf-faq"><h2>${esc(p.heading)}</h2>${(p.items || []).filter((x) => x && typeof x === "object").map((x) => `<details><summary>${esc(x.q)}</summary><p>${nl(x.a)}</p></details>`).join("")}</section>`
+    render: (p) => `<section class="sf-sec sf-wrap sf-faq"><h2>${esc(p.heading)}</h2>${(p.items || []).filter((x) => x && typeof x === "object").map((x, i) => `<details${p.first && i === 0 ? " open" : ""}><summary>${esc(x.q)}</summary><p>${nl(x.a)}</p></details>`).join("")}</section>`
   };
   B.testimonials = {
     label: "Customer quotes", group: "Content", icon: "M7 10h4v6H5v-4a4 4 0 0 1 2-3.5M16 10h4v6h-6v-4a4 4 0 0 1 2-3.5",
-    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Quotes from your customers", item: [{ k: "quote", t: "textarea", label: "What they said" }, { k: "name", t: "text", label: "Name" }], add: { quote: "", name: "" } }],
-    defaults: () => ({ heading: "What customers say", items: [{ quote: "Add a real quote from one of your customers here.", name: "Customer name" }] }),
-    render: (p) => `<section class="sf-sec sf-wrap"><div class="sf-sh"><h2>${esc(p.heading)}</h2></div><div class="sf-quotes">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => `<figure><blockquote>${nl(x.quote)}</blockquote>${x.name ? `<figcaption>${esc(x.name)}</figcaption>` : ""}</figure>`).join("")}</div></section>`
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Quotes from your customers", item: [{ k: "quote", t: "textarea", label: "What they said" }, { k: "name", t: "text", label: "Name" }, { k: "role", t: "text", label: "Team, school or business (optional)" }, { k: "photo", t: "image", label: "Their photo (optional)" }], add: { quote: "", name: "", role: "", photo: "" } },
+      { k: "stars", t: "toggle", label: "Show five stars" }],
+    defaults: () => ({ heading: "What customers say", stars: false, items: [{ quote: "Add a real quote from one of your customers here.", name: "Customer name", role: "", photo: "" }] }),
+    render: (p, ctx) => `<section class="sf-sec sf-wrap"><div class="sf-sh"><h2>${esc(p.heading)}</h2></div><div class="sf-quotes">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => { const ph = imgSrc(x.photo, ctx); return `<figure>${p.stars ? '<div class="sf-stars" role="img" aria-label="5 out of 5 stars">★★★★★</div>' : ""}<blockquote>${nl(x.quote)}</blockquote>${x.name || ph ? `<figcaption>${ph ? `<img src="${esc(ph)}" alt="" loading="lazy">` : ""}<span>${esc(x.name)}${x.role ? `<small>${esc(x.role)}</small>` : ""}</span></figcaption>` : ""}</figure>`; }).join("")}</div></section>`
   };
   B.contact = {
     label: "Contact", group: "Basics", icon: "M4 6h16v12H4zM4 7l8 6 8-6",
@@ -145,25 +149,28 @@
 
   B.marquee = {
     label: "Scrolling text", group: "Content", icon: "M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4",
-    fields: [{ k: "text", t: "text", label: "Phrases, separated by |" }, { k: "sep", t: "text", label: "Between phrases" },
+    noMotion: true,
+    fields: [{ k: "text", t: "text", label: "Phrases, separated by |" }, { k: "sep", t: "sep", label: "Between phrases" }, { k: "sepsize", t: "select", label: "Separator size", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]] },
       { k: "scroll", t: "toggle", label: "Move with scrolling instead of looping" },
       { k: "speed", t: "range", label: "Speed", min: 1, max: 10, step: 1, unit: "", when: (p) => !p.scroll },
       { k: "dir", t: "select", label: "Direction", options: [["left", "Left"], ["right", "Right"]] },
       { k: "size", t: "select", label: "Size", options: [["s", "S"], ["m", "M"], ["l", "L"], ["xl", "XL"]] },
       { k: "style", t: "select", label: "Style", options: [["solid", "Solid"], ["outline", "Outline"], ["band", "Brand band"]] },
       { k: "pause", t: "toggle", label: "Pause when the mouse is over it", when: (p) => !p.scroll }],
-    defaults: () => ({ text: "Screen print | Embroidery | DTF | Team orders | Local pickup", sep: "✦", speed: 4, dir: "left", size: "l", style: "solid", pause: true, scroll: false }),
+    defaults: () => ({ text: "Screen print | Embroidery | DTF | Team orders | Local pickup", sep: "✦", sepsize: "m", speed: 4, dir: "left", size: "l", style: "solid", pause: true, scroll: false }),
     render: (p) => {
       const parts = String(p.text || "").split("|").map((x) => x.trim()).filter(Boolean).slice(0, 12);
       if (!parts.length) parts.push("Your words here");
       const sep = esc(String(p.sep || "").slice(0, 4));
-      const run = parts.map((x) => `<span>${esc(x)}</span>${sep ? `<i aria-hidden="true">${sep}</i>` : ""}`).join("");
+      const ss = ["s", "l"].includes(p.sepsize) ? " " + p.sepsize : "";
+      const run = parts.map((x) => `<span>${esc(x)}</span>${sep ? `<i class="sep${ss}" aria-hidden="true">${sep}</i>` : ""}`).join("");
       const group = () => `<div class="sf-mq-g" aria-hidden="true">${run}${run}${run}</div>`;
       const dur = (60 / Math.min(10, Math.max(1, +p.speed || 4))).toFixed(1);
       const size = ["s", "m", "l", "xl"].includes(p.size) ? p.size : "l", st = ["solid", "outline", "band"].includes(p.style) ? p.style : "solid";
       return `<section class="sf-mq sz-${size} st-${st}${p.pause && !p.scroll ? " ph" : ""}"><span class="sf-sr">${esc(parts.join(", "))}</span><div class="sf-mq-t ${p.dir === "right" ? "right" : "left"}${p.scroll ? " byscroll" : ""}"${p.scroll ? ` data-mqscroll="${p.dir === "right" ? "right" : "left"}"` : ""} style="--mq-dur:${dur}s">${group()}${group()}</div></section>`;
     }
   };
+  const SEPS = ["✦", "•", "●", "○", "◆", "◇", "★", "☆", "✶", "✺", "❋", "✿", "✕", "+", "/", "|", "—", "→", "※", "♥", "☻", "⚡"];
   B.spacer = {
     label: "Space", group: "Basics", icon: "M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4",
     fields: [{ k: "size", t: "select", label: "Height", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"], ["c", "Custom"]] },
@@ -197,14 +204,39 @@
     render: (p, ctx) => `<section class="sf-sec sf-wrap">${p.heading ? `<div class="sf-sh"><h2>${esc(p.heading)}</h2></div>` : ""}<div class="sf-gallery c${esc(p.cols || "3")}">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => { const s = imgSrc(x.image, ctx); return s ? `<figure><img src="${esc(s)}" alt="${esc(x.caption || "")}" loading="lazy">${x.caption ? `<figcaption>${esc(x.caption)}</figcaption>` : ""}</figure>` : ""; }).join("")}</div></section>`
   };
   const SOCIAL = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["facebook", "Facebook"], ["x", "X"], ["youtube", "YouTube"], ["pinterest", "Pinterest"], ["threads", "Threads"]];
+  const NETS = () => window.InkaSocial || [];
+  function netOf(x) {
+    const url = String(x.url || "");
+    if (x.net && x.net !== "auto" && x.net !== "other") return NETS().find((n) => n[0] === x.net);
+    if (x.net === "other") return null;
+    return NETS().find((n) => new RegExp(n[2], "i").test(url.replace(/^https?:\/\/(www\.)?/i, "")) && (n[0] !== "email" || /^mailto:/i.test(url)));
+  }
+  const socialIcon = (n) => n ? `<svg viewBox="0 0 24 24" aria-hidden="true"${n[0] === "email" || n[0] === "website" ? ' fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"' : ' fill="currentColor"'}><path d="${esc(n[3])}"/></svg>` : "";
+  function socialLinks(p) {
+    if (Array.isArray(p.links)) return p.links.filter((x) => x && typeof x === "object");
+    return SOCIAL.map(([k]) => ({ net: k, url: p[k] || "" }));
+  }
   B.social = {
     label: "Social links", group: "Basics", icon: "M8 12a4 4 0 1 0 8 0 4 4 0 0 0-8 0M3 12h2M19 12h2M12 3v2M12 19v2",
-    fields: [{ k: "heading", t: "text", label: "Heading" }, ...SOCIAL.map(([k, l]) => ({ k, t: "text", label: l + " link" })), { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
-    defaults: () => ({ heading: "Follow along", instagram: "", tiktok: "", facebook: "", x: "", youtube: "", pinterest: "", threads: "", align: "center" }),
+    fields: [{ k: "heading", t: "text", label: "Heading" },
+      { k: "links", t: "list", label: "Your links", item: [{ k: "url", t: "text", label: "Profile link, like https://instagram.com/yourshop" }, { k: "net", t: "net", label: "Icon" }, { k: "img", t: "image", label: "Your own icon", when: (x) => x.net === "other" }, { k: "name", t: "text", label: "Name shown (optional)" }], add: { url: "", net: "auto", img: "", name: "" } },
+      { k: "show", t: "select", label: "Show", options: [["both", "Icons and names"], ["icons", "Icons only"], ["names", "Names only"]] },
+      { k: "shape", t: "select", label: "Shape", options: [["pill", "Pill"], ["square", "Rounded"], ["circle", "Circle"], ["plain", "No box"]] },
+      { k: "isize", t: "range", label: "Icon size", min: 14, max: 44, step: 2, unit: "px", when: (p) => p.show !== "names" },
+      { k: "brand", t: "toggle", label: "Use each platform’s own color", when: (p) => p.show !== "names" },
+      { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
+    defaults: () => ({ heading: "Follow along", links: [{ url: "", net: "instagram", img: "", name: "" }, { url: "", net: "tiktok", img: "", name: "" }, { url: "", net: "facebook", img: "", name: "" }], show: "both", shape: "pill", isize: 18, brand: false, align: "center" }),
     render: (p, ctx) => {
-      const links = SOCIAL.filter(([k]) => /^https:\/\/[^\s"'<>]+$/i.test(p[k] || ""));
+      const links = socialLinks(p).filter((x) => /^(https:\/\/|mailto:)[^\s"'<>]+$/i.test(x.url || ""));
       if (!links.length && !ctx.editing) return "";
-      return `<section class="sf-sec sf-wrap sf-social ${p.align === "center" ? "center" : ""}">${p.heading ? `<h2>${esc(p.heading)}</h2>` : ""}<div class="sf-social-l">${links.length ? links.map(([k, l]) => `<a href="${esc(p[k])}" target="_blank" rel="noopener">${l}<span aria-hidden="true">↗</span></a>`).join("") : ctx.editing ? `<span class="sf-note">Add your profile links on the right. Only the ones you fill in show up.</span>` : ""}</div></section>`;
+      const show = ["icons", "names"].includes(p.show) ? p.show : "both", shape = ["square", "circle", "plain"].includes(p.shape) ? p.shape : "pill";
+      const COLORS = { instagram: "#E4405F", tiktok: "#000000", facebook: "#0866FF", x: "#000000", youtube: "#FF0000", pinterest: "#BD081C", threads: "#000000", linkedin: "#0A66C2", snapchat: "#FFFC00", whatsapp: "#25D366", discord: "#5865F2", twitch: "#9146FF", kick: "#53FC18", spotify: "#1ED760", applemusic: "#FA243C", soundcloud: "#FF5500", bandcamp: "#408294", etsy: "#F16521", reddit: "#FF4500", telegram: "#26A5E4", bluesky: "#0285FF", mastodon: "#6364FF", tumblr: "#36465D", patreon: "#000000", behance: "#1769FF", dribbble: "#EA4C89", vimeo: "#1AB7EA", linktree: "#43E55E" };
+      const item = (x) => {
+        const n = netOf(x), own = imgSrc(x.img, ctx), name = x.name || (n ? n[1] : "Link"), ico = own ? `<img src="${esc(own)}" alt="">` : socialIcon(n || NETS().find((q) => q[0] === "website"));
+        const col = p.brand && n && COLORS[n[0]] ? ` style="--nc:${COLORS[n[0]]}"` : "";
+        return `<a href="${esc(x.url)}"${/^https:/i.test(x.url) ? ' target="_blank" rel="noopener"' : ""}${show === "icons" ? ` aria-label="${esc(name)}"` : ""}${col}>${show !== "names" ? ico : ""}${show !== "icons" ? `<span>${esc(name)}</span>` : ""}</a>`;
+      };
+      return `<section class="sf-sec sf-wrap sf-social ${p.align === "center" ? "center" : ""}">${p.heading ? `<h2>${esc(p.heading)}</h2>` : ""}<div class="sf-social-l sh-${shape} sw-${show}${p.brand ? " brandc" : ""}" style="--is:${clampN(p.isize, 14, 44, 18)}px">${links.length ? links.map(item).join("") : ctx.editing ? `<span class="sf-note">Paste your profile links on the right. Only the ones you fill in show up.</span>` : ""}</div></section>`;
     }
   };
   B.newsletter = {
@@ -225,9 +257,10 @@
   };
   B.logos = {
     label: "Logo strip", group: "Content", icon: "M3 9h5v6H3zM10 9h4v6h-4zM16 9h5v6h-5z",
-    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Logos or names", item: [{ k: "image", t: "image", label: "Logo (optional)" }, { k: "name", t: "text", label: "Name" }], add: { image: "", name: "New partner" } }],
-    defaults: () => ({ heading: "Trusted by teams and schools", items: [{ image: "", name: "Northside FC" }, { image: "", name: "Lincoln High" }, { image: "", name: "Riverbend Run Club" }, { image: "", name: "Cedar Brewing" }] }),
-    render: (p, ctx) => `<section class="sf-sec sf-wrap sf-logos">${p.heading ? `<p class="sf-logos-h">${esc(p.heading)}</p>` : ""}<ul>${(p.items || []).filter((x) => x && typeof x === "object").map((x) => { const s = imgSrc(x.image, ctx); return `<li>${s ? `<img src="${esc(s)}" alt="${esc(x.name || "")}" loading="lazy">` : `<span>${esc(x.name)}</span>`}</li>`; }).join("")}</ul></section>`
+    fields: [{ k: "heading", t: "text", label: "Heading" }, { k: "items", t: "list", label: "Logos or names", item: [{ k: "image", t: "image", label: "Logo (optional)" }, { k: "name", t: "text", label: "Name" }], add: { image: "", name: "New partner" } },
+      { k: "color", t: "toggle", label: "Show logos in full color" }, { k: "h", t: "range", label: "Logo height", min: 24, max: 120, step: 4, unit: "px" }],
+    defaults: () => ({ heading: "Trusted by teams and schools", color: false, h: 44, items: [{ image: "", name: "Northside FC" }, { image: "", name: "Lincoln High" }, { image: "", name: "Riverbend Run Club" }, { image: "", name: "Cedar Brewing" }] }),
+    render: (p, ctx) => `<section class="sf-sec sf-wrap sf-logos${p.color ? " color" : ""}" style="--lg-h:${clampN(p.h, 24, 120, 44)}px">${p.heading ? `<p class="sf-logos-h">${esc(p.heading)}</p>` : ""}<ul>${(p.items || []).filter((x) => x && typeof x === "object").map((x) => { const s = imgSrc(x.image, ctx); return `<li>${s ? `<img src="${esc(s)}" alt="${esc(x.name || "")}" loading="lazy">` : `<span>${esc(x.name)}</span>`}</li>`; }).join("")}</ul></section>`
   };
   B.map = {
     label: "Map", group: "Basics", icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
@@ -238,18 +271,19 @@
       return `<section class="sf-sec sf-wrap"><div class="sf-map"><div><h2>${esc(p.heading)}</h2>${a ? `<p class="sf-map-a">${nl(a)}</p>` : ""}${p.text ? `<p>${nl(p.text)}</p>` : ""}${a ? `<a class="sf-btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}" target="_blank" rel="noopener">Get directions</a>` : ""}</div><div class="sf-map-f">${a ? `<iframe title="Map of ${esc(a)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${encodeURIComponent(a)}&output=embed"></iframe>` : `<div class="sf-video-empty">${ctx.editing ? "Type an address on the right." : ""}</div>`}</div></div></section>`;
     }
   };
-  const FICONS = { shirt: "M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c0 2-2 3-4 3S8 5 8 3z", truck: "M3 6h11v9H3zM14 9h4l3 3v3h-7zM7 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z", clock: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", star: "m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", check: "M5 12.5 10 17 19 7", palette: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.9.7-1.5 1.6-1.5H16a5 5 0 0 0 5-5c0-4.1-4-7.5-9-7.5zM7.5 11a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM10.5 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM15 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", leaf: "M5 19c0-8 5-14 15-14 0 10-6 15-14 15M5 19l7-7" };
+  const FICONS = { shirt: "M8 3 4 6l2 4 2-1v12h8V9l2 1 2-4-4-3c0 2-2 3-4 3S8 5 8 3z", truck: "M3 6h11v9H3zM14 9h4l3 3v3h-7zM7 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17 18a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z", clock: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", star: "m12 3 2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z", check: "M5 12.5 10 17 19 7", palette: "M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.6 0-1.2-1-1.4-1-2.4 0-.9.7-1.5 1.6-1.5H16a5 5 0 0 0 5-5c0-4.1-4-7.5-9-7.5zM7.5 11a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM10.5 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2zM15 7.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z", heart: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z", leaf: "M5 19c0-8 5-14 15-14 0 10-6 15-14 15M5 19l7-7", bolt: "M13 2 4 14h7l-1 8 9-12h-7z", gift: "M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7S10 3 7.5 3a2 2 0 0 0 0 4M12 7s2-4 4.5-4a2 2 0 0 1 0 4", shield: "M12 3 5 6v6c0 4.4 3 7.8 7 9 4-1.2 7-4.6 7-9V6z", pin: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3", box: "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10", phone: "M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z", scissors: "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9 20 20M8.1 16.1 20 4" };
   B.features = {
     label: "Feature columns", group: "Content", icon: "M3 5h5v14H3zM10 5h4v14h-4zM16 5h5v14h-5z",
-    fields: [{ k: "heading", t: "text", label: "Heading (optional)" }, { k: "items", t: "list", label: "Columns", item: [{ k: "icon", t: "select", label: "Icon", options: Object.keys(FICONS).map((k) => [k, k[0].toUpperCase() + k.slice(1)]) }, { k: "title", t: "text", label: "Title" }, { k: "text", t: "textarea", label: "Text" }], add: { icon: "star", title: "New point", text: "" } }],
+    fields: [{ k: "heading", t: "text", label: "Heading (optional)" }, { k: "items", t: "list", label: "Columns", item: [{ k: "icon", t: "select", label: "Icon", options: Object.keys(FICONS).map((k) => [k, k[0].toUpperCase() + k.slice(1)]) }, { k: "img", t: "image", label: "Or your own icon" }, { k: "title", t: "text", label: "Title" }, { k: "text", t: "textarea", label: "Text" }], add: { icon: "star", img: "", title: "New point", text: "" } },
+      { k: "ishape", t: "select", label: "Icon box", options: [["sq", "Rounded"], ["circle", "Circle"], ["none", "No box"]] }, { k: "cards", t: "toggle", label: "Put each column in a box" }, { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
     defaults: () => ({ heading: "", items: [{ icon: "shirt", title: "Premium blanks", text: "Soft, heavyweight cotton that holds its shape." }, { icon: "clock", title: "Fast turnaround", text: "Most orders ship 7 to 10 days after proof approval." }, { icon: "check", title: "Proof first", text: "Nothing prints until you approve the mockup." }] }),
-    render: (p) => `<section class="sf-sec sf-wrap">${p.heading ? `<div class="sf-sh"><h2>${esc(p.heading)}</h2></div>` : ""}<div class="sf-feats">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => `<div><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FICONS[x.icon] || FICONS.star}"/></svg></i><h3>${esc(x.title)}</h3>${x.text ? `<p>${nl(x.text)}</p>` : ""}</div>`).join("")}</div></section>`
+    render: (p, ctx) => `<section class="sf-sec sf-wrap">${p.heading ? `<div class="sf-sh"><h2>${esc(p.heading)}</h2></div>` : ""}<div class="sf-feats is-${["circle", "none"].includes(p.ishape) ? p.ishape : "sq"}${p.cards ? " cards" : ""}${p.align === "center" ? " center" : ""}">${(p.items || []).filter((x) => x && typeof x === "object").map((x) => `<div><i>${imgSrc(x.img, ctx) ? `<img src="${esc(imgSrc(x.img, ctx))}" alt="" loading="lazy">` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${FICONS[x.icon] || FICONS.star}"/></svg>`}</i><h3>${esc(x.title)}</h3>${x.text ? `<p>${nl(x.text)}</p>` : ""}</div>`).join("")}</div></section>`
   };
   B.button = {
     label: "Button", group: "Basics", icon: "M4 8h16v8H4zM8 12h8",
-    fields: [{ k: "label", t: "text", label: "Button label" }, { k: "link", t: "link", label: "Link" }, { k: "style", t: "select", label: "Style", options: [["solid", "Solid"], ["outline", "Outline"]] }, { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"]] }],
-    defaults: () => ({ label: "Shop all products", link: "#shop", style: "solid", align: "center" }),
-    render: (p) => `<div class="sf-wrap sf-btnrow ${p.align === "center" ? "center" : ""}">${btn(p.label, p.link, p.style === "outline" ? "out" : "")}</div>`
+    fields: [{ k: "label", t: "text", label: "Button label" }, { k: "link", t: "link", label: "Link" }, { k: "style", t: "select", label: "Style", options: [["solid", "Solid"], ["outline", "Outline"]] }, { k: "align", t: "select", label: "Alignment", options: [["left", "Left"], ["center", "Center"], ["right", "Right"]] }, { k: "size", t: "select", label: "Size", options: [["s", "Small"], ["m", "Medium"], ["l", "Large"]] }, { k: "full", t: "toggle", label: "Stretch to full width" }],
+    defaults: () => ({ label: "Shop all products", link: "#shop", style: "solid", align: "center", size: "m", full: false }),
+    render: (p) => `<div class="sf-wrap sf-btnrow ${["center", "right"].includes(p.align) ? p.align : ""}">${btn(p.label, p.link, (p.style === "outline" ? "out" : "") + (["s", "l"].includes(p.size) ? " bs-" + p.size : "") + (p.full ? " full" : ""))}</div>`
   };
 
   /* Google Fonts. [family, group, heading weight] — fonts that only come in one weight use 400. */
@@ -435,7 +469,33 @@
     const r = { soft: "14px", round: "26px", sharp: "2px" }[t.corners] || "14px";
     const n = parseInt(color.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
     const q = (x) => `'${x}', ${fallback(x)}`;
-    return `--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"};${bgVars(t.bg, "tx")}`;
+    const br = has(t, "btnr") ? clampN(t.btnr, 0, 40, 11) : null;
+    return `${br !== null ? `--btn-r:${br >= 40 ? "999px" : br + "px"};` : ""}--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"};${bgVars(t.bg, "tx")}`;
+  }
+
+  /* ---------- per-block style: fonts, colors, button shape and corner roundness ---------- */
+  const okHex = (c) => /^#[0-9a-f]{6}$/i.test(String(c || "")) ? c : "";
+  const BTN_TYPES = ["hero", "imagetext", "featured", "button", "newsletter", "map"];
+  function styleVars(st) {
+    if (!st || typeof st !== "object") return { v: "", c: "" };
+    let v = "", c = "";
+    const head = okFont(st.head), body = okFont(st.body);
+    if (head) { const hw = (fontInfo(head) || [, , 700])[2]; v += `--sf-head:'${head}', ${fallback(head)};--sf-h:${hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(head) || [, "Sans"])[1]) ? "-.01em" : hw <= 400 ? "0" : "-.035em"};`; }
+    if (body) v += `--sf-font:'${body}', ${fallback(body)};`;
+    const ink = okHex(st.ink); if (ink) { v += `--fg:${ink};--sub:color-mix(in srgb,${ink} 72%,transparent);`; c += " ink"; }
+    const bgc = okHex(st.bgc); if (bgc) { v += `--blk-bg:${bgc};`; c += " bgc"; }
+    const bb = okHex(st.btnbg), bi = okHex(st.btnink);
+    if (bb) v += `--btn-bg:${bb};`; if (bi) v += `--btn-ink:${bi};`;
+    if (has(st, "btnr")) { const r = clampN(st.btnr, 0, 40, 10); v += `--btn-r:${r >= 40 ? "999px" : r + "px"};`; }
+    if (has(st, "r")) v += `--sf-r:${clampN(st.r, 0, 40, 14)}px;`;
+    return { v, c };
+  }
+  function wrapStyle(st, inner) { const s = styleVars(st); return s.v ? `<div class="sf-st${s.c}" style="${s.v}">${inner}</div>` : inner; }
+  /* Loads the Google Fonts that single blocks ask for. */
+  function loadBlockFonts(layout, doc) {
+    doc = doc || document; const fams = new Set();
+    (layout && layout.blocks || []).forEach((b) => { const st = b.props && b.props.st; if (st) [st.head, st.body].forEach((f) => { if (okFont(f)) fams.add(okFont(f)); }); });
+    fams.forEach((f) => { const h = fontHref([f]).replace(/family=([^&]+)/, (m, x) => "family=" + x + (fontInfo(f) && fontInfo(f)[2] === 400 ? "" : ":wght@400;700;800")); if (!doc.querySelector(`link[data-font="${h}"]`)) { const l = doc.createElement("link"); l.rel = "stylesheet"; l.href = h; l.dataset.font = h; doc.head.appendChild(l); } });
   }
 
   function renderBlocks(layout, ctx, opts) {
@@ -443,10 +503,10 @@
     return (layout.blocks || []).filter((b) => B[b.type] && (opts.editing || !b.hidden)).map((b) => {
       let inner = "";
       try { inner = B[b.type].render({ ...B[b.type].defaults(), ...(b.props || {}) }, ctx); } catch (e) { inner = ""; }
-      inner = wrapBg(b.props && b.props.bg, wrapMotion(b.props && b.props.motion, inner));
+      inner = wrapStyle(b.props && b.props.st, wrapBg(b.props && b.props.bg, wrapMotion(b.props && b.props.motion, inner)));
       return opts.editing ? `<div class="sf-block${b.hidden ? " is-hidden" : ""}" data-block="${esc(b.id)}">${inner}</div>` : inner;
     }).join("");
   }
 
-  window.InkaBlocks = { MOTION_FX, EASES, Motion, TEXTURES, isTex, BG_MODES, bgMode, bgVars, themeClass, videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
+  window.InkaBlocks = { BTN_TYPES, loadBlockFonts, okHex, SEPS, MOTION_FX, EASES, Motion, TEXTURES, isTex, BG_MODES, bgMode, bgVars, themeClass, videoEmbed, B, ORDER, THEMES, FONTS, FONT_GROUPS, PAIRINGS, themeFonts, fontHref, loadFonts, okFont, PRESET_IMAGES, defaultLayout, renderBlocks, themeStyle, productPic, safeImg, uid, esc };
 })();

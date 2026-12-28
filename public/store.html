@@ -145,6 +145,7 @@ select{-webkit-appearance:none;appearance:none;background-image:url("data:image/
 <aside class="drawer" id="drawer" aria-label="Your cart" aria-hidden="true"></aside>
 
 <script src="app/app.js"></script>
+<script src="app/social.js"></script>
 <script src="app/blocks.js"></script>
 <script src="app/designer.js"></script>
 <script>
@@ -396,7 +397,7 @@ addEventListener("popstate", () => { const m = location.hash.match(/^#p-(.+)$/);
   document.title = team ? `${team.name} · ${shop.name}` : shop.name;
   const L = layout && layout.blocks ? layout : InkaBlocks.defaultLayout(shop);
   document.documentElement.setAttribute("style", InkaBlocks.themeStyle(L.theme));
-  InkaBlocks.loadFonts(L.theme);
+  InkaBlocks.loadFonts(L.theme); InkaBlocks.loadBlockFonts(L);
   document.body.classList.toggle("dark", !!(L.theme && L.theme.dark));
   const m = location.hash.match(/^#p-(.+)$/); m ? product(m[1]) : home();
   const qs = new URLSearchParams(location.search), paid = qs.get("paid"), unpaid = qs.get("unpaid");
