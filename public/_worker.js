@@ -19,10 +19,16 @@ const COOKIE = "inka_session";
 
 /* ---------- Product catalog (built-in blanks) ---------- */
 const CATALOG = {
-  "classic-tee": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "black", "royal"] },
+  "classic-tee": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "black", "royal", "charcoal"] },
   "long-sleeve": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"] },
-  "hoodie": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"] },
-  "tote": { sizes: ["One size"], colors: ["natural"] }
+  "hoodie": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "heather"] },
+  "tote": { sizes: ["One size"], colors: ["natural"] },
+  "polo": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["navy"] },
+  "quarter-zip": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["forest"] },
+  "softshell": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["black"] },
+  "oxford": { sizes: ["S", "M", "L", "XL", "2XL"], colors: ["lightblue"] },
+  "cap": { sizes: ["One size"], colors: ["navy"] },
+  "tumbler": { sizes: ["20 oz"], colors: ["navy"] }
 };
 const TIERS = [[144, 0.30], [48, 0.20], [12, 0.10], [1, 0]];
 const unitPrice = (base, qty) => Math.round(base * (1 - (TIERS.find((t) => qty >= t[0]) || [1, 0])[1]));
@@ -389,7 +395,10 @@ function totalsText(q, cfg) {
 const PRINT_AREAS = {
   full: { label: "Full front", x: 32, y: 26, w: 36, h: 44, in: 12 }, chest: { label: "Center chest", x: 36, y: 27, w: 28, h: 22, in: 10 },
   left: { label: "Left chest", x: 54, y: 26, w: 10, h: 10, in: 4 }, hoodie: { label: "Hoodie front", x: 35, y: 33, w: 30, h: 24, in: 11 },
-  tote: { label: "Tote bag", x: 31, y: 46, w: 38, h: 36, in: 12 }
+  tote: { label: "Tote bag", x: 31, y: 46, w: 38, h: 36, in: 12 },
+  polo: { label: "Left chest", x: 57, y: 30, w: 11, h: 10, in: 4 }, zip: { label: "Left chest", x: 57, y: 31, w: 11, h: 10, in: 4 },
+  jacket: { label: "Chest", x: 31, y: 31, w: 12, h: 11, in: 4 }, oxford: { label: "Left chest", x: 57, y: 32, w: 11, h: 9, in: 3.5 },
+  cap: { label: "Cap front", x: 36, y: 27, w: 24, h: 16, in: 4 }, tumbler: { label: "Tumbler front", x: 38, y: 38, w: 24, h: 30, in: 3 }
 };
 function cleanDesigner(d) {
   if (!d || !d.on) return null;

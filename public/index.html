@@ -258,7 +258,7 @@ header.top.solid{border-color:var(--line)}
 <style>
 .catalog{padding:clamp(72px,9vw,128px) 0 0}
 .catalog .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:20px;margin-bottom:clamp(28px,4vw,44px)}
-.cgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.cgrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px}@media(max-width:1180px){.cgrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .prod{display:flex;flex-direction:column;gap:10px}
 .prod .tile{background:#e9e9e7;border-radius:18px;aspect-ratio:1/1;overflow:hidden;border:1px solid var(--line)}
 .prod .tile img{width:100%;height:100%;object-fit:cover;display:block;transition:scale .8s var(--ease)}
@@ -279,7 +279,7 @@ header.top.solid{border-color:var(--line)}
   <div class="wrap">
     <div class="head"><div><h2 class="sec-h" id="h-cat">Start with real blanks.</h2><p class="sec-p">Colors, sizes, prices and stock come straight from your supplier’s catalog, so what customers pick is what you can print.</p></div><a class="btn ghost" href="#builder">Put them in a store</a></div>
     <div class="cgrid" id="cgrid"></div>
-    <div class="morebar"><b>More from your supplier’s catalog</b><span>Crewnecks</span><span>Hats</span><span>Polos</span><span>Youth sizes</span><span>Jackets</span></div>
+    <div class="morebar"><b>More from your supplier’s catalog</b><span>Crewnecks</span><span>Tank tops</span><span>Beanies</span><span>Youth sizes</span><span>Mugs</span></div>
     <p class="note" style="margin-top:14px">Example prices. Your store shows your own prices and photos.</p>
   </div>
 </section>
@@ -525,13 +525,21 @@ swb.forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
 requestAnimationFrame(()=>setMode('shop'));document.fonts?.ready.then(()=>setMode(swb.find(b=>b.getAttribute('aria-pressed')==='true').dataset.mode));
 
 /* catalog */
-const TEES=[['tee-white','#ffffff','White'],['tee-black','#1a1a1a','Black'],['tee-royal','#2f55c9','Royal blue']];
+const PRODS=[
+ ['Classic tee','From $4.10 per blank',[['tee-white','#ffffff','White'],['tee-black','#1a1a1a','Black'],['tee-royal','#2f55c9','Royal blue'],['tee-charcoal','#3f3f42','Charcoal']]],
+ ['Pullover hoodie','From $14.90 per blank',[['hoodies','linear-gradient(90deg,#1a1a1a 33%,#1f5f86 33% 66%,#ffffff 66%)','Black, teal and white'],['hoodie-white','#ffffff','White'],['hoodie-heather','#a3a3a3','Heather grey']]],
+ ['Polo shirt','From $11.20 per blank',[['polo-navy','#1f2b47','Navy']]],
+ ['Quarter-zip fleece','From $16.80 per blank',[['quarterzip-forest','#1f4a33','Forest green']]],
+ ['Long sleeve tee','From $8.40 per blank',[['longsleeve-white','#ffffff','White']]],
+ ['Oxford shirt','From $17.90 per blank',[['oxford-lightblue','#a9c2e3','Light blue']]],
+ ['Softshell jacket','From $24.50 per blank',[['softshell-black','#1a1a1a','Black']]],
+ ['Dad cap','From $5.20 per blank',[['cap-navy','#1f2b47','Navy']]],
+ ['Insulated tumbler','From $7.40 per blank',[['tumbler-navy','#1f2b47','Navy']]],
+ ['Canvas tote','From $3.60 per blank',[['tote-white','#f2efe8','Natural']]]
+];
 const cg=$('cgrid');
-cg.innerHTML=`<article class="prod"><div class="tile" id="teetile"><img src="img/tee-white.webp" alt="Classic tee in white"></div><h3>Classic tee</h3><div class="pr">From $4.10 per blank</div><div class="dots" role="group" aria-label="Classic tee colors">${TEES.map((t,j)=>`<button type="button" style="--s:${t[1]}" data-img="${t[0]}" data-n="${t[2]}" aria-pressed="${j===0}" aria-label="${t[2]}"></button>`).join('')}</div><div class="stockline"><i></i>In stock at supplier</div></article>
-<article class="prod"><div class="tile"><img src="img/hoodies.webp" alt="Pullover hoodies in black, teal and white"></div><h3>Pullover hoodie</h3><div class="pr">From $14.90 per blank</div><div class="dots" aria-label="Colors: black, teal, white"><i style="--s:#1a1a1a"></i><i style="--s:#1f5f86"></i><i style="--s:#ffffff"></i></div><div class="stockline"><i></i>In stock at supplier</div></article>
-<article class="prod"><div class="tile"><img src="img/longsleeve-white.webp" alt="Long sleeve tee in white"></div><h3>Long sleeve tee</h3><div class="pr">From $8.40 per blank</div><div class="dots" aria-label="Colors: white"><i style="--s:#ffffff"></i></div><div class="stockline"><i></i>In stock at supplier</div></article>
-<article class="prod"><div class="tile"><img src="img/tote-white.webp" alt="Canvas tote in natural white"></div><h3>Canvas tote</h3><div class="pr">From $3.60 per blank</div><div class="dots" aria-label="Colors: natural"><i style="--s:#f2efe8"></i></div><div class="stockline"><i></i>In stock at supplier</div></article>`;
-cg.addEventListener('click',e=>{const b=e.target.closest('button[data-img]');if(!b)return;const im=$('teetile').querySelector('img');im.src='img/'+b.dataset.img+'.webp';im.alt='Classic tee in '+b.dataset.n.toLowerCase();cg.querySelectorAll('button[data-img]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+cg.innerHTML=PRODS.map(([n,pr,cs],i)=>`<article class="prod"><div class="tile"><img src="img/${cs[0][0]}.webp" alt="${n} in ${cs[0][2].toLowerCase()}" loading="${i<4?'eager':'lazy'}"></div><h3>${n}</h3><div class="pr">${pr}</div>${cs.length>1?`<div class="dots" role="group" aria-label="${n} colors">${cs.map((c,j)=>`<button type="button" style="--s:${c[1]};background:${c[1]}" data-img="${c[0]}" data-n="${c[2]}" data-p="${n}" aria-pressed="${j===0}" aria-label="${c[2]}"></button>`).join('')}</div>`:`<div class="dots" aria-label="Color: ${cs[0][2]}"><i style="--s:${cs[0][1]}"></i></div>`}<div class="stockline"><i></i>In stock at supplier</div></article>`).join('');
+cg.addEventListener('click',e=>{const b=e.target.closest('button[data-img]');if(!b)return;const card=b.closest('.prod'),im=card.querySelector('.tile img');im.src='img/'+b.dataset.img+'.webp';im.alt=b.dataset.p+' in '+b.dataset.n.toLowerCase();card.querySelectorAll('button[data-img]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
 
 /* ---------- Hero order card: steps advance on one clock ---------- */
 const STEPS=[['Quote sent','var(--m)'],['Proof approved','var(--c)'],['Paid','#1f9d63'],['Printing','#c99400'],['Shipped','var(--ink)']];

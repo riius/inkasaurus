@@ -145,7 +145,8 @@ function designPic(it) {
 }
 function prodPic(prod, color, art) {
   const c = Inka.colorOf(prod, color), dk = /^#([0-4][0-9a-f]){3}$/i.test(c.hex || "");
-  return `<div class="pt${Inka.spec(prod).tote ? " tote" : ""}${dk ? " dk" : ""}" style="background:#eceae6"><img src="${esc(c.img)}" alt="">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
+  const sp = Inka.spec(prod);
+  return `<div class="pt${sp.tote ? " tote" : ""}${sp.kind ? " k-" + sp.kind : ""}${dk ? " dk" : ""}" style="background:#eceae6"><img src="${esc(c.img)}" alt="">${art ? `<img class="u" src="${esc(art)}" alt="">` : ""}</div>`;
 }
 const when = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const payTag = (o) => o.payment === "paid" ? '<span class="pill-ok">Paid by card</span>' : o.payment === "deposit" ? '<span class="soon">Deposit paid</span>' : o.payment === "pending" ? '<span class="soon">Card payment not finished</span>' : "";
@@ -233,8 +234,11 @@ function editProduct(p) {
   view = "product-edit";
   const isNew = !p;
   const d = p ? { ...p, colors: [...p.colors], supplier: p.supplier ? JSON.parse(JSON.stringify(p.supplier)) : null } : { name: "", description: "", blank: "classic-tee", colors: ["white"], price_cents: C["classic-tee"].suggested, art_url: null, active: 1, supplier: null };
-  const AREAS = { full: ["Full front", 12, [32, 26, 36, 44]], chest: ["Center chest", 10, [36, 27, 28, 22]], left: ["Left chest", 4, [54, 26, 10, 10]], hoodie: ["Hoodie front", 11, [35, 33, 30, 24]], tote: ["Tote bag", 12, [31, 46, 38, 36]] };
-  const defArea = () => (d.blank === "tote" ? "tote" : d.blank === "hoodie" ? "hoodie" : "full");
+  const AREAS = { full: ["Full front", 12, [32, 26, 36, 44]], chest: ["Center chest", 10, [36, 27, 28, 22]], left: ["Left chest", 4, [54, 26, 10, 10]], hoodie: ["Hoodie front", 11, [35, 33, 30, 24]], tote: ["Tote bag", 12, [31, 46, 38, 36]], polo: ["Left chest", 4, [57, 30, 11, 10]], zip: ["Left chest", 4, [57, 31, 11, 10]], jacket: ["Chest", 4, [31, 31, 12, 11]], oxford: ["Left chest", 3.5, [57, 32, 11, 9]], cap: ["Cap front", 4, [36, 27, 24, 16]], tumbler: ["Tumbler front", 3, [38, 38, 24, 30]] };
+  const ONLY = { polo: "polo", "quarter-zip": "zip", softshell: "jacket", oxford: "oxford", cap: "cap", tumbler: "tumbler" };
+  const BASIC = ["full", "chest", "left", "hoodie", "tote"];
+  const areaKeys = () => (!d.supplier && ONLY[d.blank] ? [ONLY[d.blank]] : BASIC);
+  const defArea = () => (!d.supplier && ONLY[d.blank]) || (d.blank === "tote" ? "tote" : d.blank === "hoodie" ? "hoodie" : "full");
   d.dz = p && p.designer ? { on: true, area: p.designer.area, inches: p.designer.inches } : { on: false, area: defArea(), inches: AREAS[defArea()][1] };
   let art = null, source = d.supplier ? "ss" : "builtin", ssq = "", ssResults = null, ssBusy = false, ssMsg = "", ssFull = null, connected = false;
   const sp = () => Inka.spec(d);
@@ -273,7 +277,7 @@ function editProduct(p) {
           <div class="drop">${art || d.art_url ? `<img src="${esc(art || d.art_url)}" alt="Your artwork">` : ""}<div style="display:grid;gap:6px"><label class="btn ghost sm" for="pa" style="cursor:pointer">${art || d.art_url ? "Replace artwork" : "Upload artwork"}</label><input id="pa" type="file" accept="image/png,image/jpeg,image/webp" hidden><span class="hint">PNG with a transparent background works best.</span></div></div></div>
         ${source === "ss" && !d.supplier ? "" : `<fieldset class="field" style="border:0;padding:0;margin:0"><legend style="font-weight:650;font-size:14.5px;margin-bottom:6px">Customer designer</legend>
           <div class="colors"><label><input type="checkbox" id="pdz" ${d.dz.on ? "checked" : ""}><i style="background:${d.dz.on ? "var(--ok)" : "#ccc"}"></i>Let customers add their own artwork and text</label></div>
-          ${d.dz.on ? `<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:10px"><div class="field"><label for="pdza">Print area</label><select id="pdza">${Object.entries(AREAS).map(([k, v]) => `<option value="${k}" ${d.dz.area === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div><div class="field"><label for="pdzi">Print width</label><div class="money"><input id="pdzi" inputmode="decimal" value="${d.dz.inches}" style="padding-left:14px"><span style="left:auto;right:14px">in</span></div></div></div><span class="hint">The dashed box on the preview shows where customers can place their design. We warn them when a picture is too small to print sharp at this width.</span>` : ""}
+          ${d.dz.on ? `<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:10px"><div class="field"><label for="pdza">Print area</label><select id="pdza">${Object.entries(AREAS).filter(([k]) => areaKeys().includes(k) || k === d.dz.area).map(([k, v]) => `<option value="${k}" ${d.dz.area === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div><div class="field"><label for="pdzi">Print width</label><div class="money"><input id="pdzi" inputmode="decimal" value="${d.dz.inches}" style="padding-left:14px"><span style="left:auto;right:14px">in</span></div></div></div><span class="hint">The dashed box on the preview shows where customers can place their design. We warn them when a picture is too small to print sharp at this width.</span>` : ""}
         </fieldset>`}
         <div class="field"><label for="pp">Price for one</label><div class="money"><span>$</span><input id="pp" inputmode="decimal" value="${(d.price_cents / 100).toFixed(2)}"></div><span class="hint">${c0 ? `Your S&S cost starts at ${money(Math.round(c0 * 100))} a piece. ` : ""}Bulk discounts apply on your store automatically.</span></div>
         <div class="field"><label for="pcost">Your cost per piece <span class="note">(optional, private)</span></label><div class="money"><span>$</span><input id="pcost" inputmode="decimal" value="${d.cost_cents ? (d.cost_cents / 100).toFixed(2) : ""}" placeholder="0.00"></div><span class="hint">The blank, ink and labor for one piece. Customers never see it. ${growthPlan() ? "Used to show your profit on every order." : "Profit per order comes with Growth and Pro."}</span></div>
@@ -387,7 +391,7 @@ async function suppliers() {
       <div class="sup-row"><div><span class="lg">SM</span><div><b>SanMar</b><div class="note">SanMar shares its catalog only after you sign their web services agreement.</div></div></div><span class="soon">Request access</span></div>
       <p class="note" style="margin:0">Ask your SanMar account rep for web services (API) access. Once SanMar approves it, email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and we’ll connect SanMar for you.</p>
     </section>
-    <section class="panel" style="display:grid;gap:6px;max-width:680px"><b>Built-in blanks</b><p class="note" style="margin:0">The tees, hoodie and tote in the built-in catalog work without any supplier account.</p></section>`;
+    <section class="panel" style="display:grid;gap:6px;max-width:680px"><b>Built-in blanks</b><p class="note" style="margin:0">The tees, hoodies, polo, fleece, jacket, oxford, cap, tumbler and tote in the built-in catalog work without any supplier account.</p></section>`;
   const f = $("ssf");
   if (f) f.onsubmit = async (e) => {
     e.preventDefault();
@@ -1110,7 +1114,8 @@ async function billing() {
       <div class="plans3">${Object.keys(PLAN_INFO).map((k) => {
         const cents = b.prices[k][interval], isCur = b.subscribed && b.plan === k && b.interval === interval && !b.cancel_at_end;
         const label = isCur ? "Current plan" : b.subscribed ? `Switch to ${Inka.PLANS[k]}` : `Choose ${Inka.PLANS[k]}`;
-        return `<article class="panel plan3${b.plan === k ? " on" : ""}"><b class="pn">${Inka.PLANS[k]}</b><span class="note">${PLAN_INFO[k][0]}</span>
+        const mine = b.subscribed && b.plan === k, pop = !b.subscribed && k === "growth";
+        return `<article class="panel plan3${mine || pop ? " on" : ""}">${mine ? '<span class="ptag">Your plan</span>' : pop ? '<span class="ptag">Most popular</span>' : ""}<b class="pn">${Inka.PLANS[k]}</b><span class="note">${PLAN_INFO[k][0]}</span>
           <div class="pp"><b>${dollars(interval === "year" ? Math.round(cents / 1200) * 100 : cents)}</b><span>/month</span></div><span class="note">${interval === "year" ? `${dollars(cents)} billed once a year` : "Billed monthly"}</span>
           <ul>${PLAN_INFO[k][1].map((x) => `<li>${x}</li>`).join("")}</ul>
           <button class="btn${isCur ? " ghost" : ""}" type="button" data-plan="${k}" ${isCur ? "disabled" : ""}>${label}</button></article>`;

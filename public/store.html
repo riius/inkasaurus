@@ -39,6 +39,7 @@ section{padding-bottom:clamp(40px,6vw,72px)}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:scale .6s var(--ease)}
 .pic img.u{left:33.5%;top:27%;width:33%;height:36%;object-fit:contain}
 .pic.tote img.u{top:38%;height:30%}
+.pic.k-polo img.u{left:57%;top:30%;width:11%;height:10%}.pic.k-quarter-zip img.u{left:57%;top:31%;width:11%;height:10%}.pic.k-softshell img.u{left:31%;top:31%;width:12%;height:11%}.pic.k-oxford img.u{left:57%;top:32%;width:11%;height:9%}.pic.k-cap img.u{left:36%;top:27%;width:24%;height:16%}.pic.k-tumbler img.u{left:38%;top:38%;width:24%;height:30%}
 .card b{font-size:16.5px}.card span{color:var(--sub);font-size:14.5px}
 .empty{background:var(--card);border-radius:16px;padding:48px 24px;text-align:center;color:var(--sub)}
 .band{background:var(--b);color:#fff;border-radius:18px;padding:clamp(22px,4vw,36px);display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}
@@ -164,7 +165,7 @@ const imgPath = (n) => "img/" + n + ".webp";
 function pic(p, color, item) {
   const sp = Inka.spec(p), c = Inka.colorOf(p, color), d = item && item.preview;
   const over = d ? `<img class="dz-print" src="${esc(d.print_url)}" alt="" style="left:${d.box.x}%;top:${d.box.y}%;width:${d.box.w}%;height:${d.box.h}%">` : p.art_url ? `<img class="u" src="${esc(p.art_url)}" alt="">` : "";
-  return `<div class="pic${sp.tote ? " tote" : ""}"><img src="${esc(c.img)}" alt="${esc(p.name)} in ${esc(c.name)}">${over}</div>`;
+  return `<div class="pic${sp.tote ? " tote" : ""}${sp.kind ? " k-" + sp.kind : ""}"><img src="${esc(c.img)}" alt="${esc(p.name)} in ${esc(c.name)}">${over}</div>`;
 }
 const fromPrice = (p) => money(Inka.unitPrice(p.price_cents, 144));
 

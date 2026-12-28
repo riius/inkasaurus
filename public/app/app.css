@@ -147,6 +147,7 @@ a{color:inherit}
 .pcard .off{justify-self:start;margin-top:6px}
 .pt img.u{left:33.5%;top:27%;width:33%;height:36%;object-fit:contain;mix-blend-mode:normal}
 .pt.tote img.u{top:38%;height:30%}
+.pt.k-polo img.u{left:57%;top:30%;width:11%;height:10%}.pt.k-quarter-zip img.u{left:57%;top:31%;width:11%;height:10%}.pt.k-softshell img.u{left:31%;top:31%;width:12%;height:11%}.pt.k-oxford img.u{left:57%;top:32%;width:11%;height:9%}.pt.k-cap img.u{left:36%;top:27%;width:24%;height:16%}.pt.k-tumbler img.u{left:38%;top:38%;width:24%;height:30%}
 .editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,340px);gap:24px;align-items:start}
 .editor form{display:grid;gap:18px}
 .blanks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -347,3 +348,5 @@ select:disabled{cursor:default;opacity:.6}
 .taskrow select,.qline select,.astep select{background-position:right 10px center!important;padding-right:32px!important}
 select[multiple]{background-image:none!important;padding-right:10px!important}
 @media(min-width:861px){.side-nav nav.more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 36px),transparent)}}
+
+.plan3{position:relative}.plan3 .ptag{position:absolute;top:-11px;left:16px;background:var(--m);color:#fff;font:700 12px/1 Archivo,sans-serif;padding:5px 9px;border-radius:6px}

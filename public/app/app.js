@@ -10,13 +10,19 @@
 
   /* ---------- Built-in blank catalog (matches CATALOG in _worker.js) ---------- */
   const CATALOG = {
-    "classic-tee": { name: "Classic tee", sub: "100% cotton, 5.3 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "black", "royal"], img: { white: "tee-white", black: "tee-black", royal: "tee-royal" }, suggested: 2400 },
+    "classic-tee": { name: "Classic tee", sub: "100% cotton, 5.3 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "black", "royal", "charcoal"], img: { white: "tee-white", black: "tee-black", royal: "tee-royal", charcoal: "tee-charcoal" }, suggested: 2400 },
     "long-sleeve": { name: "Long sleeve tee", sub: "100% cotton, 6.1 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"], img: { white: "longsleeve-white" }, suggested: 3000 },
-    "hoodie": { name: "Pullover hoodie", sub: "Cotton/poly fleece, 8 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white"], img: { white: "hoodie-white" }, suggested: 4800 },
-    "tote": { name: "Canvas tote", sub: "12 oz cotton canvas", sizes: ["One size"], colors: ["natural"], img: { natural: "tote-white" }, suggested: 1800 }
+    "hoodie": { name: "Pullover hoodie", sub: "Cotton/poly fleece, 8 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["white", "heather"], img: { white: "hoodie-white", heather: "hoodie-heather" }, suggested: 4800 },
+    "tote": { name: "Canvas tote", sub: "12 oz cotton canvas", sizes: ["One size"], colors: ["natural"], img: { natural: "tote-white" }, suggested: 1800 },
+    "polo": { name: "Polo shirt", sub: "Pique knit, 6.5 oz", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["navy"], img: { navy: "polo-navy" }, suggested: 3800 },
+    "quarter-zip": { name: "Quarter-zip fleece", sub: "Polyester microfleece", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["forest"], img: { forest: "quarterzip-forest" }, suggested: 5400 },
+    "softshell": { name: "Softshell jacket", sub: "Water-resistant, fleece lined", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["black"], img: { black: "softshell-black" }, suggested: 8200 },
+    "oxford": { name: "Oxford shirt", sub: "Cotton oxford, button-down collar", sizes: ["S", "M", "L", "XL", "2XL"], colors: ["lightblue"], img: { lightblue: "oxford-lightblue" }, suggested: 4800 },
+    "cap": { name: "Dad cap", sub: "Washed cotton twill, adjustable", sizes: ["One size"], colors: ["navy"], img: { navy: "cap-navy" }, suggested: 2600 },
+    "tumbler": { name: "Insulated tumbler", sub: "20 oz stainless steel", sizes: ["20 oz"], colors: ["navy"], img: { navy: "tumbler-navy" }, suggested: 3000 }
   };
-  const COLOR_NAMES = { white: "White", black: "Black", royal: "Royal blue", natural: "Natural" };
-  const COLOR_HEX = { white: "#ffffff", black: "#1a1a1a", royal: "#2f55c9", natural: "#efe8d8" };
+  const COLOR_NAMES = { white: "White", black: "Black", royal: "Royal blue", natural: "Natural", charcoal: "Charcoal", heather: "Heather grey", navy: "Navy", forest: "Forest green", lightblue: "Light blue" };
+  const COLOR_HEX = { white: "#ffffff", black: "#1a1a1a", royal: "#2f55c9", natural: "#efe8d8", charcoal: "#3f3f42", heather: "#a3a3a3", navy: "#1f2b47", forest: "#1f4a33", lightblue: "#a9c2e3" };
   const TIERS = [[144, 0.30], [48, 0.20], [12, 0.10], [1, 0]];
   const unitPrice = (base, qty) => Math.round(base * (1 - (TIERS.find((t) => qty >= t[0]) || [1, 0])[1]));
   /* Describes any product, built-in blank or supplier style, the same way: colors with photo and sizes. */
@@ -24,7 +30,7 @@
     const sup = p && p.supplier;
     if (sup && sup.colors) return { name: (sup.brand + " " + sup.style).trim(), sub: sup.title || "", supplier: true, colors: sup.colors.map((c) => ({ key: c.name, name: c.name, hex: c.hex, img: c.img, sizes: c.sizes })) };
     const c = CATALOG[p && p.blank] || CATALOG["classic-tee"];
-    return { name: c.name, sub: c.sub, supplier: false, tote: p && p.blank === "tote", colors: c.colors.map((k) => ({ key: k, name: COLOR_NAMES[k], hex: COLOR_HEX[k], img: "img/" + c.img[k] + ".webp", sizes: c.sizes })) };
+    return { name: c.name, sub: c.sub, supplier: false, tote: p && p.blank === "tote", kind: CATALOG[p && p.blank] ? p.blank : "classic-tee", colors: c.colors.map((k) => ({ key: k, name: COLOR_NAMES[k], hex: COLOR_HEX[k], img: "img/" + c.img[k] + ".webp", sizes: c.sizes })) };
   }
   const colorOf = (p, key) => { const sp = spec(p); return sp.colors.find((c) => c.key === key) || sp.colors[0]; };
   const INK_BREAKS = [1, 12, 48, 144];
