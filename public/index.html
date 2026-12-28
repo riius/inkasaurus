@@ -330,7 +330,7 @@ header.top.solid{border-color:var(--line)}
 .dev{display:flex;gap:2px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:2px}.dev button{border:0;background:transparent;border-radius:7px;width:34px;height:30px;cursor:pointer;color:var(--mute);display:grid;place-items:center}
 .dev button[aria-pressed=true]{background:var(--soft);color:var(--ink)}.dev svg{width:17px;height:17px}
 .site{min-height:540px;font-family:Archivo,sans-serif}
-.prevwrap{position:relative}.pvcap{margin:10px 2px 0;font-size:13px;color:var(--mute);text-align:center}
+.prevwrap{position:relative;transition:translate .7s var(--ease)}.controls{transition:translate .7s var(--ease)}.pvcap{margin:10px 2px 0;font-size:13px;color:var(--mute);text-align:center}
 .toast{position:absolute;left:50%;top:14px;translate:-50% -140%;opacity:0;background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font:650 14px Archivo,sans-serif;transition:translate .6s var(--ease),opacity .3s;white-space:nowrap;z-index:2}
 .toast.on{translate:-50% 0;opacity:1}
 .site [data-blk]{position:relative;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s}
@@ -757,7 +757,7 @@ function renderControls(){
   $('blanks').innerHTML=BLANKS.map(([v,l])=>`<button type="button" data-blank="${v}" style="--s:${v}" aria-pressed="${S.blanks.includes(v)}" aria-label="${l}" title="${l}"></button>`).join('');
   if($('shopname').value!==S.name)$('shopname').value=S.name;
   $('d-desk').setAttribute('aria-pressed',S.device==='desk');$('d-phone').setAttribute('aria-pressed',S.device==='phone');
-  $('frame').classList.toggle('phone',S.device==='phone');
+  $('frame').classList.toggle('phone',S.device==='phone');pair();
 }
 const LOGOS=['sun','rock','arawak'];
 const tee=(fill,logo)=>`<div class="pt${fill==='#ffffff'?'':' dk'}" style="border-radius:10px;overflow:hidden"><img src="img/sm/${TIMG[fill]||'tee-white'}.webp" alt="" loading="lazy" decoding="async"><img class="a${logo?' lg':''}" src="img/sm/${logo?`logo-${logo}-${fill==='#ffffff'?'dark':'light'}`:'art'}.webp" alt="" loading="lazy"></div>`;
@@ -793,6 +793,11 @@ $('controls').addEventListener('click',e=>{const t=e.target.closest('button');if
   else if(d.blank)S.blanks=S.blanks.includes(d.blank)?S.blanks.filter(x=>x!==d.blank):BLANKS.map(s=>s[0]).filter(x=>x===d.blank||S.blanks.includes(x));
   else return;render()});
 $('shopname').addEventListener('input',e=>{S.name=e.target.value;renderSite();snap()});
+function pair(){const c=$('controls'),w=document.querySelector('.prevwrap');if(!c||!w)return;
+  if(S.device!=='phone'||innerWidth<=900){c.style.translate='';w.style.translate='';return}
+  const col=w.getBoundingClientRect().width,free=(col-Math.min(390,col))/2,d=Math.max(0,free-8);
+  c.style.translate=d+'px 0';w.style.translate=''}
+addEventListener('resize',()=>pair());
 $('d-desk').onclick=()=>{S.device='desk';render()};$('d-phone').onclick=()=>{S.device='phone';render()};
 $('reset').onclick=()=>{S=clone(DEF);render()};
 
