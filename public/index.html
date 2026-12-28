@@ -333,12 +333,25 @@ header.top.solid{border-color:var(--line)}
 .prevwrap{position:relative}
 .toast{position:absolute;left:50%;top:14px;translate:-50% -140%;opacity:0;background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font:650 14px Archivo,sans-serif;transition:translate .6s var(--ease),opacity .3s;white-space:nowrap;z-index:2}
 .toast.on{translate:-50% 0;opacity:1}
+.site [data-blk]{position:relative;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s}
+.site [data-blk]:hover{outline-color:color-mix(in srgb,var(--m) 55%,transparent)}
+.site [data-blk]:hover::after{content:attr(data-blk);position:absolute;left:8px;top:8px;z-index:2;background:var(--m);color:#fff;font:700 11.5px/1 Archivo,sans-serif;letter-spacing:0;border-radius:6px;padding:5px 7px;pointer-events:none}
+.more-b{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr);gap:clamp(24px,4vw,56px);align-items:center;margin-top:clamp(56px,7vw,96px);padding-top:clamp(40px,5vw,64px);border-top:1px solid var(--line)}
+.more-t .sec-h{font-size:clamp(28px,3.4vw,44px)}
+.more-t .sec-p{margin:14px 0 0}
+.more-l{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px}
+.more-l li{position:relative;padding-left:26px;font-size:15.5px;line-height:1.45;color:var(--mute)}
+.more-l li b{color:var(--ink);font-weight:700}
+.more-l li::before{content:"";position:absolute;left:0;top:6px;width:12px;height:12px;border-radius:4px;background:var(--m)}
+.more-shot{margin:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff}
+.more-shot img{display:block;width:100%;height:auto}
+@media(max-width:900px){.more-b{grid-template-columns:1fr}}
 </style>
 <section class="builder" id="builder" aria-labelledby="h-builder">
   <div class="wrap">
     <div class="head">
       <h2 class="sec-h" id="h-builder">Build a store in five decisions.</h2>
-      <p class="sec-p">No themes to install, no code, no forty-tab settings page. Every choice shows up in the preview the moment you make it.</p>
+      <p class="sec-p">No themes to install, no code needed, no forty-tab settings page. Every choice shows up in the preview the moment you make it.</p>
     </div>
     <div class="bgrid">
       <form class="controls" id="controls" onsubmit="return false" aria-label="Store builder">
@@ -362,6 +375,21 @@ header.top.solid{border-color:var(--line)}
       </div>
     </div>
     <p class="note" style="margin-top:20px">Example shop, products and prices.</p>
+    <div class="more-b">
+      <div class="more-t">
+        <h3 class="sec-h" id="h-more">Then make it yours.</h3>
+        <p class="sec-p">Those five decisions give you a store in a minute. The full builder opens right after, and every block on the page is yours to change.</p>
+        <ul class="more-l">
+          <li><b>24 blocks</b> to drag in, from banners and team deadlines to size charts and maps</li>
+          <li><b>Any Google font</b>, for the whole store or a single block</li>
+          <li><b>Your colors</b> for the page, each block, every box and every button</li>
+          <li><b>Button shapes</b> from square to pill</li>
+          <li><b>Your own photos and icons</b>, plus 28 social platforms</li>
+          <li><b>Custom HTML, CSS and JavaScript</b> when you want something nobody else has</li>
+        </ul>
+      </div>
+      <figure class="more-shot"><img src="img/builder-shot.webp" srcset="img/sm/builder-shot.webp 800w, img/builder-shot.webp 1600w" sizes="(max-width:900px) 92vw, 700px" width="1600" height="628" alt="The Inkasaurus store builder: block list on the left, the store preview in the middle, and the style panel on the right with font, color and button shape controls" loading="lazy" decoding="async"></figure>
+    </div>
   </div>
 </section>
 
@@ -696,17 +724,17 @@ function renderSite(){
   const prods=[['Sun tee','$26'],['Cemi tee','$28'],['Arawak tee','$28']];
   let h=`<div style="background:${bg};color:${fg};min-height:540px">`;
   h+=`<div style="display:flex;align-items:center;gap:14px;padding:16px ${pad};border-bottom:1px solid ${rule}"><b style="font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</b><span style="margin-left:auto;display:flex;gap:16px;font-size:13px;font-weight:600;color:${sub};align-items:center">${phone?'':'<span>Shop</span><span>Team orders</span>'}<span style="background:${b};color:#fff;padding:5px 11px;border-radius:8px">Cart 0</span></span></div>`;
-  if(L==='team')h+=`<div style="background:${b};color:#fff;padding:9px ${pad};font-size:13px;font-weight:700;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Westfield Soccer team store</span><span>Orders close Friday, 6 pm</span></div>`;
+  if(L==='team')h+=`<div data-blk="Announcement bar" style="background:${b};color:#fff;padding:9px ${pad};font-size:13px;font-weight:700;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Westfield Soccer team store</span><span>Orders close Friday, 6 pm</span></div>`;
   if(has('hero')){
-    if(L==='clean')h+=`<div style="padding:${phone?'40px 18px':'56px 28px'};text-align:center;background:linear-gradient(#fff,#f7f6f3)"><div style="${H};font-size:${phone?'32px':'46px'}">Shirts printed<br>right here in town.</div><p style="color:${sub};font-size:15px;margin:14px auto 20px;max-width:34ch">Screen print, embroidery and DTF. Order 1 or 1,000.</p>${btn(b,'#fff','Start a design')}</div>`;
-    else if(L==='team')h+=`<div style="padding:${phone?'28px 18px':'40px 28px'};display:grid;grid-template-columns:${phone?'1fr':'1.2fr 1fr'};gap:22px;align-items:center"><div><div style="${H};font-size:${phone?'30px':'42px'}">Spring season gear</div><p style="color:${sub};font-size:15px;margin:12px 0 18px">Pick your size and number. Everything ships to the coach in one box.</p>${btn('#17171b','#fff','Order my kit')}</div>${phone?'':`<div style="background:${card};border-radius:14px;padding:16px">${tee(bl[0])}</div>`}</div>`;
-    else h+=`<div style="padding:${phone?'34px 18px':'48px 28px'};display:grid;grid-template-columns:${phone?'1fr':'1.3fr 1fr'};gap:22px;align-items:end"><div style="${H};font-size:${phone?'44px':'64px'}">Wear your <span style="color:${b}">crew.</span></div><div><p style="color:${sub};font-size:15px;margin:0 0 16px">Custom tees for teams, bands and businesses. Proof in 24 hours.</p>${btn(b,'#fff','Design yours')}</div></div>`;
+    if(L==='clean')h+=`<div data-blk="Banner" style="padding:${phone?'40px 18px':'56px 28px'};text-align:center;background:linear-gradient(#fff,#f7f6f3)"><div style="${H};font-size:${phone?'32px':'46px'}">Shirts printed<br>right here in town.</div><p style="color:${sub};font-size:15px;margin:14px auto 20px;max-width:34ch">Screen print, embroidery and DTF. Order 1 or 1,000.</p>${btn(b,'#fff','Start a design')}</div>`;
+    else if(L==='team')h+=`<div data-blk="Banner" style="padding:${phone?'28px 18px':'40px 28px'};display:grid;grid-template-columns:${phone?'1fr':'1.2fr 1fr'};gap:22px;align-items:center"><div><div style="${H};font-size:${phone?'30px':'42px'}">Spring season gear</div><p style="color:${sub};font-size:15px;margin:12px 0 18px">Pick your size and number. Everything ships to the coach in one box.</p>${btn('#17171b','#fff','Order my kit')}</div>${phone?'':`<div style="background:${card};border-radius:14px;padding:16px">${tee(bl[0])}</div>`}</div>`;
+    else h+=`<div data-blk="Banner" style="padding:${phone?'34px 18px':'48px 28px'};display:grid;grid-template-columns:${phone?'1fr':'1.3fr 1fr'};gap:22px;align-items:end"><div style="${H};font-size:${phone?'44px':'64px'}">Wear your <span style="color:${b}">crew.</span></div><div><p style="color:${sub};font-size:15px;margin:0 0 16px">Custom tees for teams, bands and businesses. Proof in 24 hours.</p>${btn(b,'#fff','Design yours')}</div></div>`;
   }
-  if(has('shop'))h+=`<div style="padding:22px ${pad} 26px"><div style="font-weight:800;font-size:16px;margin-bottom:12px">${L==='team'?'Team kit':'Best sellers'}</div><div style="display:grid;grid-template-columns:repeat(${phone?2:3},minmax(0,1fr));gap:12px">${prods.slice(0,phone?2:3).map((p,i)=>`<div><div style="background:${card};border-radius:12px;padding:0;overflow:hidden">${tee(bl[i%bl.length],LOGOS[i%3])}</div><div style="display:flex;justify-content:space-between;font-size:13.5px;font-weight:650;margin-top:8px"><span>${p[0]}</span><span>${p[1]}</span></div><div style="display:flex;gap:4px;margin-top:6px">${bl.map(c=>`<i style="width:12px;height:12px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)"></i>`).join('')}</div></div>`).join('')}</div></div>`;
-  if(has('designer'))h+=`<div style="margin:0 ${pad} 24px;border-radius:14px;background:${b};color:#fff;padding:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><div style="font-weight:800;font-size:20px;letter-spacing:-.02em">Design your own</div><div style="font-size:13.5px;margin-top:2px">Upload art, add text, see it on the shirt.</div></div>${btn('#fff','#17171b','Open designer')}</div>`;
-  if(has('bulk'))h+=`<div style="padding:0 ${pad} 24px"><div style="font-weight:800;font-size:16px;margin-bottom:10px">Bulk pricing, classic tee</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:13px;text-align:center">${[['1 to 11','$18.00'],['12 to 47','$11.40'],['48 to 143','$8.90'],['144+','$7.25']].map((r,i)=>`<div style="border-radius:10px;padding:10px 4px;background:${i===1?b:card};color:${i===1?'#fff':fg}"><div style="">${r[0]}</div><b style="font-size:15px">${r[1]}</b></div>`).join('')}</div></div>`;
-  if(has('track'))h+=`<div style="padding:0 ${pad} 24px"><div style="font-weight:800;font-size:16px;margin-bottom:10px">Track an order</div><div style="display:flex;gap:6px">${['Paid','Proof approved','Printing','Shipped'].map((s,i)=>`<div style="flex:1;font-size:12px;font-weight:650"><div style="height:6px;border-radius:3px;background:${i<3?b:card};margin-bottom:6px"></div>${s}</div>`).join('')}</div></div>`;
-  if(has('about'))h+=`<div style="padding:0 ${pad} 26px;color:${sub};font-size:14px;max-width:60ch"><b style="color:${fg}">About us.</b> A four-press shop printing for local teams, schools and small brands since 2014.</div>`;
+  if(has('shop'))h+=`<div data-blk="Product grid" style="padding:22px ${pad} 26px"><div style="font-weight:800;font-size:16px;margin-bottom:12px">${L==='team'?'Team kit':'Best sellers'}</div><div style="display:grid;grid-template-columns:repeat(${phone?2:3},minmax(0,1fr));gap:12px">${prods.slice(0,phone?2:3).map((p,i)=>`<div><div style="background:${card};border-radius:12px;padding:0;overflow:hidden">${tee(bl[i%bl.length],LOGOS[i%3])}</div><div style="display:flex;justify-content:space-between;font-size:13.5px;font-weight:650;margin-top:8px"><span>${p[0]}</span><span>${p[1]}</span></div><div style="display:flex;gap:4px;margin-top:6px">${bl.map(c=>`<i style="width:12px;height:12px;border-radius:50%;background:${c};box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)"></i>`).join('')}</div></div>`).join('')}</div></div>`;
+  if(has('designer'))h+=`<div data-blk="Image with text" style="margin:0 ${pad} 24px;border-radius:14px;background:${b};color:#fff;padding:20px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between"><div><div style="font-weight:800;font-size:20px;letter-spacing:-.02em">Design your own</div><div style="font-size:13.5px;margin-top:2px">Upload art, add text, see it on the shirt.</div></div>${btn('#fff','#17171b','Open designer')}</div>`;
+  if(has('bulk'))h+=`<div data-blk="Bulk pricing" style="padding:0 ${pad} 24px"><div style="font-weight:800;font-size:16px;margin-bottom:10px">Bulk pricing, classic tee</div><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:13px;text-align:center">${[['1 to 11','$18.00'],['12 to 47','$11.40'],['48 to 143','$8.90'],['144+','$7.25']].map((r,i)=>`<div style="border-radius:10px;padding:10px 4px;background:${i===1?b:card};color:${i===1?'#fff':fg}"><div style="">${r[0]}</div><b style="font-size:15px">${r[1]}</b></div>`).join('')}</div></div>`;
+  if(has('track'))h+=`<div data-blk="How it works" style="padding:0 ${pad} 24px"><div style="font-weight:800;font-size:16px;margin-bottom:10px">Track an order</div><div style="display:flex;gap:6px">${['Paid','Proof approved','Printing','Shipped'].map((s,i)=>`<div style="flex:1;font-size:12px;font-weight:650"><div style="height:6px;border-radius:3px;background:${i<3?b:card};margin-bottom:6px"></div>${s}</div>`).join('')}</div></div>`;
+  if(has('about'))h+=`<div data-blk="Text" style="padding:0 ${pad} 26px;color:${sub};font-size:14px;max-width:60ch"><b style="color:${fg}">About us.</b> A four-press shop printing for local teams, schools and small brands since 2014.</div>`;
   if(!S.sections.length)h+=`<div style="padding:80px 28px;text-align:center;color:${sub}">Turn on a section to start building your page.</div>`;
   h+=`<div style="padding:16px ${pad};font-size:12px;color:${sub};border-top:1px solid ${rule}">© ${n} · Powered by Inkasaurus</div></div>`;
   $('site').innerHTML=h;$('url').textContent='inkasaurus.com/s/'+slug(S.name);
