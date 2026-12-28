@@ -2377,7 +2377,11 @@ ${shop.name}` }));
    While LAUNCHED is false, visitors see a "coming soon" page. Anyone who opens the private
    preview link (?preview=<key>) gets a cookie that shows the real site on that device.
    Only the SHA-256 of the key is stored here. Flip LAUNCHED to true to open the site to everyone. */
-const LAUNCHED = false;
+const LAUNCHED = true;
+// While true, the site is open to anyone with the link but tells search engines and other
+// crawlers to stay out: robots.txt blocks everything and every response says noindex.
+// Set to false on launch day so people can find Inkasaurus on Google.
+const HIDE_FROM_SEARCH = true;
 const PREVIEW_HASH = "a1fd047b0a23e0d3739d7cfc45181ca25f3ca275c8eb421141727953142a6460";
 const MAIN_HOST = "inkasaurus.com";
 const PREVIEW_COOKIE = "inka_preview";
@@ -2414,12 +2418,14 @@ function secure(res, url) {
     h.set("content-security-policy", "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://checkout.stripe.com https://connect.stripe.com");
     if (/^\/(track|q\/|a\/|join|dashboard|builder|login|signup|reset|onboarding)/.test(url.pathname)) h.set("x-robots-tag", "noindex");
   }
+  if (HIDE_FROM_SEARCH) h.set("x-robots-tag", "noindex, nofollow, noarchive, nosnippet, noimageindex");
   return r;
 }
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === "/robots.txt") return secure(new Response(HIDE_FROM_SEARCH ? "User-agent: *\nDisallow: /\n" : `User-agent: *\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /builder\nDisallow: /track/\nDisallow: /q/\nDisallow: /a/\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }), url);
     return secure(await route(req, env, ctx, url), url);
   },
   async scheduled(event, env, ctx) {
