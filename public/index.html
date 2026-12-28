@@ -366,8 +366,8 @@ header.top.solid{border-color:var(--line)}
 .sgrid li svg{width:22px;height:22px;fill:currentColor}.sgrid li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sgrid li:hover{color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
 .bt-code{grid-column:1/-1;background:#17171b;color:#f4f1ea;border-color:#17171b}.bt-code h4{color:#fff}.bt-code>p{color:#a9a59d}
-.cbox{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:stretch}
-.cbox pre{margin:0;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d8d4cc;background:#232328;border-radius:12px;padding:14px 16px;min-height:150px;white-space:pre-wrap;overflow:hidden}
+.cbox{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start;min-height:206px}.cout{min-height:206px}
+.cbox pre{margin:0;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d8d4cc;background:#232328;border-radius:12px;padding:14px 16px;min-height:52px;box-sizing:border-box;white-space:pre-wrap;overflow:hidden;align-self:start;transition:height .35s cubic-bezier(.2,.8,.2,1)}
 .cbox pre .k{color:#ff7ab6}.cbox pre .a{color:#8fd3ff}.cbox pre .v{color:#ffd479}.cbox pre .cur{display:inline-block;width:7px;height:1.1em;background:#f4f1ea;vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 .cout{border-radius:12px;background:#fff;display:grid;place-items:center;padding:14px}
@@ -861,14 +861,23 @@ document.fonts?.ready.then(()=>ST?.refresh());
   const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const full = code.map(([c, t]) => (c ? `<span class="${c}">${esc(t)}</span>` : esc(t))).join("");
   if (RM) { pre.innerHTML = full; glow.classList.add("on"); return; }
-  const total = code.reduce((n, [, t]) => n + t.length, 0); let n = 0, hold = 0;
-  setInterval(() => {
-    if (!vis(pre)) return;
-    if (n >= total) { if (++hold > 70) { n = 0; hold = 0; glow.classList.remove("on"); } return; }
-    n = Math.min(total, n + 2); let left = n, out = "";
+  const total = code.reduce((n, [, t]) => n + t.length, 0); let n = 0, hold = 0, dir = 1;
+  const paint = () => {
+    let left = n, out = "";
     for (const [c, t] of code) { if (left <= 0) break; const part = t.slice(0, left); left -= t.length; out += c ? `<span class="${c}">${esc(part)}</span>` : esc(part); }
     pre.innerHTML = out + '<span class="cur"></span>';
-    if (n >= total) glow.classList.add("on");
+    pre.style.height = "auto"; const h = pre.scrollHeight; pre.style.height = (pre._h || h) + "px"; pre.offsetHeight; pre.style.height = h + "px"; pre._h = h;
+  };
+  paint();
+  setInterval(() => {
+    if (!vis(pre)) return;
+    if (dir > 0) {
+      if (n >= total) { if (++hold > 60) { dir = -1; hold = 0; glow.classList.remove("on"); } return; }
+      n = Math.min(total, n + 2); paint(); if (n >= total) glow.classList.add("on");
+    } else {
+      if (n <= 0) { if (++hold > 12) { dir = 1; hold = 0; } return; }
+      n = Math.max(0, n - 5); paint();
+    }
   }, 45);
 })();
 </script>
