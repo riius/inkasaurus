@@ -343,8 +343,9 @@ header.top.solid{border-color:var(--line)}
 .bt{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;align-content:start;gap:4px;min-height:260px;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(23,23,27,.04)}
 .bt h4{font:800 18px/1.2 Archivo,sans-serif;letter-spacing:-.015em;margin:0}.bt>p{margin:0 0 14px;color:var(--mute);font-size:14.5px}
 .bt-font{grid-column:span 2;background:var(--soft)}
-.fword{all:unset;cursor:pointer;font:900 clamp(48px,7.4vw,104px)/1 Archivo,sans-serif;letter-spacing:-.04em;color:var(--ink);padding:10px 0 4px;transition:opacity .25s,translate .35s var(--ease);min-height:1.1em;display:block;white-space:nowrap}
-.fword:focus-visible{outline:3px solid var(--m);outline-offset:4px;border-radius:6px}.fword.out{opacity:0;translate:0 10px}
+.fstage{height:calc(clamp(48px,7.4vw,104px) * 1.25);display:flex;align-items:center;margin:6px 0 4px}
+.fword{all:unset;cursor:pointer;font:900 clamp(48px,7.4vw,104px)/1 Archivo,sans-serif;letter-spacing:-.04em;color:var(--ink);transition:opacity .45s ease;display:block;white-space:nowrap}
+.fword:focus-visible{outline:3px solid var(--m);outline-offset:4px;border-radius:6px}.fword.out{opacity:0}.fname{transition:opacity .45s ease}.fname.out{opacity:0}
 .fname{font:700 12.5px Archivo,sans-serif;color:var(--m);letter-spacing:.04em;text-transform:uppercase}
 .bdemo{display:grid;place-items:center;flex:1;min-height:110px}
 .bpv{display:inline-flex;align-items:center;min-height:54px;padding:0 28px;background:var(--ink);color:#fff;font:700 17px Archivo,sans-serif;border-radius:10px;transition:border-radius .08s linear}
@@ -359,9 +360,9 @@ header.top.solid{border-color:var(--line)}
 .bstack li::before{content:"";width:12px;height:12px;flex:none;background:radial-gradient(circle,#bdbab3 1.2px,transparent 1.6px) 0 0/4px 4px}
 .bstack li.mv{border-color:var(--m);box-shadow:0 8px 20px -8px color-mix(in srgb,var(--m) 50%,transparent);z-index:1}
 .sgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.sgrid li{aspect-ratio:1;border-radius:12px;background:var(--soft);display:grid;place-items:center;color:#8b8780;transition:color .3s,background .3s,scale .3s var(--ease)}
+.sgrid li{aspect-ratio:1;border-radius:12px;background:var(--soft);display:grid;place-items:center;color:#8b8780;transition:color .6s ease,background .6s ease}
 .sgrid li svg{width:22px;height:22px;fill:currentColor}.sgrid li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.sgrid li:hover,.sgrid li.lit{color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);scale:1.06}
+.sgrid li:hover,.sgrid li.lit{color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
 .bt-code{grid-column:1/-1;background:#17171b;color:#f4f1ea;border-color:#17171b}.bt-code h4{color:#fff}.bt-code>p{color:#a9a59d}
 .cbox{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:stretch}
 .cbox pre{margin:0;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d8d4cc;background:#232328;border-radius:12px;padding:14px 16px;min-height:150px;white-space:pre-wrap;overflow:hidden}
@@ -412,7 +413,7 @@ header.top.solid{border-color:var(--line)}
       </div>
       <div class="bento" aria-labelledby="h-more">
         <section class="bt bt-font"><h4>Any Google font</h4><p>For the whole store or one block.</p>
-          <button type="button" class="fword" id="fword" aria-label="Show another font">Northside</button><span class="fname" id="fname">Archivo Heavy</span></section>
+          <div class="fstage"><button type="button" class="fword" id="fword" aria-label="Show another font">Northside</button></div><span class="fname" id="fname">Archivo Heavy</span></section>
         <section class="bt bt-btn"><h4>Buttons, your shape</h4><p>Drag the slider.</p>
           <div class="bdemo"><span class="bpv" id="bpv">Order now</span></div>
           <label class="bsl"><span>Square</span><input type="range" id="bsl" min="0" max="40" value="10" aria-label="Button roundness"><span>Pill</span></label></section>
@@ -813,9 +814,9 @@ document.fonts?.ready.then(()=>ST?.refresh());
   /* fonts */
   const F = [["Archivo Heavy", "900 1em Archivo", "normal", "-.04em", "100%"], ["Unbounded", "800 .82em Unbounded", "normal", "-.02em", "100%"], ["Georgia Italic", "italic 400 1.02em Georgia,serif", "normal", "-.02em", "100%"], ["Archivo Condensed", "800 1.08em Archivo", "normal", "-.02em", "62%"], ["Monospace", "700 .8em ui-monospace,Menlo,monospace", "normal", "-.03em", "100%"], ["Archivo Wide Thin", "200 .78em Archivo", "normal", "-.01em", "125%"]];
   let fi = 0; const fw = $("fword"), fn = $("fname");
-  const setF = () => { fw.classList.add("out"); setTimeout(() => { fi = (fi + 1) % F.length; const f = F[fi]; fw.style.font = f[1]; fw.style.fontSize = ""; fw.style.letterSpacing = f[3]; fw.style.fontStretch = f[4]; fw.style.fontSize = `calc(clamp(48px,7.4vw,104px) * ${parseFloat(f[1].split(" ").find((x) => x.endsWith("em")))})`; fn.textContent = f[0]; fw.classList.remove("out"); }, RM ? 0 : 220); };
+  const setF = () => { fw.classList.add("out"); fn.classList.add("out"); setTimeout(() => { fi = (fi + 1) % F.length; const f = F[fi]; fw.style.font = f[1]; fw.style.fontSize = ""; fw.style.letterSpacing = f[3]; fw.style.fontStretch = f[4]; fw.style.fontSize = `calc(clamp(48px,7.4vw,104px) * ${parseFloat(f[1].split(" ").find((x) => x.endsWith("em")))})`; fn.textContent = f[0]; fw.classList.remove("out"); fn.classList.remove("out"); }, RM ? 0 : 460); };
   fw.onclick = setF;
-  if (!RM) setInterval(() => vis(fw) && setF(), 1900);
+  if (!RM) setInterval(() => vis(fw) && setF(), 2800);
   /* button shape */
   const bs = $("bsl"), bp = $("bpv"); const shape = () => (bp.style.borderRadius = (+bs.value >= 40 ? 999 : +bs.value) + "px"); bs.oninput = shape; shape();
   let bdir = 1, btouched = false; bs.addEventListener("pointerdown", () => (btouched = true)); bs.addEventListener("keydown", () => (btouched = true));
