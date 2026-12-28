@@ -821,8 +821,6 @@ document.fonts?.ready.then(()=>ST?.refresh());
   if (!RM) setInterval(() => vis(fw) && setF(), 2800);
   /* button shape */
   const bs = $("bsl"), bp = $("bpv"); const shape = () => (bp.style.borderRadius = (+bs.value >= 40 ? 999 : +bs.value) + "px"); bs.oninput = shape; shape();
-  let bdir = 1, btouched = false; bs.addEventListener("pointerdown", () => (btouched = true)); bs.addEventListener("keydown", () => (btouched = true));
-  if (!RM) setInterval(() => { if (btouched || !vis(bs)) return; let v = +bs.value + bdir * 2; if (v >= 40 || v <= 0) bdir *= -1; bs.value = Math.max(0, Math.min(40, v)); shape(); }, 70);
   /* colors */
   const cd = $("cdemo"), sw = document.querySelectorAll(".csw button");
   const pick = (b) => { const [a, t, c, d] = b.dataset.p.split(","); cd.style.setProperty("--pa", a); cd.style.setProperty("--pb", t); cd.style.setProperty("--pc", c); cd.style.setProperty("--pd", d); sw.forEach((x) => x.setAttribute("aria-pressed", x === b)); };
