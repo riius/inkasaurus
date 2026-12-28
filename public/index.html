@@ -336,16 +336,46 @@ header.top.solid{border-color:var(--line)}
 .site [data-blk]{position:relative;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s}
 .site [data-blk]:hover{outline-color:color-mix(in srgb,var(--m) 55%,transparent)}
 .site [data-blk]:hover::after{content:attr(data-blk);position:absolute;left:8px;top:8px;z-index:2;background:var(--m);color:#fff;font:700 11.5px/1 Archivo,sans-serif;letter-spacing:0;border-radius:6px;padding:5px 7px;pointer-events:none}
-.more-b{display:grid;gap:clamp(28px,4vw,48px);margin-top:clamp(56px,7vw,96px);padding-top:clamp(40px,5vw,64px);border-top:1px solid var(--line)}
-.more-t{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px clamp(24px,4vw,64px);align-items:start}.more-t .sec-h{font-size:clamp(28px,3.4vw,44px)}.more-t .more-l{grid-column:2;grid-row:1/span 2;margin-top:6px}
-.more-t .sec-p{margin:14px 0 0}
-.more-l{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px}
-.more-l li{position:relative;padding-left:26px;font-size:15.5px;line-height:1.45;color:var(--mute)}
-.more-l li b{color:var(--ink);font-weight:700}
-.more-l li::before{content:"";position:absolute;left:0;top:6px;width:12px;height:12px;border-radius:4px;background:var(--m)}
-.more-shot{margin:0;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff}
-.more-shot img{display:block;width:100%;height:auto}
-@media(max-width:900px){.more-t{grid-template-columns:1fr}.more-t .more-l{grid-column:auto;grid-row:auto;margin-top:18px}}
+.more-b{display:grid;gap:clamp(28px,4vw,44px);margin-top:clamp(56px,7vw,96px);padding-top:clamp(40px,5vw,64px);border-top:1px solid var(--line)}
+.more-h{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px clamp(24px,4vw,64px);align-items:end}
+.more-h .sec-h{font-size:clamp(30px,3.6vw,48px)}.more-h .sec-p{margin:0}
+.bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.bt{background:#fff;border:1px solid var(--line);border-radius:20px;padding:22px;display:grid;align-content:start;gap:4px;min-height:260px;position:relative;overflow:hidden;box-shadow:0 1px 2px rgba(23,23,27,.04)}
+.bt h4{font:800 18px/1.2 Archivo,sans-serif;letter-spacing:-.015em;margin:0}.bt>p{margin:0 0 14px;color:var(--mute);font-size:14.5px}
+.bt-font{grid-column:span 2;background:var(--soft)}
+.fword{all:unset;cursor:pointer;font:900 clamp(48px,7.4vw,104px)/1 Archivo,sans-serif;letter-spacing:-.04em;color:var(--ink);padding:10px 0 4px;transition:opacity .25s,translate .35s var(--ease);min-height:1.1em;display:block;white-space:nowrap}
+.fword:focus-visible{outline:3px solid var(--m);outline-offset:4px;border-radius:6px}.fword.out{opacity:0;translate:0 10px}
+.fname{font:700 12.5px Archivo,sans-serif;color:var(--m);letter-spacing:.04em;text-transform:uppercase}
+.bdemo{display:grid;place-items:center;flex:1;min-height:110px}
+.bpv{display:inline-flex;align-items:center;min-height:54px;padding:0 28px;background:var(--ink);color:#fff;font:700 17px Archivo,sans-serif;border-radius:10px;transition:border-radius .08s linear}
+.bsl{display:flex;align-items:center;gap:10px;font:650 12.5px Archivo,sans-serif;color:var(--mute)}.bsl input{flex:1;accent-color:var(--m)}
+.cdemo{border-radius:14px;padding:18px;display:grid;gap:6px;justify-items:start;background:var(--pa,#fbe3ec);color:var(--pb,#17171b);transition:background .5s var(--ease),color .5s var(--ease)}
+.cdemo b{font:800 19px/1.15 Archivo,sans-serif;letter-spacing:-.02em}.cdemo i{font-style:normal;font-size:13.5px;opacity:.75}
+.cdemo span{margin-top:8px;background:var(--pc,#e0216f);color:var(--pd,#fff);font:700 14px Archivo,sans-serif;padding:9px 16px;border-radius:999px;transition:background .5s var(--ease),color .5s var(--ease)}
+.csw{display:flex;gap:8px;margin-top:14px}.csw button{width:30px;height:30px;border-radius:50%;border:2px solid #fff;cursor:pointer;background:linear-gradient(135deg,var(--a) 50%,var(--b) 50%);box-shadow:0 0 0 1.5px var(--line);transition:scale .3s var(--ease)}
+.csw button:hover{scale:1.1}.csw button[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink)}
+.bstack{list-style:none;margin:0;padding:0;display:grid;gap:6px;position:relative}
+.bstack li{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1.5px solid var(--line);border-radius:10px;font:650 14px Archivo,sans-serif;background:#fff;will-change:transform}
+.bstack li::before{content:"";width:12px;height:12px;flex:none;background:radial-gradient(circle,#bdbab3 1.2px,transparent 1.6px) 0 0/4px 4px}
+.bstack li.mv{border-color:var(--m);box-shadow:0 8px 20px -8px color-mix(in srgb,var(--m) 50%,transparent);z-index:1}
+.sgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.sgrid li{aspect-ratio:1;border-radius:12px;background:var(--soft);display:grid;place-items:center;color:#8b8780;transition:color .3s,background .3s,scale .3s var(--ease)}
+.sgrid li svg{width:22px;height:22px;fill:currentColor}.sgrid li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sgrid li:hover,.sgrid li.lit{color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);scale:1.06}
+.bt-code{grid-column:1/-1;background:#17171b;color:#f4f1ea;border-color:#17171b}.bt-code h4{color:#fff}.bt-code>p{color:#a9a59d}
+.cbox{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:stretch}
+.cbox pre{margin:0;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d8d4cc;background:#232328;border-radius:12px;padding:14px 16px;min-height:150px;white-space:pre-wrap;overflow:hidden}
+.cbox pre .k{color:#ff7ab6}.cbox pre .a{color:#8fd3ff}.cbox pre .v{color:#ffd479}.cbox pre .cur{display:inline-block;width:7px;height:1.1em;background:#f4f1ea;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.cout{border-radius:12px;background:#fff;display:grid;place-items:center;padding:14px}
+.glow{border:0;font:800 15px Archivo,sans-serif;color:#fff;padding:13px 20px;border-radius:999px;background:linear-gradient(90deg,#e0216f,#ff8a3d,#e0216f);background-size:200% 100%;box-shadow:0 0 0 0 rgba(224,33,111,.5);opacity:0;scale:.85;transition:opacity .4s,scale .5s var(--ease);cursor:default}
+.glow.on{opacity:1;scale:1;animation:glowmove 2.4s linear infinite,glowpulse 2s ease-out infinite}
+@keyframes glowmove{to{background-position:200% 0}}@keyframes glowpulse{0%{box-shadow:0 0 0 0 rgba(224,33,111,.45)}100%{box-shadow:0 0 0 16px rgba(224,33,111,0)}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-width:980px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.bt-code{grid-column:1/-1}}
+@media(max-width:900px){.more-h{grid-template-columns:1fr}}
+@media(max-width:640px){.bento{grid-template-columns:1fr}.bt{min-height:0}.bt-font,.bt-code{grid-column:auto}.cbox{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.glow.on{animation:none}.cbox pre .cur{animation:none}}
 </style>
 <section class="builder" id="builder" aria-labelledby="h-builder">
   <div class="wrap">
@@ -376,19 +406,32 @@ header.top.solid{border-color:var(--line)}
     </div>
     <p class="note" style="margin-top:20px">Example shop, products and prices.</p>
     <div class="more-b">
-      <div class="more-t">
+      <div class="more-h">
         <h3 class="sec-h" id="h-more">Then make it yours.</h3>
-        <p class="sec-p">Those five decisions give you a store in a minute. The full builder opens right after, and every block on the page is yours to change.</p>
-        <ul class="more-l">
-          <li><b>24 blocks</b> to drag in, from banners and team deadlines to size charts and maps</li>
-          <li><b>Any Google font</b>, for the whole store or a single block</li>
-          <li><b>Your colors</b> for the page, each block, every box and every button</li>
-          <li><b>Button shapes</b> from square to pill</li>
-          <li><b>Your own photos and icons</b>, plus 28 social platforms</li>
-          <li><b>Custom HTML, CSS and JavaScript</b> when you want something nobody else has</li>
-        </ul>
+        <p class="sec-p">Those five decisions give you a store in a minute. After that, every block on the page is yours to change. Go ahead, poke at these.</p>
       </div>
-      <figure class="more-shot"><img src="img/builder-shot.webp" srcset="img/sm/builder-shot.webp 1440w, img/builder-shot.webp 2880w" sizes="(max-width:1280px) 94vw, 1220px" width="2880" height="1130" alt="The Inkasaurus store builder: block list on the left, the store preview in the middle, and the style panel on the right with font, color and button shape controls" loading="lazy" decoding="async"></figure>
+      <div class="bento" aria-labelledby="h-more">
+        <section class="bt bt-font"><h4>Any Google font</h4><p>For the whole store or one block.</p>
+          <button type="button" class="fword" id="fword" aria-label="Show another font">Northside</button><span class="fname" id="fname">Archivo Heavy</span></section>
+        <section class="bt bt-btn"><h4>Buttons, your shape</h4><p>Drag the slider.</p>
+          <div class="bdemo"><span class="bpv" id="bpv">Order now</span></div>
+          <label class="bsl"><span>Square</span><input type="range" id="bsl" min="0" max="40" value="10" aria-label="Button roundness"><span>Pill</span></label></section>
+        <section class="bt bt-col"><h4>Your colors, everywhere</h4><p>Page, each block, every button.</p>
+          <div class="cdemo" id="cdemo"><b>Team store opens Friday.</b><i>Orders close in 6 days</i><span>Shop now</span></div>
+          <div class="csw" role="group" aria-label="Try a color scheme">
+            <button type="button" aria-pressed="true" style="--a:#fbe3ec;--b:#e0216f" data-p="#fbe3ec,#17171b,#e0216f,#fff" aria-label="Pink"></button>
+            <button type="button" aria-pressed="false" style="--a:#0d1b2a;--b:#f2b01e" data-p="#0d1b2a,#ffffff,#f2b01e,#17171b" aria-label="Midnight"></button>
+            <button type="button" aria-pressed="false" style="--a:#e3efe6;--b:#1f6b3f" data-p="#e3efe6,#11301e,#1f6b3f,#fff" aria-label="Forest"></button>
+            <button type="button" aria-pressed="false" style="--a:#fff1e6;--b:#e8590c" data-p="#fff1e6,#3b1d0b,#e8590c,#fff" aria-label="Sunset"></button>
+            <button type="button" aria-pressed="false" style="--a:#17171b;--b:#ffffff" data-p="#17171b,#f4f1ea,#f4f1ea,#17171b" aria-label="Black and white"></button>
+          </div></section>
+        <section class="bt bt-blk"><h4>24 blocks, any order</h4><p>Drag them in, move them around.</p>
+          <ol class="bstack" id="bstack"><li>Announcement bar</li><li>Banner</li><li>Order deadline</li><li>Product grid</li><li>Size chart</li></ol></section>
+        <section class="bt bt-soc"><h4>Your photos, your icons</h4><p>Plus 28 social platforms.</p><ul class="sgrid"><li style="--c:#E4405F"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/></svg><span>Instagram</span></li><li style="--c:#000000"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></svg><span>TikTok</span></li><li style="--c:#FF0000"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg><span>YouTube</span></li><li style="--c:#0866FF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"/></svg><span>Facebook</span></li><li style="--c:#000000"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg><span>X</span></li><li style="--c:#BD081C"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.017 0C5.396 0 .029 5.367.029 11.987c0 5.079 3.158 9.417 7.618 11.162-.105-.949-.199-2.403.041-3.439.219-.937 1.406-5.957 1.406-5.957s-.359-.72-.359-1.781c0-1.663.967-2.911 2.168-2.911 1.024 0 1.518.769 1.518 1.688 0 1.029-.653 2.567-.992 3.992-.285 1.193.6 2.165 1.775 2.165 2.128 0 3.768-2.245 3.768-5.487 0-2.861-2.063-4.869-5.008-4.869-3.41 0-5.409 2.562-5.409 5.199 0 1.033.394 2.143.889 2.741.099.12.112.225.085.345-.09.375-.293 1.199-.334 1.363-.053.225-.172.271-.401.165-1.495-.69-2.433-2.878-2.433-4.646 0-3.776 2.748-7.252 7.92-7.252 4.158 0 7.392 2.967 7.392 6.923 0 4.135-2.607 7.462-6.233 7.462-1.214 0-2.354-.629-2.758-1.379l-.749 2.848c-.269 1.045-1.004 2.352-1.498 3.146 1.123.345 2.306.535 3.55.535 6.607 0 11.985-5.365 11.985-11.987C23.97 5.39 18.592.026 11.985.026L12.017 0z"/></svg><span>Pinterest</span></li><li style="--c:#000000"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z"/></svg><span>Threads</span></li><li style="--c:#0A66C2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg><span>LinkedIn</span></li><li style="--c:#5865F2"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg><span>Discord</span></li><li style="--c:#1ED760"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg><span>Spotify</span></li><li style="--c:#F1641E"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.559 2.445c0-.325.033-.52.59-.52h7.465c1.3 0 2.02 1.11 2.54 3.193l.42 1.666h1.27c.23-4.728.43-6.784.43-6.784s-3.196.36-5.09.36H6.635L1.521.196v1.37l1.725.326c1.21.24 1.5.496 1.6 1.606 0 0 .11 3.27.11 8.64 0 5.385-.09 8.61-.09 8.61 0 .973-.39 1.333-1.59 1.573l-1.722.33V24l5.13-.165h8.55c1.935 0 6.39.165 6.39.165.105-1.17.75-6.48.855-7.064h-1.2l-1.284 2.91c-1.005 2.28-2.476 2.445-4.11 2.445h-4.906c-1.63 0-2.415-.64-2.415-2.05V12.8s3.62 0 4.79.096c.912.064 1.463.325 1.76 1.598l.39 1.695h1.41l-.09-4.278.192-4.305h-1.391l-.45 1.89c-.283 1.244-.48 1.47-1.754 1.6-1.666.17-4.815.14-4.815.14V2.45h-.05z"/></svg><span>Etsy</span></li><li style="--c:#F7D600"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.206.793c.99 0 4.347.276 5.93 3.821.529 1.193.403 3.219.299 4.847l-.003.06c-.012.18-.022.345-.03.51.075.045.203.09.401.09.3-.016.659-.12 1.033-.301.165-.088.344-.104.464-.104.182 0 .359.029.509.09.45.149.734.479.734.838.015.449-.39.839-1.213 1.168-.089.029-.209.075-.344.119-.45.135-1.139.36-1.333.81-.09.224-.061.524.12.868l.015.015c.06.136 1.526 3.475 4.791 4.014.255.044.435.27.42.509 0 .075-.015.149-.045.225-.24.569-1.273.988-3.146 1.271-.059.091-.12.375-.164.57-.029.179-.074.36-.134.553-.076.271-.27.405-.555.405h-.03c-.135 0-.313-.031-.538-.074-.36-.075-.765-.135-1.273-.135-.3 0-.599.015-.913.074-.6.104-1.123.464-1.723.884-.853.599-1.826 1.288-3.294 1.288-.06 0-.119-.015-.18-.015h-.149c-1.468 0-2.427-.675-3.279-1.288-.599-.42-1.107-.779-1.707-.884-.314-.045-.629-.074-.928-.074-.54 0-.958.089-1.272.149-.211.043-.391.074-.54.074-.374 0-.523-.224-.583-.42-.061-.192-.09-.389-.135-.567-.046-.181-.105-.494-.166-.57-1.918-.222-2.95-.642-3.189-1.226-.031-.063-.052-.15-.055-.225-.015-.243.165-.465.42-.509 3.264-.54 4.73-3.879 4.791-4.02l.016-.029c.18-.345.224-.645.119-.869-.195-.434-.884-.658-1.332-.809-.121-.029-.24-.074-.346-.119-1.107-.435-1.257-.93-1.197-1.273.09-.479.674-.793 1.168-.793.146 0 .27.029.383.074.42.194.789.3 1.104.3.234 0 .384-.06.465-.105l-.046-.569c-.098-1.626-.225-3.651.307-4.837C7.392 1.077 10.739.807 11.727.807l.419-.015h.06z"/></svg><span>Snapchat</span></li></ul></section>
+        <section class="bt bt-code"><h4>Your own code</h4><p>HTML, CSS and JavaScript, safely boxed in.</p>
+          <div class="cbox"><pre id="ctype" aria-hidden="true"></pre><div class="cout"><button type="button" class="glow" id="glow" tabindex="-1">Free shipping today</button></div></div>
+          <span class="sr">Example: a few lines of code that make a glowing button.</span></section>
+      </div>
     </div>
   </div>
 </section>
@@ -759,6 +802,58 @@ const sio=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)links.
 ['passes','builder','kit','pricing'].forEach(id=>sio.observe($(id)));
 document.fonts?.ready.then(()=>ST?.refresh());
 }
+</script>
+<script>
+(() => {
+  const RM = matchMedia("(prefers-reduced-motion: reduce)").matches, $ = (i) => document.getElementById(i);
+  if (!$("fword")) return;
+  const seen = new Map(), io = new IntersectionObserver((es) => es.forEach((e) => seen.set(e.target, e.isIntersecting)), { rootMargin: "100px" });
+  const vis = (el) => !document.hidden && seen.get(el.closest(".bt"));
+  document.querySelectorAll(".bento .bt").forEach((t) => io.observe(t));
+  /* fonts */
+  const F = [["Archivo Heavy", "900 1em Archivo", "normal", "-.04em", "100%"], ["Unbounded", "800 .82em Unbounded", "normal", "-.02em", "100%"], ["Georgia Italic", "italic 400 1.02em Georgia,serif", "normal", "-.02em", "100%"], ["Archivo Condensed", "800 1.08em Archivo", "normal", "-.02em", "62%"], ["Monospace", "700 .8em ui-monospace,Menlo,monospace", "normal", "-.03em", "100%"], ["Archivo Wide Thin", "200 .78em Archivo", "normal", "-.01em", "125%"]];
+  let fi = 0; const fw = $("fword"), fn = $("fname");
+  const setF = () => { fw.classList.add("out"); setTimeout(() => { fi = (fi + 1) % F.length; const f = F[fi]; fw.style.font = f[1]; fw.style.fontSize = ""; fw.style.letterSpacing = f[3]; fw.style.fontStretch = f[4]; fw.style.fontSize = `calc(clamp(48px,7.4vw,104px) * ${parseFloat(f[1].split(" ").find((x) => x.endsWith("em")))})`; fn.textContent = f[0]; fw.classList.remove("out"); }, RM ? 0 : 220); };
+  fw.onclick = setF;
+  if (!RM) setInterval(() => vis(fw) && setF(), 1900);
+  /* button shape */
+  const bs = $("bsl"), bp = $("bpv"); const shape = () => (bp.style.borderRadius = (+bs.value >= 40 ? 999 : +bs.value) + "px"); bs.oninput = shape; shape();
+  let bdir = 1, btouched = false; bs.addEventListener("pointerdown", () => (btouched = true)); bs.addEventListener("keydown", () => (btouched = true));
+  if (!RM) setInterval(() => { if (btouched || !vis(bs)) return; let v = +bs.value + bdir * 2; if (v >= 40 || v <= 0) bdir *= -1; bs.value = Math.max(0, Math.min(40, v)); shape(); }, 70);
+  /* colors */
+  const cd = $("cdemo"), sw = document.querySelectorAll(".csw button");
+  const pick = (b) => { const [a, t, c, d] = b.dataset.p.split(","); cd.style.setProperty("--pa", a); cd.style.setProperty("--pb", t); cd.style.setProperty("--pc", c); cd.style.setProperty("--pd", d); sw.forEach((x) => x.setAttribute("aria-pressed", x === b)); };
+  let ctouched = false; sw.forEach((b) => (b.onclick = () => { ctouched = true; pick(b); }));
+  let ci = 0; if (!RM) setInterval(() => { if (ctouched || !vis(cd)) return; ci = (ci + 1) % sw.length; pick(sw[ci]); }, 2600);
+  /* blocks shuffle (FLIP) */
+  const st = $("bstack");
+  const shuffle = () => {
+    const items = [...st.children], first = new Map(items.map((li) => [li, li.getBoundingClientRect().top]));
+    const from = Math.floor(Math.random() * items.length); let to = Math.floor(Math.random() * items.length); if (to === from) to = (to + 2) % items.length;
+    const mv = items[from]; st.insertBefore(mv, to > from ? items[to].nextSibling : items[to]);
+    [...st.children].forEach((li) => { const d = first.get(li) - li.getBoundingClientRect().top; if (!d) return; li.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 650, easing: "cubic-bezier(.2,.8,.2,1)" }); });
+    mv.classList.add("mv"); setTimeout(() => mv.classList.remove("mv"), 700);
+  };
+  if (!RM) setInterval(() => vis(st) && shuffle(), 2300);
+  /* social icons light up */
+  const sl = [...document.querySelectorAll(".sgrid li")]; let si = 0;
+  if (!RM) setInterval(() => { if (!vis(sl[0])) return; sl.forEach((x) => x.classList.remove("lit")); sl[si % sl.length].classList.add("lit"); sl[(si + 5) % sl.length].classList.add("lit"); si++; }, 650);
+  /* code typing */
+  const pre = $("ctype"), glow = $("glow");
+  const code = [["k", "<button"], ["a", ' class='], ["v", '"glow"'], ["k", ">"], ["", "\n  Free shipping today\n"], ["k", "</button>"], ["", "\n\n"], ["a", ".glow"], ["", " {\n  "], ["a", "background"], ["", ": "], ["v", "linear-gradient(…)"], ["", ";\n  "], ["a", "animation"], ["", ": "], ["v", "pulse 2s infinite"], ["", ";\n}"]];
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const full = code.map(([c, t]) => (c ? `<span class="${c}">${esc(t)}</span>` : esc(t))).join("");
+  if (RM) { pre.innerHTML = full; glow.classList.add("on"); return; }
+  const total = code.reduce((n, [, t]) => n + t.length, 0); let n = 0, hold = 0;
+  setInterval(() => {
+    if (!vis(pre)) return;
+    if (n >= total) { if (++hold > 70) { n = 0; hold = 0; glow.classList.remove("on"); } return; }
+    n = Math.min(total, n + 2); let left = n, out = "";
+    for (const [c, t] of code) { if (left <= 0) break; const part = t.slice(0, left); left -= t.length; out += c ? `<span class="${c}">${esc(part)}</span>` : esc(part); }
+    pre.innerHTML = out + '<span class="cur"></span>';
+    if (n >= total) glow.classList.add("on");
+  }, 45);
+})();
 </script>
 </body>
 </html>
