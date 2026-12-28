@@ -348,6 +348,8 @@ header.top.solid{border-color:var(--line)}
 .fstage{height:calc(clamp(48px,7.4vw,104px) * 1.25);display:flex;align-items:center;margin:6px 0 4px}
 .fword{all:unset;cursor:pointer;font:900 clamp(48px,7.4vw,104px)/1 Archivo,sans-serif;letter-spacing:-.04em;color:var(--ink);transition:opacity .45s ease;display:block;white-space:nowrap}
 .fword:focus-visible{outline:3px solid var(--m);outline-offset:4px;border-radius:6px}.fword.out{opacity:0}.fname{transition:opacity .45s ease}.fname.out{opacity:0}
+.tryit{position:absolute;bottom:16px;right:16px;display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 8px;border-radius:999px;background:#fff;border:1px solid var(--line);font:700 12px Archivo,sans-serif;color:var(--m);pointer-events:none}.tryit svg{width:16px;height:16px}.bt-font .tryit{background:#fff}
+.fname,.csw{justify-self:start;width:fit-content}
 .fname{font:700 12.5px Archivo,sans-serif;color:var(--m);letter-spacing:.04em;text-transform:uppercase}
 .bdemo{display:grid;place-items:center;flex:1;min-height:110px}
 .bpv{display:inline-flex;align-items:center;min-height:54px;padding:0 28px;background:var(--ink);color:#fff;font:700 17px Archivo,sans-serif;border-radius:10px;transition:border-radius .08s linear}
@@ -379,6 +381,7 @@ header.top.solid{border-color:var(--line)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:980px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.bt-code{grid-column:1/-1}}
 @media(max-width:900px){.more-h{grid-template-columns:1fr}}
+@media(max-width:420px){.tryit .tl{display:none}.tryit{padding:7px}}
 @media(max-width:640px){.bento{grid-template-columns:1fr}.bt{min-height:0}.bt-font,.bt-code{grid-column:auto}.cbox{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.glow.on{animation:none}.cbox pre .cur{animation:none}}
 </style>
@@ -416,12 +419,12 @@ header.top.solid{border-color:var(--line)}
         <p class="sec-p">Those five decisions give you a store in a minute. After that, every block on the page is yours to change. Go ahead, poke at these.</p>
       </div>
       <div class="bento" aria-labelledby="h-more">
-        <section class="bt bt-font"><h4>Any Google font</h4><p>For the whole store or one block.</p>
+        <section class="bt bt-font"><span class="tryit" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.7-2.3L3.6 15.2a1.5 1.5 0 0 1 2.3-1.9L9 16V11"/></svg><span class="tl">Click the word</span></span><h4>Any Google font</h4><p>For the whole store or one block.</p>
           <div class="fstage"><button type="button" class="fword" id="fword" aria-label="Show another font">Northside</button></div><span class="fname" id="fname">Archivo Heavy</span></section>
         <section class="bt bt-btn"><h4>Buttons, your shape</h4><p>Drag the slider.</p>
           <div class="bdemo"><span class="bpv" id="bpv">Order now</span></div>
           <label class="bsl"><span>Square</span><input type="range" id="bsl" min="0" max="40" value="10" aria-label="Button roundness"><span>Pill</span></label></section>
-        <section class="bt bt-col"><h4>Your colors, everywhere</h4><p>Page, each block, every button.</p>
+        <section class="bt bt-col"><span class="tryit" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V11m0-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.7-2.3L3.6 15.2a1.5 1.5 0 0 1 2.3-1.9L9 16V11"/></svg><span class="tl">Pick a color</span></span><h4>Your colors, everywhere</h4><p>Page, each block, every button.</p>
           <div class="cdemo" id="cdemo"><b>Team store opens Friday.</b><i>Orders close in 6 days</i><span>Shop now</span></div>
           <div class="csw" role="group" aria-label="Try a color scheme">
             <button type="button" aria-pressed="true" style="--a:#fbe3ec;--b:#e0216f" data-p="#fbe3ec,#17171b,#e0216f,#fff" aria-label="Pink"></button>
@@ -825,14 +828,12 @@ document.fonts?.ready.then(()=>ST?.refresh());
   let fi = 0; const fw = $("fword"), fn = $("fname");
   const setF = () => { fw.classList.add("out"); fn.classList.add("out"); setTimeout(() => { fi = (fi + 1) % F.length; const f = F[fi]; fw.style.font = f[1]; fw.style.fontSize = ""; fw.style.letterSpacing = f[3]; fw.style.fontStretch = f[4]; fw.style.fontSize = `calc(clamp(48px,7.4vw,104px) * ${parseFloat(f[1].split(" ").find((x) => x.endsWith("em")))})`; fn.textContent = f[0]; fw.classList.remove("out"); fn.classList.remove("out"); }, RM ? 0 : 460); };
   fw.onclick = setF;
-  if (!RM) setInterval(() => vis(fw) && setF(), 2800);
   /* button shape */
   const bs = $("bsl"), bp = $("bpv"); const shape = () => (bp.style.borderRadius = (+bs.value >= 40 ? 999 : +bs.value) + "px"); bs.oninput = shape; shape();
   /* colors */
   const cd = $("cdemo"), sw = document.querySelectorAll(".csw button");
   const pick = (b) => { const [a, t, c, d] = b.dataset.p.split(","); cd.style.setProperty("--pa", a); cd.style.setProperty("--pb", t); cd.style.setProperty("--pc", c); cd.style.setProperty("--pd", d); sw.forEach((x) => x.setAttribute("aria-pressed", x === b)); };
   let ctouched = false; sw.forEach((b) => (b.onclick = () => { ctouched = true; pick(b); }));
-  let ci = 0; if (!RM) setInterval(() => { if (ctouched || !vis(cd)) return; ci = (ci + 1) % sw.length; pick(sw[ci]); }, 2600);
   /* blocks: drag to reorder (pointer or arrow keys) */
   const st = $("bstack");
   const flip = (before) => [...st.children].forEach((li) => { const d = before.get(li) - li.getBoundingClientRect().top; if (d && !li.classList.contains("drag") && !RM) li.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2,.8,.2,1)" }); });
