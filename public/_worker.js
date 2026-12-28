@@ -2425,8 +2425,10 @@ function secure(res, url) {
   const ct = h.get("content-type") || "";
   if (ct.includes("text/html")) {
     h.set("content-security-policy", "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://checkout.stripe.com https://connect.stripe.com");
-    if (/^\/(track|q\/|a\/|join|dashboard|builder|login|signup|reset|onboarding)/.test(url.pathname)) h.set("x-robots-tag", "noindex");
+    if (/^\/(track|q\/|a\/|join|dashboard|builder|login|reset|onboarding)/.test(url.pathname)) h.set("x-robots-tag", "noindex");
   }
+  if (r.status === 200 && /^\/(fonts|vendor)\//.test(url.pathname)) h.set("cache-control", "public, max-age=31536000, immutable");
+  else if (r.status === 200 && /^\/img\/.+\.(webp|png|jpg|svg)$/.test(url.pathname)) h.set("cache-control", "public, max-age=604800, stale-while-revalidate=86400");
   if (HIDE_FROM_SEARCH) h.set("x-robots-tag", "noindex, nofollow, noarchive, nosnippet, noimageindex");
   return r;
 }
@@ -2434,7 +2436,12 @@ function secure(res, url) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (url.pathname === "/robots.txt") return secure(new Response(HIDE_FROM_SEARCH ? "User-agent: *\nDisallow: /\n" : `User-agent: *\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /builder\nDisallow: /track/\nDisallow: /q/\nDisallow: /a/\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }), url);
+    if (url.pathname === "/sitemap.xml" && url.hostname.endsWith(MAIN_HOST)) {
+      const pages = [["/", "1.0"], ["/signup", "0.8"], ["/terms", "0.3"], ["/privacy", "0.3"]];
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(([p, pr]) => `  <url><loc>https://${MAIN_HOST}${p}</loc><priority>${pr}</priority></url>`).join("\n")}\n</urlset>\n`;
+      return secure(new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }), url);
+    }
+    if (url.pathname === "/robots.txt") return secure(new Response(HIDE_FROM_SEARCH ? "User-agent: *\nDisallow: /\n" : `User-agent: *\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /builder\nDisallow: /track/\nDisallow: /q/\nDisallow: /a/\nDisallow: /print/\nDisallow: /join\nDisallow: /reset\n\nSitemap: https://${MAIN_HOST}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }), url);
     return secure(await route(req, env, ctx, url), url);
   },
   async scheduled(event, env, ctx) {
@@ -2458,7 +2465,7 @@ async function route(req, env, ctx, url) {
       if (!own) return new Response("This web address isn’t connected to a store.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
       const p = url.pathname, mine = (x) => x === own.slug;
       const sm = p.match(/^\/(?:s|api\/store)\/([a-z0-9-]{2,44})/);
-      const okPath = p === "/" || p === "/favicon.svg" || p === "/logo.svg" || p === "/api/health" || /^\/(app|img)\//.test(p) || /^\/api\/(track|files|quote)\//.test(p) || /^\/(track|q)\//.test(p) || (sm && mine(sm[1]));
+      const okPath = p === "/" || p === "/favicon.svg" || p === "/logo.svg" || p === "/api/health" || /^\/(app|img|fonts|vendor)\//.test(p) || /^\/api\/(track|files|quote)\//.test(p) || /^\/(track|q)\//.test(p) || (sm && mine(sm[1]));
       if (!okPath) return Response.redirect("https://" + MAIN_HOST + p + url.search, 302);
       if (p === "/") {
         const page = await env.ASSETS.fetch(new Request(new URL("/store", url), req));
