@@ -139,8 +139,15 @@ jobs:
           TWILIO_TOKEN: ${{ secrets.TWILIO_TOKEN }}
           TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
           TWILIO_MSID: ${{ secrets.TWILIO_MSID }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          ETSY_KEYSTRING: ${{ secrets.ETSY_KEYSTRING }}
+          ETSY_SHARED_SECRET: ${{ secrets.ETSY_SHARED_SECRET }}
+          QBO_CLIENT_ID: ${{ secrets.QBO_CLIENT_ID }}
+          QBO_CLIENT_SECRET: ${{ secrets.QBO_CLIENT_SECRET }}
+          QBO_ENV: ${{ secrets.QBO_ENV }}
         run: |
-          for name in RESEND_API_KEY MAIL_FROM STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_BILLING_WEBHOOK_SECRET CF_SAAS_TOKEN TWILIO_SID TWILIO_TOKEN TWILIO_FROM TWILIO_MSID; do
+          for name in RESEND_API_KEY MAIL_FROM STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET STRIPE_BILLING_WEBHOOK_SECRET CF_SAAS_TOKEN TWILIO_SID TWILIO_TOKEN TWILIO_FROM TWILIO_MSID SHOPIFY_CLIENT_ID SHOPIFY_CLIENT_SECRET ETSY_KEYSTRING ETSY_SHARED_SECRET QBO_CLIENT_ID QBO_CLIENT_SECRET QBO_ENV; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf '%s' "$value" | npx --yes wrangler@4 secret put "$name" >/dev/null && echo "Set $name"

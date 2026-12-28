@@ -6,7 +6,14 @@
 <title>Your shop, Inkasaurus</title>
 <meta name="claude:search" content="The Inkasaurus shop dashboard. After signing up, a shop owner sets up their store in five steps with a live preview, then sees their free-trial days left, a setup checklist, their store and sections for products, orders, customers, billing and settings. Clean white SaaS app layout with a sidebar.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin><style>@font-face{font-family:Archivo;font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/archivo.woff2) format("woff2")}@font-face{font-family:Unbounded;font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/unbounded-800.woff2) format("woff2")}</style>
+<link rel="preload" href="/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin><style>@font-face{font-family:Archivo;font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(/fonts/archivo.woff2) format("woff2")}@font-face{font-family:Unbounded;font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/unbounded-800.woff2) format("woff2")}.srcb{font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 6px;vertical-align:1px;white-space:nowrap}.srcb.shopify{background:#e6f2dc;color:#3b6b23}.srcb.etsy{background:#fde6da;color:#a2400f}
+.conn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;max-width:980px}
+.conn{display:grid;gap:12px;align-content:start}
+.conn-h{display:flex;align-items:center;gap:12px}.conn-h>svg,.conn-h>.lg{width:38px;height:38px;flex:none}.conn-h>div{flex:1;min-width:0}.conn-h .lg{border-radius:10px;background:var(--soft);display:grid;place-items:center;font-weight:800;font-size:13px}.conn-h .note{font-size:13px}
+.conn-g{font-size:15px;margin:22px 0 10px;color:var(--mute);font-weight:700}
+.conn-opts{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px}.conn-opts .tog{display:flex;justify-content:space-between;align-items:center;gap:14px;font-weight:500;font-size:14px;cursor:pointer}.conn-opts .tog>span{position:relative;flex:none}.conn-opts .tog input{position:absolute;opacity:0;width:1px;height:1px}.conn-opts .tog i{display:block;width:40px;height:23px;border-radius:7px;background:#d6d3cc;position:relative;transition:background .2s}.conn-opts .tog i::after{content:"";position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:5px;background:#fff;transition:translate .2s}.conn-opts .tog input:checked+i{background:var(--m)}.conn-opts .tog input:checked+i::after{translate:17px 0}.conn-opts .tog input:focus-visible+i{outline:3px solid var(--c);outline-offset:2px}
+.linkbtn{all:unset;color:var(--m);font-weight:650;cursor:pointer;text-decoration:underline}
+</style>
 <link rel="stylesheet" href="app/app.css">
 </head>
 <body>
@@ -41,13 +48,14 @@ const ICON = {
   card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   print: '<path d="M7 8V3h10v5"/><rect x="3" y="8" width="18" height="9" rx="2"/><path d="M7 14h10v7H7z"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
   truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.2c-.6-.8-1.7-1.2-3-1.2-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.3 0-2.4-.4-3-1.2M12 6.5v11"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'
 };
 const svg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 const check = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["quotes", "Quotes", "doc"], ["calendar", "Calendar", "cal"], ["production", "Production", "print"], ["batches", "Batches", "layers"], ["teams", "Team stores", "flag"], ["tasks", "Tasks", "check"], ["automations", "Automations", "bolt"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["reports", "Reports", "chart"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
+const VIEWS = [["overview", "Overview", "home"], ["store", "Store", "store"], ["products", "Products", "box"], ["orders", "Orders", "list"], ["quotes", "Quotes", "doc"], ["calendar", "Calendar", "cal"], ["production", "Production", "print"], ["batches", "Batches", "layers"], ["teams", "Team stores", "flag"], ["tasks", "Tasks", "check"], ["automations", "Automations", "bolt"], ["customers", "Customers", "user"], ["suppliers", "Suppliers", "truck"], ["apps", "Connections", "plug"], ["payments", "Payments", "coin"], ["checkout", "Shipping & tax", "box"], ["coupons", "Coupons", "tag"], ["reports", "Reports", "chart"], ["team", "Team", "user"], ["billing", "Billing", "card"], ["settings", "Settings", "gear"]];
 
 const LOOKS = [["clean", "Clean"], ["bold", "Bold"], ["team", "Team store"]];
 const BRAND = [["#e0216f", "Magenta"], ["#0b8fd6", "Cyan"], ["#e5501b", "Flash orange"], ["#1f7a4d", "Field green"], ["#17171b", "Black"]];
@@ -288,8 +296,9 @@ function editProduct(p) {
         <div class="wiz-foot">${isNew ? "<span></span>" : '<button type="button" class="btn ghost" id="pdel">Delete</button>'}<button type="submit" class="btn" id="psave">${isNew ? "Add to store" : "Save changes"}</button></div>
       </form>
       <aside class="side-card"><div class="panel" style="padding:14px;position:relative">${source === "ss" && !d.supplier ? '<div class="pt" style="background:#eceae6;display:grid;place-items:center;color:var(--mute);font-size:14px">Pick a style</div>' : prodPic(d, d.colors[0], art || d.art_url).replace(/<\/div>$/, d.dz.on ? `<span class="dzbox" style="left:${AREAS[d.dz.area][2][0]}%;top:${AREAS[d.dz.area][2][1]}%;width:${AREAS[d.dz.area][2][2]}%;height:${AREAS[d.dz.area][2][3]}%"></span></div>` : "</div>")}<div style="padding:12px 4px 2px"><b>${esc(d.name || "Product name")}</b><div class="note">${source === "ss" && !d.supplier ? "S&S Activewear" : esc(s0.name) + (d.supplier && s0.sub ? " · " + esc(s0.sub) : "")}</div></div></div>
-        <div class="panel" style="padding:16px"><b style="font-size:14px">Bulk pricing on your store</b><div class="tiers" style="margin-top:10px">${Inka.TIERS.slice().reverse().map((t) => `<div>${t[0]}+<b>${money(Inka.unitPrice(d.price_cents, t[0]))}</b></div>`).join("")}</div></div></aside>
+        <div class="panel" style="padding:16px"><b style="font-size:14px">Bulk pricing on your store</b><div class="tiers" style="margin-top:10px">${Inka.TIERS.slice().reverse().map((t) => `<div>${t[0]}+<b>${money(Inka.unitPrice(d.price_cents, t[0]))}</b></div>`).join("")}</div></div>${isNew ? "" : '<div id="pxsell"></div>'}</aside>
     </div>`;
+    if (!isNew) sellPanel(p);
     const f = $("pf");
     if ($("pinkon")) $("pinkon").addEventListener("change", () => { $("pinkbox").hidden = !$("pinkon").checked; });
     f.addEventListener("change", (e) => {
@@ -371,6 +380,123 @@ function editProduct(p) {
   supplierState().then((st) => { connected = !!(st.ss && st.ss.connected); if (view === "product-edit" && (source === "ss" || connected)) { sync(); render(); } });
 }
 
+
+/* ---------- connections ---------- */
+const PROV_UI = {
+  shopify: { name: "Shopify", logo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#5E8E3E" d="M15.3 3.2c-.1 0-.2-.1-.3-.1l-1.4-.1-1-1c-.2-.2-.5-.1-.6-.1l-.6.2C11.1 1.3 10.5.6 9.6.6 8 .6 7.2 2.6 6.9 3.6l-1.6.5c-.5.2-.5.2-.6.7L3.4 15.3 13 17l5.2-1.1S15.4 3.3 15.3 3.2zM11.4 2.5l-.9.3c0-.6-.1-1.4-.4-2 .8.1 1.1 1 1.3 1.7zM9.9 3l-1.9.6c.2-.7.6-1.5 1-2 .2-.2.4-.3.6-.4.3.5.3 1.3.3 1.8zM9.6.9c.2 0 .3 0 .4.1-.3.1-.5.3-.7.5-.6.6-1 1.6-1.2 2.5l-1.5.5C7 3.1 7.8 1 9.6.9z"/><path fill="#95BF47" d="M15 3.1c-.1 0-1.4-.1-1.4-.1l-1-1c-.1-.1-.2-.1-.3-.1L13 17l5.2-1.1S15.4 3.3 15.3 3.2c0-.1-.2-.1-.3-.1z"/></svg>', blurb: "Orders from your Shopify store land on your production board. Mark them shipped here and Shopify gets the tracking number and emails your customer. Publish your Inkasaurus products to Shopify with every color and size." },
+  etsy: { name: "Etsy", logo: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#F1641E"/><path fill="#fff" d="M8.6 6.5v4.3s1.5 0 2.3-.1c.6-.1 1-.4 1.1-1.1l.2-.9h.6l-.1 2.2.1 2.3h-.6l-.2-.9c-.2-.8-.6-1-1.1-1-.7-.1-2.3-.1-2.3-.1v3.6c0 .7.4 1 1.2 1h2.3c.7 0 1.4-.1 1.9-1.3l.5-1.2h.5l-.3 2.9H7.1v-.5l.5-.1c.5-.1.6-.2.6-.6V7.2c0-.4-.1-.5-.6-.6l-.5-.1V6h6.7l.2 2.5h-.5l-.2-.8c-.3-1.1-.7-1.4-1.6-1.4H9c-.3 0-.4.1-.4.2z"/></svg>', blurb: "Your Etsy sales show up on your production board every hour, or right away when you press Check now. Add tracking here and Etsy marks the order shipped. Turn any product into an Etsy draft listing with its photos, colors and sizes." },
+  quickbooks: { name: "QuickBooks Online", logo: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#2CA01C"/><path fill="#fff" d="M7.4 8.3a3.7 3.7 0 0 0 0 7.4h.6v-1.4h-.6a2.3 2.3 0 0 1 0-4.6h1.4v7.6a1.4 1.4 0 0 0 1.4 1.4V8.3zM16.6 15.7a3.7 3.7 0 0 0 0-7.4H16v1.4h.6a2.3 2.3 0 0 1 0 4.6h-1.4V6.7a1.4 1.4 0 0 0-1.4-1.4v10.4z"/></svg>', blurb: "Every paid order is recorded as a sales receipt with the customer, each line, shipping and sales tax. Orders with a balance still owed go in as an invoice with the deposit applied. No more typing orders into QuickBooks." }
+};
+const CONN_OPTS = {
+  shopify: [["import", "Bring in new paid Shopify orders"], ["fulfill", "When I mark an order shipped, mark it shipped in Shopify"], ["live", "Publish products live (off: they go in as drafts)"]],
+  etsy: [["import", "Bring in new paid Etsy orders"], ["fulfill", "When I add tracking and mark an order shipped, mark it shipped on Etsy"]],
+  quickbooks: [["auto", "Send each order to QuickBooks once it’s fully paid"], ["imports", "Also send Shopify and Etsy orders (leave off if those already sync to QuickBooks)"]]
+};
+let connState = null;
+async function connStateGet(force) { if (!connState || force) { const r = await Inka.api.connections(); connState = r.error ? { connections: {}, listings: [] } : r; } return connState; }
+async function apps() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("connected")) { toast(`${(PROV_UI[qs.get("connected")] || {}).name || "Account"} connected.`); history.replaceState(null, "", "dashboard"); }
+  if (qs.get("conn_error")) { const m = qs.get("conn_error"); history.replaceState(null, "", "dashboard"); setTimeout(() => toast(m, 8000), 300); }
+  const preShop = qs.get("shopify_shop");
+  $("view").innerHTML = `<h1>Connections</h1><p class="note">Connect the tools you already use. Orders flow into your production board, shipping updates flow back, and your books stay current.</p><div id="appv"><p class="note">Loading…</p></div>`;
+  const st = await connStateGet(true), C2 = st.connections || {};
+  const sup = await supplierState();
+  const card = (k) => {
+    const c = C2[k] || {}, ui = PROV_UI[k];
+    const head = `<div class="conn-h">${ui.logo}<div><b>${ui.name}</b>${c.connected ? `<div class="note">${esc(c.label || c.account)}</div>` : ""}</div>${c.connected ? (c.status === "reconnect" ? '<span class="soon">Needs reconnecting</span>' : c.status === "error" ? '<span class="soon">Check this</span>' : '<span class="pill-ok">Connected</span>') : ""}</div>`;
+    let body;
+    if (st.demo) body = `<p class="note">Connections work on the live site, not in this preview.</p>`;
+    else if (c.connected) body = `${c.error ? `<p class="err" style="margin:0">${esc(c.error)}</p>` : ""}
+      <p class="note" style="margin:0">${k === "quickbooks" ? "Connected" : c.last_sync_at ? `Last checked ${new Date(c.last_sync_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}` : "Checking for orders…"} · since ${when(c.connected_at)}</p>
+      ${st.owner ? `<div class="conn-opts">${CONN_OPTS[k].map(([o, l]) => `<label class="tog">${l}<span><input type="checkbox" data-copt="${k}:${o}" ${c.settings && c.settings[o] ? "checked" : ""}><i></i></span></label>`).join("")}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${k !== "quickbooks" ? `<button class="btn sm" type="button" data-csync="${k}">Check for orders now</button>` : ""}${c.status === "reconnect" ? `<button class="btn sm" type="button" data-cgo="${k}">Reconnect</button>` : ""}<button class="btn ghost sm" type="button" data-coff="${k}">Disconnect</button></div>` : ""}`;
+    else if (!c.ready) body = `<p class="note" style="margin:0">${ui.blurb}</p><p class="note" style="margin:0"><b>Coming very soon.</b> We’re finishing the ${ui.name} approval for Inkasaurus.</p>`;
+    else if (!c.plan_ok) body = `<p class="note" style="margin:0">${ui.blurb}</p><p class="note" style="margin:0">${ui.name} comes with the Growth and Pro plans.</p>${st.owner ? `<button class="btn sm" type="button" data-go="billing" style="justify-self:start">See plans</button>` : ""}`;
+    else if (!st.owner) body = `<p class="note" style="margin:0">${ui.blurb}</p><p class="note" style="margin:0">Ask the shop owner to connect it.</p>`;
+    else body = `<p class="note" style="margin:0">${ui.blurb}</p>${k === "shopify" ? `<div class="field" style="margin:0"><label for="shopd">Your Shopify store address</label><input id="shopd" placeholder="yourstore.myshopify.com" autocomplete="off" value="${esc(preShop || "")}"><span class="hint">In Shopify, go to Settings, then Domains. It ends in .myshopify.com.</span></div>` : ""}<button class="btn sm" type="button" data-cgo="${k}" style="justify-self:start">Connect ${ui.name}</button>`;
+    return `<section class="panel conn">${head}${body}</section>`;
+  };
+  const fixed = (logo, name, txt, on, go, btn) => `<section class="panel conn"><div class="conn-h">${logo}<div><b>${name}</b></div>${on ? '<span class="pill-ok">Connected</span>' : ""}</div><p class="note" style="margin:0">${txt}</p><button class="btn ghost sm" type="button" data-go="${go}" style="justify-self:start">${btn}</button></section>`;
+  const ssOn = !!(sup.ss && sup.ss.connected), stOn = !!(st.stripe && st.stripe.connected);
+  $("appv").innerHTML = `<h2 class="conn-g">Sell</h2><div class="conn-grid">${card("shopify")}${card("etsy")}</div>
+    <h2 class="conn-g">Get paid and keep the books</h2><div class="conn-grid">${fixed('<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#635BFF"/><path fill="#fff" d="M11.2 9.3c0-.6.5-.9 1.3-.9 1.2 0 2.6.4 3.8 1V5.9a10 10 0 0 0-3.8-.7c-3.1 0-5.1 1.6-5.1 4.3 0 4.2 5.8 3.5 5.8 5.3 0 .7-.6.9-1.4.9-1.3 0-2.9-.5-4.2-1.2v3.5a10.6 10.6 0 0 0 4.2.9c3.2 0 5.4-1.6 5.4-4.3 0-4.5-5.9-3.7-5.9-5.4z"/></svg>', "Stripe", "Customers pay by card at checkout and the money goes straight to your bank.", stOn, "payments", stOn ? "Payment settings" : "Set up payments")}${card("quickbooks")}</div>
+    <h2 class="conn-g">Blanks</h2><div class="conn-grid">${fixed('<span class="lg">S&S</span>', "S&S Activewear", "Their full catalog, live stock in every warehouse, and their photos.", ssOn, "suppliers", ssOn ? "Manage" : "Connect")}${fixed('<span class="lg">SM</span>', "SanMar", "Needs SanMar’s web services approval first. See the Suppliers page.", false, "suppliers", "How to connect")}</div>`;
+  const v = $("appv");
+  v.onclick = async (e) => {
+    const g = e.target.closest("[data-cgo]");
+    if (g) {
+      const k = g.dataset.cgo; Inka.busy(g, true, "Opening…");
+      const r = await Inka.api.connStart(k, $("shopd") ? $("shopd").value : "");
+      if (r.error) { Inka.busy(g, false); return toast(r.error.message, 7000); }
+      location.href = r.url; return;
+    }
+    const sy = e.target.closest("[data-csync]");
+    if (sy) { Inka.busy(sy, true, "Checking…"); const r = await Inka.api.connSync(sy.dataset.csync); Inka.busy(sy, false); toast(r.error ? r.error.message : r.added ? `${r.added} new order${r.added > 1 ? "s" : ""} added to your board.` : "No new orders."); if (!r.error) apps(); return; }
+    const off = e.target.closest("[data-coff]");
+    if (off) { const k = off.dataset.coff; if (!confirm(`Disconnect ${PROV_UI[k].name}? Orders already brought in stay here.${k === "shopify" ? " To remove Inkasaurus from Shopify too, uninstall it in Shopify under Settings, then Apps." : ""}`)) return; await Inka.api.connOff(k); toast(PROV_UI[k].name + " disconnected."); apps(); }
+  };
+  v.onchange = async (e) => { const t = e.target.closest("[data-copt]"); if (!t) return; const [k, o] = t.dataset.copt.split(":"); const r = await Inka.api.connSave(k, { [o]: t.checked }); toast(r.error ? r.error.message : "Saved."); };
+  if (preShop && $("shopd")) $("shopd").focus();
+}
+function extPanel(o) {
+  const parts = [];
+  if (o.source) {
+    const nm = o.source === "shopify" ? "Shopify" : "Etsy";
+    parts.push(`<p style="margin:8px 0 0">This order came from <b>${nm}</b>${o.source_ref ? ` (${esc(o.source_ref)})` : ""}. It’s already paid there, and ${nm} sends the customer their own emails.</p>
+      <p class="note" style="margin:6px 0 0">${o.ext_fulfilled ? `<span class="pill-ok">Marked shipped in ${nm}</span>` : o.ext_error ? `<span class="err">${esc(o.ext_error)}</span>` : `When you mark it shipped, ${nm} is told too${o.source === "etsy" ? " (add the tracking number first)" : ""}.`}</p>`);
+  }
+  if (o.qbo) parts.push(`<p style="margin:10px 0 0"><b>QuickBooks</b>: ${o.qbo_id ? `<span class="pill-ok">Recorded as ${o.qbo_id.startsWith("SR") ? "sales receipt" : "invoice"}</span>` : o.qbo_error ? `<span class="err">${esc(o.qbo_error)}</span>` : "Not sent yet."}</p>${o.qbo_id ? "" : `<button type="button" class="btn ghost sm" data-qbo="${o.id}" style="margin-top:8px">${o.qbo_error ? "Try again" : "Send to QuickBooks now"}</button>`}`);
+  return parts.length ? `<section class="panel"><h2>Connections</h2>${parts.join("")}</section>` : "";
+}
+document.addEventListener("click", async (e) => {
+  const q = e.target.closest("[data-qbo]"); if (!q) return;
+  Inka.busy(q, true, "Sending…"); const r = await Inka.api.orderToQbo(q.dataset.qbo); Inka.busy(q, false);
+  toast(r.error ? r.error.message : "Recorded in QuickBooks.", r.error ? 8000 : undefined);
+  if (!r.error) { q.outerHTML = '<span class="pill-ok">Recorded in QuickBooks</span>'; }
+});
+/* Flattens a product photo per color with its artwork, for listings on other stores. */
+async function listingImages(p) {
+  const out = [], colors = (p.colors || []).slice(0, 6);
+  const load = (src) => new Promise((res) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  for (const col of colors) {
+    const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-2000px;top:0;width:900px"; box.innerHTML = prodPic(p, col, p.art_url); document.body.appendChild(box);
+    const pt = box.querySelector(".pt"), base = pt.querySelector("img"), art = pt.querySelector("img.u");
+    const ib = await load(base.src), ia = art ? await load(art.src) : null;
+    const R = pt.getBoundingClientRect(), A = art ? art.getBoundingClientRect() : null;
+    try {
+      if (!ib) throw new Error("no base");
+      const c = document.createElement("canvas"); c.width = c.height = 900; const g = c.getContext("2d");
+      g.fillStyle = "#eceae6"; g.fillRect(0, 0, 900, 900);
+      const sc = Math.max(900 / ib.width, 900 / ib.height); g.drawImage(ib, (900 - ib.width * sc) / 2, (900 - ib.height * sc) / 2, ib.width * sc, ib.height * sc);
+      if (ia && A) { const k = 900 / R.width, bw = A.width * k, bh = A.height * k, s2 = Math.min(bw / ia.width, bh / ia.height); g.globalCompositeOperation = pt.classList.contains("dk") ? "source-over" : "multiply"; g.drawImage(ia, (A.left - R.left) * k + (bw - ia.width * s2) / 2, (A.top - R.top) * k + (bh - ia.height * s2) / 2, ia.width * s2, ia.height * s2); }
+      const data = c.toDataURL("image/webp", 0.88);
+      const r = await Inka.api.uploadImage(data.startsWith("data:image/webp") ? data : c.toDataURL("image/jpeg", 0.88));
+      if (r.url) out.push(r.url);
+    } catch (err) { if (/^https:\/\/www\.ssactivewear\.com\//.test(base.src)) out.push(base.src); }
+    box.remove();
+  }
+  return out;
+}
+async function sellPanel(p) {
+  const el = $("pxsell"); if (!el || !p || !p.id) return;
+  const st = await connStateGet(), C2 = st.connections || {};
+  const on = ["shopify", "etsy"].filter((k) => C2[k] && C2[k].connected);
+  if (!on.length) { el.innerHTML = `<div class="panel" style="padding:16px"><b style="font-size:14px">Sell it on Shopify or Etsy</b><p class="note" style="margin:6px 0 0">Connect your stores under <button type="button" class="linkbtn" data-go="apps">Connections</button> to publish this product there in one click.</p></div>`; return; }
+  const ls = (k) => (st.listings || []).find((x) => x.product_id === p.id && x.provider === k);
+  el.innerHTML = `<div class="panel" style="padding:16px;display:grid;gap:10px"><b style="font-size:14px">Sell it elsewhere</b>${on.map((k) => { const l = ls(k); return `<div style="display:grid;gap:6px"><button type="button" class="btn ghost sm" data-pub="${k}">${l ? "Update on" : k === "etsy" ? "Create an Etsy draft on" : "Publish to"} ${PROV_UI[k].name}</button>${l ? `<a class="note" href="${esc(l.url)}" target="_blank" rel="noopener">Open it in ${PROV_UI[k].name} ↗</a>` : ""}</div>`; }).join("")}<p class="note" style="margin:0;font-size:12.5px">Sends the name, description, price, every color and size, and a photo of each color with your artwork.${on.includes("etsy") ? " Etsy listings start as drafts, so Etsy’s listing fee only applies when you publish them there." : ""}</p></div>`;
+  el.onclick = async (e) => {
+    const b = e.target.closest("[data-pub]"); if (!b) return;
+    Inka.busy(b, true, "Making photos…");
+    const imgs = await listingImages(p);
+    b.textContent = "Sending…";
+    const r = await Inka.api.publishProduct(p.id, b.dataset.pub, imgs);
+    Inka.busy(b, false);
+    if (r.error) return toast(r.error.message, 8000);
+    toast(r.draft ? `Saved as a draft in ${PROV_UI[b.dataset.pub].name}.` : `Live on ${PROV_UI[b.dataset.pub].name}.`);
+    await connStateGet(true); sellPanel(p);
+  };
+}
 async function suppliers() {
   $("view").innerHTML = `<h1>Suppliers</h1><p class="note">Connect your blank supplier to pull their catalog, colors and live stock into your products.</p><div id="supv"><p class="note">Loading…</p></div>`;
   const st = await supplierState(true);
@@ -437,7 +563,7 @@ async function orders() {
   const draw = () => {
     const q = orderSearch.trim().toLowerCase();
     const list = all.filter((o) => (orderFilter === "all" || (orderFilter === "open" ? !["shipped", "canceled"].includes(o.status) : o.status === orderFilter)) && (!q || ("#" + o.number + " " + o.customer + " " + o.email).toLowerCase().includes(q)));
-    $("otable").innerHTML = list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th class="num hide-s">Pieces</th><th class="num">Total</th><th class="hide-s">Status</th></tr></thead><tbody>${list.map((o) => `<tr data-id="${o.id}" tabindex="0"><td><b>#${o.number}</b>${o.payment === "paid" ? ' <span class="pill-ok">Paid</span>' : ""}<span class="pill ${o.status} show-s">${statusName(o.status)}</span></td><td>${esc(o.customer)}${o.team ? ` <span class="soon" style="font-size:12px">${esc(o.team)}</span>` : ""}<small>${esc(o.email)}</small></td><td class="hide-s">${when(o.created_at)}</td><td class="num hide-s">${o.qty}</td><td class="num">${money(o.total_cents)}</td><td class="hide-s"><span class="pill ${o.status}">${statusName(o.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="margin:8px 0">No orders match.</p>`;
+    $("otable").innerHTML = list.length ? `<div class="twrap"><table class="table"><thead><tr><th>Order</th><th>Customer</th><th class="hide-s">Date</th><th class="num hide-s">Pieces</th><th class="num">Total</th><th class="hide-s">Status</th></tr></thead><tbody>${list.map((o) => `<tr data-id="${o.id}" tabindex="0"><td><b>#${o.number}</b>${o.source ? ` <span class="srcb ${esc(o.source)}">${o.source === "shopify" ? "Shopify" : "Etsy"} ${esc(o.source_ref || "")}</span>` : ""}${o.payment === "paid" ? ' <span class="pill-ok">Paid</span>' : ""}<span class="pill ${o.status} show-s">${statusName(o.status)}</span></td><td>${esc(o.customer)}${o.team ? ` <span class="soon" style="font-size:12px">${esc(o.team)}</span>` : ""}<small>${esc(o.email)}</small></td><td class="hide-s">${when(o.created_at)}</td><td class="num hide-s">${o.qty}</td><td class="num">${money(o.total_cents)}</td><td class="hide-s"><span class="pill ${o.status}">${statusName(o.status)}</span></td></tr>`).join("")}</tbody></table></div>` : `<p class="note" style="margin:8px 0">No orders match.</p>`;
     $("otable").querySelectorAll("tr[data-id]").forEach((tr) => { tr.onclick = () => orderDetail(tr.dataset.id); tr.onkeydown = (e) => { if (e.key === "Enter") orderDetail(tr.dataset.id); }; });
   };
   $("view").lastElementChild.outerHTML = `<section class="panel" style="display:grid;gap:14px"><div class="head" style="align-items:center"><div class="filters" id="ofil">${F.map(([v, l]) => `<button type="button" data-f="${v}" aria-pressed="${orderFilter === v}">${l}</button>`).join("")}</div><div class="field" style="min-width:min(260px,100%)"><input id="osearch" type="search" placeholder="Search name, email or #" aria-label="Search orders" value="${esc(orderSearch)}" style="min-height:40px"></div></div><div id="otable"></div></section>`;
@@ -488,6 +614,7 @@ async function orderDetail(id) {
         <section class="panel"><h2>Delivery</h2><p style="margin:8px 0 0">${o.ship_method === "ship" && o.ship_address ? `<b>Ship to</b><br>${esc(o.ship_address.line1)}${o.ship_address.line2 ? "<br>" + esc(o.ship_address.line2) : ""}<br>${esc(o.ship_address.city)}, ${esc(o.ship_address.state)} ${esc(o.ship_address.zip)}` : o.ship_method === "pickup" ? "<b>Local pickup</b>" : "Arrange with the customer"}</p>
           ${o.ship_method === "pickup" ? "" : `<form id="trkf" style="display:grid;gap:8px;margin-top:14px" novalidate><label for="trn" style="font-weight:650;font-size:14px">Tracking number</label><div style="display:flex;gap:8px;flex-wrap:wrap"><select id="trc" aria-label="Carrier" style="min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 10px;font:inherit">${[["usps", "USPS"], ["ups", "UPS"], ["fedex", "FedEx"], ["dhl", "DHL"], ["other", "Other"]].map(([v, l]) => `<option value="${v}" ${o.carrier === v ? "selected" : ""}>${l}</option>`).join("")}</select><input id="trn" value="${esc(o.tracking_number || "")}" maxlength="60" style="flex:1;min-width:150px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);padding:0 12px;font:inherit"><button class="btn ghost sm" type="submit">Save</button></div><span class="note" style="font-size:13px">Saved numbers show on the customer’s tracking page and in the shipped email.</span></form>`}
           ${o.track_url ? `<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost sm" href="${esc(o.track_url)}" target="_blank" rel="noopener">Open tracking page</a><button type="button" class="btn ghost sm" id="trcopy">Copy link</button></div>` : ""}</section>
+        ${extPanel(o)}
         <section class="panel"><h2>Customer</h2><dl class="kv" style="margin-top:10px"><div><dt>Name</dt><dd>${esc(o.customer)}</dd></div><div><dt>Email</dt><dd><a href="mailto:${esc(o.email)}?subject=${encodeURIComponent("Your order #" + o.number + " from " + shop.name)}">${esc(o.email)}</a></dd></div>${o.phone ? `<div><dt>Phone</dt><dd><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></dd></div>` : ""}${o.notes ? `<div><dt>Notes from the customer</dt><dd style="white-space:pre-wrap;font-weight:500">${esc(o.notes)}</dd></div>` : ""}</dl></section>
       </div>
     </div>`;
@@ -1361,6 +1488,7 @@ function go(v) {
   else if (v === "orders") orders();
   else if (v === "customers") customers();
   else if (v === "suppliers") suppliers();
+  else if (v === "apps") apps();
   else if (v === "checkout") checkoutSettings();
   else if (v === "team") team();
   else if (v === "production") production();
@@ -1392,7 +1520,7 @@ function setNav(v) { $("nav").querySelectorAll("button").forEach((b) => { if (b.
   role = shop ? await Inka.api.getRole() : "owner";
   if (role === "staff") { ["billing"].forEach((v) => { const b = $("nav").querySelector(`[data-v="${v}"]`); if (b) b.remove(); }); }
   $("shell").hidden = false;
-  if (shop) { await refreshCounts(); const q0 = new URLSearchParams(location.search); return go(q0.get("payments") ? "payments" : q0.get("billing") ? "billing" : q0.get("v") === "production" ? "production" : "overview"); }
+  if (shop) { await refreshCounts(); const q0 = new URLSearchParams(location.search); return go(q0.get("payments") ? "payments" : q0.get("billing") ? "billing" : q0.get("v") === "production" ? "production" : q0.get("v") === "apps" ? "apps" : "overview"); }
   const meta = user.user_metadata || {};
   let saved = {}; try { saved = JSON.parse(sessionStorage.getItem("inka_signup") || "{}"); } catch (e) {}
   draft = { name: "", kind: meta.kind || saved.kind || "print_shop", plan: meta.plan || saved.plan || "starter", look: "clean", brand_color: "#e0216f", sections: ["hero", "shop", "designer", "bulk"], blanks: ["#ffffff", "#1a1a1a", "#2f55c9"] };

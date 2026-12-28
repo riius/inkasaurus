@@ -408,3 +408,50 @@ ALTER TABLE team_stores ADD COLUMN aff_rate REAL;
 ALTER TABLE team_stores ADD COLUMN aff_token TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS team_aff ON team_stores (aff_token);
 UPDATE orders SET paid_cents = total_cents WHERE payment = 'paid' AND paid_cents = 0;
+
+-- Connections: Shopify, Etsy and QuickBooks (added December 2026)
+CREATE TABLE IF NOT EXISTS connections (
+  id           TEXT PRIMARY KEY,
+  shop_id      TEXT NOT NULL REFERENCES shops (id) ON DELETE CASCADE,
+  provider     TEXT NOT NULL,
+  account      TEXT NOT NULL,
+  label        TEXT NOT NULL DEFAULT '',
+  tokens       TEXT NOT NULL,
+  settings     TEXT NOT NULL DEFAULT '{}',
+  status       TEXT NOT NULL DEFAULT 'ok',
+  last_error   TEXT,
+  last_sync_at INTEGER,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  UNIQUE (shop_id, provider)
+);
+CREATE INDEX IF NOT EXISTS connections_account ON connections (provider, account);
+CREATE TABLE IF NOT EXISTS conn_states (
+  state      TEXT PRIMARY KEY,
+  shop_id    TEXT NOT NULL,
+  provider   TEXT NOT NULL,
+  verifier   TEXT,
+  extra      TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS listings (
+  product_id  TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
+  provider    TEXT NOT NULL,
+  shop_id     TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  url         TEXT,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  PRIMARY KEY (product_id, provider)
+);
+CREATE INDEX IF NOT EXISTS listings_shop ON listings (shop_id, provider);
+ALTER TABLE orders ADD COLUMN source TEXT;
+ALTER TABLE orders ADD COLUMN source_id TEXT;
+ALTER TABLE orders ADD COLUMN source_ref TEXT;
+ALTER TABLE orders ADD COLUMN ext_fulfilled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN ext_error TEXT;
+ALTER TABLE orders ADD COLUMN qbo_id TEXT;
+ALTER TABLE orders ADD COLUMN qbo_at INTEGER;
+ALTER TABLE orders ADD COLUMN qbo_error TEXT;
+ALTER TABLE customers ADD COLUMN qbo_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS orders_source ON orders (shop_id, source, source_id);

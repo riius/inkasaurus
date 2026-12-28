@@ -273,6 +273,7 @@ async function markPaid(env, sessionId, amount, orderId) {
   const full = sum >= o.total_cents;
   await env.DB.prepare("UPDATE orders SET paid_cents = ?, payment = ?, paid_at = CASE WHEN ? THEN COALESCE(paid_at, ?) ELSE paid_at END, updated_at = ? WHERE id = ?").bind(sum, full ? "paid" : "deposit", full ? 1 : 0, now(), now(), o.id).run();
   if (full && o.payment !== "paid") await runAutomations(env, o.shop_id, o.id, "paid");
+  if (full && o.payment !== "paid") { const q = await connRow(env, o.shop_id, "quickbooks").catch(() => null); if (q && q.settings.auto) await qboPushOrder(env, o.shop_id, o.id); }
 }
 
 
@@ -758,14 +759,408 @@ const sendResetEmail = (env, to, link) => sendMail(env, { to, subject: "Reset yo
 const usd = (c) => "$" + (c / 100).toFixed(2);
 function itemLines(items) { return items.map((x) => `- ${x.name}, ${x.color}: ${Object.entries(x.sizes).map(([k, n]) => `${k} x${n}`).join(", ")} (${x.qty} pcs, ${usd(x.unit * x.qty)})`).join("\n"); }
 
+
+/* ---------- connections: Shopify, Etsy and QuickBooks ----------
+   Each shop can connect one account per service. Tokens are sealed with APP_KEY.
+   Shopify and Etsy orders come into the production board; shipping goes back with tracking.
+   Products can be published to Shopify (live or draft) and Etsy (always a draft listing).
+   Paid orders can be recorded in QuickBooks as sales receipts, or invoices when a balance is open. */
+const SHOPIFY_API = "2026-07";
+const SHOPIFY_SCOPES = "read_orders,read_products,write_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders";
+const ETSY_SCOPES = "shops_r listings_r listings_w transactions_r transactions_w";
+const QBO_MINOR = 75;
+const PROVIDERS = {
+  shopify: { name: "Shopify", ready: (env) => !!(env.SHOPIFY_CLIENT_ID && env.SHOPIFY_CLIENT_SECRET && env.APP_KEY), plan: "growth" },
+  etsy: { name: "Etsy", ready: (env) => !!(env.ETSY_KEYSTRING && env.ETSY_SHARED_SECRET && env.APP_KEY), plan: "growth" },
+  quickbooks: { name: "QuickBooks", ready: (env) => !!(env.QBO_CLIENT_ID && env.QBO_CLIENT_SECRET && env.APP_KEY), plan: "starter" }
+};
+const CONN_DEFAULTS = { shopify: { import: true, fulfill: true, live: false }, etsy: { import: true, fulfill: true }, quickbooks: { auto: true, imports: false } };
+const COLOR_LABEL = { white: "White", black: "Black", royal: "Royal blue", charcoal: "Charcoal", heather: "Heather grey", natural: "Natural", navy: "Navy", forest: "Forest green", lightblue: "Light blue" };
+const SIZE_RX = /^(XXS|XS|S|M|L|XL|XXL|XXXL|[2-6]XL|[2-6]X|YXS|YS|YM|YL|YXL|OS|One size|OSFA|\d{1,2}T|Youth (XS|S|M|L|XL)|Small|Medium|Large|X-Large)$/i;
+const connBase = (env, url) => env.PUBLIC_ORIGIN || new URL(url).origin;
+const connRedirect = (env, url, p) => `${connBase(env, url)}/api/connect/${p}/callback`;
+
+class ConnError extends Error { constructor(msg, reconnect) { super(msg); this.reconnect = !!reconnect; } }
+
+async function connRow(env, shopId, provider) {
+  const r = await env.DB.prepare("SELECT * FROM connections WHERE shop_id = ? AND provider = ?").bind(shopId, provider).first();
+  if (!r) return null;
+  let tokens = {}; try { tokens = JSON.parse(await unseal(env, r.tokens)); } catch (e) { tokens = {}; }
+  let settings = {}; try { settings = JSON.parse(r.settings || "{}"); } catch (e) { settings = {}; }
+  return { ...r, tokens, settings: { ...CONN_DEFAULTS[provider], ...settings } };
+}
+async function connSaveTokens(env, c, tokens) {
+  c.tokens = tokens;
+  await env.DB.prepare("UPDATE connections SET tokens = ?, status = 'ok', updated_at = ? WHERE id = ?").bind(await seal(env, JSON.stringify(tokens)), now(), c.id).run();
+}
+async function connNote(env, c, err) {
+  await env.DB.prepare("UPDATE connections SET status = ?, last_error = ?, updated_at = ? WHERE id = ?").bind(err && err.reconnect ? "reconnect" : err ? "error" : "ok", err ? String(err.message || err).slice(0, 300) : null, now(), c.id).run();
+}
+const qsBody = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)])).toString();
+
+/* ---- Shopify ---- */
+const shopifyBase = (env, domain) => env.SHOPIFY_HOST_OVERRIDE ? env.SHOPIFY_HOST_OVERRIDE.replace("{shop}", domain) : "https://" + domain;
+const okShopDomain = (d) => /^[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com$/.test(String(d || ""));
+async function shopifyToken(env, c) {
+  const t = c.tokens;
+  if (t.access && (!t.expires || t.expires - now() > 120000)) return t.access;
+  if (!t.refresh) throw new ConnError("Shopify needs you to connect again.", true);
+  const r = await fetch(shopifyBase(env, c.account) + "/admin/oauth/access_token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: qsBody({ client_id: env.SHOPIFY_CLIENT_ID, client_secret: env.SHOPIFY_CLIENT_SECRET, grant_type: "refresh_token", refresh_token: t.refresh }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) throw new ConnError("Shopify needs you to connect again.", true);
+  await connSaveTokens(env, c, { access: d.access_token, refresh: d.refresh_token || t.refresh, expires: now() + (d.expires_in || 3600) * 1000, refreshed: now() });
+  return d.access_token;
+}
+async function shopifyGql(env, c, query, variables) {
+  const tok = await shopifyToken(env, c);
+  const r = await fetch(`${shopifyBase(env, c.account)}/admin/api/${SHOPIFY_API}/graphql.json`, { method: "POST", headers: { "content-type": "application/json", "x-shopify-access-token": tok }, body: JSON.stringify({ query, variables: variables || {} }) });
+  if (r.status === 401 || r.status === 403) throw new ConnError("Shopify needs you to connect again.", true);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.errors) throw new ConnError("Shopify said: " + ((d.errors && (d.errors[0] && d.errors[0].message || d.errors)) || r.status));
+  return d.data;
+}
+async function shopifyHooks(env, c, url) {
+  const uri = connBase(env, url) + "/api/hooks/shopify";
+  for (const topic of ["ORDERS_PAID", "ORDERS_CANCELLED", "APP_UNINSTALLED"]) {
+    try { await shopifyGql(env, c, `mutation($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) { webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) { userErrors { message } } }`, { topic, sub: { uri, format: "JSON" } }); } catch (e) { console.error("shopify hook", topic, e.message); }
+  }
+}
+const money = (v) => Math.round(parseFloat(v || 0) * 100) || 0;
+/* Turns a Shopify order (webhook JSON or GraphQL node) into our import shape. */
+function shopifyOrderIn(o) {
+  const gql = !!o.legacyResourceId || (typeof o.id === "string" && o.id.startsWith("gid://"));
+  if (gql) {
+    const a = o.shippingAddress || {};
+    return { id: String(o.legacyResourceId || o.id.split("/").pop()), ref: o.name, email: o.email || "", phone: o.phone || "", name: a.name || [o.customer && o.customer.firstName, o.customer && o.customer.lastName].filter(Boolean).join(" "), note: o.note || "",
+      address: a.address1 ? { line1: a.address1, line2: a.address2 || "", city: a.city || "", state: a.provinceCode || "", zip: a.zip || "" } : null,
+      total: money(o.totalPriceSet && o.totalPriceSet.shopMoney.amount), subtotal: money(o.subtotalPriceSet && o.subtotalPriceSet.shopMoney.amount), tax: money(o.totalTaxSet && o.totalTaxSet.shopMoney.amount), shipping: money(o.totalShippingPriceSet && o.totalShippingPriceSet.shopMoney.amount), discount: money(o.totalDiscountsSet && o.totalDiscountsSet.shopMoney.amount),
+      items: ((o.lineItems && o.lineItems.nodes) || []).map((x) => ({ title: x.title, options: (x.variant && x.variant.selectedOptions || []).map((s) => s.value), qty: x.quantity, unit: money(x.originalUnitPriceSet && x.originalUnitPriceSet.shopMoney.amount), ext: x.product ? String(x.product.id).split("/").pop() : null, sku: x.sku || "" })) };
+  }
+  const a = o.shipping_address || {}, cu = o.customer || {};
+  return { id: String(o.id), ref: o.name || "#" + o.order_number, email: o.email || o.contact_email || cu.email || "", phone: o.phone || cu.phone || a.phone || "", name: a.name || [cu.first_name, cu.last_name].filter(Boolean).join(" "), note: o.note || "",
+    address: a.address1 ? { line1: a.address1, line2: a.address2 || "", city: a.city || "", state: a.province_code || "", zip: a.zip || "" } : null,
+    total: money(o.total_price), subtotal: money(o.subtotal_price), tax: money(o.total_tax), discount: money(o.total_discounts),
+    shipping: money(o.total_shipping_price_set && o.total_shipping_price_set.shop_money ? o.total_shipping_price_set.shop_money.amount : (o.shipping_lines || []).reduce((n, s) => n + parseFloat(s.price || 0), 0)),
+    items: (o.line_items || []).map((x) => ({ title: x.title, options: String(x.variant_title || "").split(" / ").filter(Boolean), qty: x.quantity, unit: money(x.price), ext: x.product_id ? String(x.product_id) : null, sku: x.sku || "" })) };
+}
+const SHOPIFY_ORDER_FIELDS = `id legacyResourceId name email phone note displayFinancialStatus cancelledAt customer { firstName lastName }
+  shippingAddress { name address1 address2 city provinceCode zip }
+  totalPriceSet { shopMoney { amount } } subtotalPriceSet { shopMoney { amount } } totalTaxSet { shopMoney { amount } } totalShippingPriceSet { shopMoney { amount } } totalDiscountsSet { shopMoney { amount } }
+  lineItems(first: 100) { nodes { title quantity sku product { id } variant { selectedOptions { name value } } originalUnitPriceSet { shopMoney { amount } } } }`;
+async function shopifySync(env, c, days) {
+  const since = new Date(now() - (days || 3) * 864e5).toISOString();
+  const d = await shopifyGql(env, c, `query($q: String!) { orders(first: 50, sortKey: CREATED_AT, reverse: true, query: $q) { nodes { ${SHOPIFY_ORDER_FIELDS} } } }`, { q: `financial_status:paid created_at:>=${since}` });
+  let added = 0;
+  for (const o of (d.orders && d.orders.nodes) || []) if (!o.cancelledAt && (await importOrder(env, c, "shopify", shopifyOrderIn(o)))) added++;
+  return added;
+}
+async function shopifyFulfill(env, c, o) {
+  const d = await shopifyGql(env, c, `query($id: ID!) { order(id: $id) { fulfillmentOrders(first: 20) { nodes { id status } } } }`, { id: "gid://shopify/Order/" + o.source_id });
+  const fos = ((d.order && d.order.fulfillmentOrders.nodes) || []).filter((f) => ["OPEN", "IN_PROGRESS", "SCHEDULED"].includes(f.status));
+  if (!fos.length) return;
+  const company = { usps: "USPS", ups: "UPS", fedex: "FedEx", dhl: "DHL Express" }[o.carrier] || undefined;
+  const r = await shopifyGql(env, c, `mutation($f: FulfillmentInput!) { fulfillmentCreate(fulfillment: $f) { fulfillment { id } userErrors { message } } }`,
+    { f: { lineItemsByFulfillmentOrder: fos.map((f) => ({ fulfillmentOrderId: f.id })), notifyCustomer: true, ...(o.tracking_number ? { trackingInfo: { number: o.tracking_number, ...(company ? { company } : {}) } } : {}) } });
+  const ue = r.fulfillmentCreate && r.fulfillmentCreate.userErrors; if (ue && ue.length) throw new ConnError("Shopify said: " + ue[0].message);
+}
+async function shopifyPublish(env, c, p, images) {
+  const opts = productOptions(p);
+  const variants = [];
+  opts.colors.forEach((col) => opts.sizes.forEach((sz) => variants.push({ optionValues: [{ optionName: "Color", name: col }, { optionName: "Size", name: sz }], price: (p.price_cents / 100).toFixed(2), inventoryPolicy: "CONTINUE" })));
+  const input = { title: p.name, descriptionHtml: String(p.description || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])).replace(/\n/g, "<br>"), status: c.settings.live ? "ACTIVE" : "DRAFT", productType: opts.type,
+    productOptions: [{ name: "Color", values: opts.colors.map((n) => ({ name: n })) }, { name: "Size", values: opts.sizes.map((n) => ({ name: n })) }], variants: variants.slice(0, 100),
+    files: images.slice(0, 10).map((u, i) => ({ originalSource: u, contentType: "IMAGE", alt: `${p.name} in ${opts.colors[i] || opts.colors[0]}` })) };
+  const prev = await env.DB.prepare("SELECT external_id FROM listings WHERE product_id = ? AND provider = 'shopify'").bind(p.id).first();
+  if (prev) input.id = "gid://shopify/Product/" + prev.external_id;
+  const d = await shopifyGql(env, c, `mutation($input: ProductSetInput!) { productSet(synchronous: true, input: $input) { product { id handle onlineStoreUrl } userErrors { field message } } }`, { input });
+  const ps = d.productSet || {}; if (ps.userErrors && ps.userErrors.length) throw new ConnError("Shopify said: " + ps.userErrors[0].message);
+  const id = String(ps.product.id).split("/").pop();
+  return { id, url: `https://admin.shopify.com/store/${c.account.replace(".myshopify.com", "")}/products/${id}` };
+}
+
+/* ---- Etsy ---- */
+const etsyApi = (env) => env.ETSY_API_BASE || "https://api.etsy.com/v3";
+async function etsyToken(env, c) {
+  const t = c.tokens;
+  if (t.access && t.expires - now() > 120000) return t.access;
+  const r = await fetch(etsyApi(env) + "/public/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: qsBody({ grant_type: "refresh_token", client_id: env.ETSY_KEYSTRING, refresh_token: t.refresh }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) throw new ConnError("Etsy needs you to connect again.", true);
+  await connSaveTokens(env, c, { ...t, access: d.access_token, refresh: d.refresh_token || t.refresh, expires: now() + (d.expires_in || 3600) * 1000, refreshed: now() });
+  return d.access_token;
+}
+async function etsyFetch(env, c, method, path, body, raw) {
+  const tok = await etsyToken(env, c);
+  const h = { "x-api-key": `${env.ETSY_KEYSTRING}:${env.ETSY_SHARED_SECRET}`, authorization: "Bearer " + tok, accept: "application/json" };
+  let b; if (raw) b = raw; else if (body && method === "PUT") { h["content-type"] = "application/json"; b = JSON.stringify(body); } else if (body) { h["content-type"] = "application/x-www-form-urlencoded"; b = qsBody(body); }
+  const r = await fetch(etsyApi(env) + "/application" + path, { method, headers: h, body: b });
+  if (r.status === 401) throw new ConnError("Etsy needs you to connect again.", true);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ConnError("Etsy said: " + (d.error || d.error_msg || r.status));
+  return d;
+}
+function etsyOrderIn(x) {
+  const m = (v) => v && v.divisor ? Math.round(v.amount * 100 / v.divisor) : 0;
+  return { id: String(x.receipt_id), ref: "#" + x.receipt_id, email: x.buyer_email || "", phone: "", name: x.name || "", note: x.message_from_buyer || "",
+    address: x.first_line ? { line1: x.first_line, line2: x.second_line || "", city: x.city || "", state: x.state || "", zip: x.zip || "" } : null,
+    total: m(x.grandtotal), subtotal: m(x.subtotal), tax: m(x.total_tax_cost), shipping: m(x.total_shipping_cost), discount: m(x.discount_amt),
+    items: (x.transactions || []).map((t) => ({ title: t.title, options: (t.variations || []).map((v) => v.formatted_value), qty: t.quantity, unit: m(t.price), ext: t.listing_id ? String(t.listing_id) : null, sku: t.sku || "" })) };
+}
+async function etsySync(env, c, days) {
+  const since = Math.floor((now() - (days || 3) * 864e5) / 1000);
+  const d = await etsyFetch(env, c, "GET", `/shops/${c.account}/receipts?was_paid=true&was_canceled=false&min_created=${since}&limit=100`);
+  let added = 0;
+  for (const x of d.results || []) if (await importOrder(env, c, "etsy", etsyOrderIn(x))) added++;
+  return added;
+}
+async function etsyFulfill(env, c, o) {
+  if (!o.tracking_number) throw new ConnError("Add a tracking number so Etsy can mark the order shipped.");
+  const carrier = { usps: "usps", ups: "ups", fedex: "fedex", dhl: "dhl" }[o.carrier] || "other";
+  await etsyFetch(env, c, "POST", `/shops/${c.account}/receipts/${o.source_id}/tracking`, { tracking_code: o.tracking_number, carrier_name: carrier, send_bcc: true });
+}
+function findTaxonomy(nodes, want) {
+  const q = [...(nodes || [])];
+  while (q.length) { const n = q.shift(); if (want.some((w) => String(n.name).toLowerCase() === w)) return n.id; q.push(...(n.children || [])); }
+  return null;
+}
+async function etsyPublish(env, c, p, images) {
+  const opts = productOptions(p), st = c.settings;
+  if (!st.taxonomy) {
+    const tx = await fetch(etsyApi(env) + "/application/seller-taxonomy/nodes", { headers: { "x-api-key": `${env.ETSY_KEYSTRING}:${env.ETSY_SHARED_SECRET}` } }).then((r) => r.json()).catch(() => ({}));
+    st.taxonomy = { tee: findTaxonomy(tx.results, ["t-shirts"]), hood: findTaxonomy(tx.results, ["hoodies & sweatshirts", "hoodies"]), other: findTaxonomy(tx.results, ["clothing"]) };
+  }
+  const taxonomy_id = (/hood|zip|softshell|sweat/i.test(p.blank) ? st.taxonomy.hood : /tee|sleeve|polo|oxford/i.test(p.blank) ? st.taxonomy.tee : null) || st.taxonomy.other || st.taxonomy.tee;
+  if (!taxonomy_id) throw new ConnError("Etsy didn’t send its list of categories. Try again in a minute.");
+  if (!st.shipping_profile) {
+    const sp = await etsyFetch(env, c, "GET", `/shops/${c.account}/shipping-profiles`);
+    if (!sp.results || !sp.results.length) throw new ConnError("Create a shipping profile in Etsy first (Shop Manager, then Settings, then Delivery). Then try again.");
+    st.shipping_profile = sp.results[0].shipping_profile_id;
+  }
+  if (!st.readiness) {
+    const rs = await etsyFetch(env, c, "GET", `/shops/${c.account}/readiness-state-definitions`).catch(() => ({ results: [] }));
+    const mto = (rs.results || []).find((x) => x.readiness_state === "made_to_order") || (rs.results || [])[0];
+    st.readiness = mto ? mto.readiness_state_id : (await etsyFetch(env, c, "POST", `/shops/${c.account}/readiness-state-definitions`, { readiness_state: "made_to_order", min_processing_time: 3, max_processing_time: 7, processing_time_unit: "days" })).readiness_state_id;
+  }
+  await env.DB.prepare("UPDATE connections SET settings = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(st), now(), c.id).run();
+  const prev = await env.DB.prepare("SELECT external_id FROM listings WHERE product_id = ? AND provider = 'etsy'").bind(p.id).first();
+  let id = prev && prev.external_id;
+  if (!id) {
+    const l = await etsyFetch(env, c, "POST", `/shops/${c.account}/listings`, { quantity: 999, title: p.name.slice(0, 140), description: p.description || p.name, price: (p.price_cents / 100).toFixed(2), who_made: "i_did", when_made: "made_to_order", taxonomy_id, type: "physical", shipping_profile_id: st.shipping_profile, readiness_state_id: st.readiness, is_supply: false });
+    id = String(l.listing_id);
+    for (const [i, u] of images.slice(0, 10).entries()) {
+      try { const img = await fetch(u); if (!img.ok) continue; const fd = new FormData(); fd.append("image", new File([await img.arrayBuffer()], `photo${i + 1}.webp`, { type: img.headers.get("content-type") || "image/webp" })); fd.append("rank", String(i + 1)); await etsyFetch(env, c, "POST", `/shops/${c.account}/listings/${id}/images`, null, fd); } catch (e) { console.error("etsy image", e.message); }
+    }
+  }
+  const products = [];
+  opts.colors.forEach((col) => opts.sizes.forEach((sz) => products.push({ sku: "", property_values: [{ property_id: 513, property_name: "Color", value_ids: [], values: [col] }, { property_id: 514, property_name: "Size", value_ids: [], values: [sz] }], offerings: [{ price: p.price_cents / 100, quantity: 999, is_enabled: true, readiness_state_id: st.readiness }] })));
+  try { await etsyFetch(env, c, "PUT", `/listings/${id}/inventory`, { products: products.slice(0, 70), price_on_property: [], quantity_on_property: [], sku_on_property: [], readiness_state_on_property: [] }); } catch (e) { console.error("etsy inventory", e.message); }
+  return { id, url: `https://www.etsy.com/your/shops/me/listing-editor/edit/${id}` };
+}
+
+/* ---- QuickBooks ---- */
+const qboApi = (env) => env.QBO_API_BASE || (env.QBO_ENV === "sandbox" ? "https://sandbox-quickbooks.api.intuit.com" : "https://quickbooks.api.intuit.com");
+const qboTokenUrl = (env) => env.QBO_TOKEN_URL || "https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer";
+const qboBasic = (env) => "Basic " + btoa(env.QBO_CLIENT_ID + ":" + env.QBO_CLIENT_SECRET);
+async function qboToken(env, c, force) {
+  const t = c.tokens;
+  if (!force && t.access && t.expires - now() > 120000) return t.access;
+  const r = await fetch(qboTokenUrl(env), { method: "POST", headers: { authorization: qboBasic(env), "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: qsBody({ grant_type: "refresh_token", refresh_token: t.refresh }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) throw new ConnError("QuickBooks needs you to connect again.", true);
+  await connSaveTokens(env, c, { ...t, access: d.access_token, refresh: d.refresh_token || t.refresh, expires: now() + (d.expires_in || 3600) * 1000, refreshed: now() });
+  return d.access_token;
+}
+async function qbo(env, c, method, path, body) {
+  const tok = await qboToken(env, c);
+  const sep = path.includes("?") ? "&" : "?";
+  const r = await fetch(`${qboApi(env)}/v3/company/${c.account}${path}${sep}minorversion=${QBO_MINOR}`, { method, headers: { authorization: "Bearer " + tok, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  if (r.status === 401) throw new ConnError("QuickBooks needs you to connect again.", true);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.Fault) { const f = (d.Fault && d.Fault.Error && d.Fault.Error[0]) || {}; const e = new ConnError("QuickBooks said: " + (f.Detail || f.Message || r.status)); e.code = f.code; throw e; }
+  return d;
+}
+const qq = (s) => String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+async function qboQuery(env, c, sql) { const d = await qbo(env, c, "GET", "/query?query=" + encodeURIComponent(sql)); return d.QueryResponse || {}; }
+async function qboSetup(env, c) {
+  const st = c.settings;
+  if (st.items && st.items.sales) return st.items;
+  const acct = await qboQuery(env, c, "select * from Account where AccountType = 'Income' MAXRESULTS 20");
+  const accts = acct.Account || [];
+  const inc = accts.find((a) => /sales/i.test(a.Name)) || accts[0];
+  if (!inc) throw new ConnError("Add an income account in QuickBooks first, then try again.");
+  const item = async (name, desc) => {
+    const f = await qboQuery(env, c, `select * from Item where Name = '${qq(name)}'`);
+    if (f.Item && f.Item[0]) return f.Item[0].Id;
+    const d = await qbo(env, c, "POST", "/item", { Name: name, Type: "Service", Description: desc, IncomeAccountRef: { value: inc.Id } });
+    return d.Item.Id;
+  };
+  st.items = { sales: await item("Inkasaurus sales", "Custom printing sold through Inkasaurus"), ship: await item("Inkasaurus shipping", "Shipping charged on Inkasaurus orders"), tax: await item("Inkasaurus sales tax collected", "Sales tax collected at checkout. Point this item at your sales tax liability account.") };
+  await env.DB.prepare("UPDATE connections SET settings = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(st), now(), c.id).run();
+  return st.items;
+}
+async function qboCustomer(env, c, cust) {
+  if (cust.qbo_id) return cust.qbo_id;
+  const real = cust.email && !/\.invalid$/.test(cust.email);
+  const display = `${(cust.name || "Customer").slice(0, 60)}${real ? ` (${cust.email})` : ""}`.slice(0, 100);
+  let id;
+  try {
+    const d = await qbo(env, c, "POST", "/customer", { DisplayName: display, ...(real ? { PrimaryEmailAddr: { Address: cust.email } } : {}), ...(cust.phone ? { PrimaryPhone: { FreeFormNumber: cust.phone } } : {}) });
+    id = d.Customer.Id;
+  } catch (e) {
+    const f = await qboQuery(env, c, `select * from Customer where DisplayName = '${qq(display)}'`);
+    if (!f.Customer || !f.Customer[0]) throw e;
+    id = f.Customer[0].Id;
+  }
+  await env.DB.prepare("UPDATE customers SET qbo_id = ? WHERE id = ?").bind(id, cust.id).run();
+  return id;
+}
+const d2 = (cents) => Math.round(cents) / 100;
+async function qboPushOrder(env, shopId, orderId) {
+  const c = await connRow(env, shopId, "quickbooks"); if (!c) return { error: "QuickBooks isn’t connected." };
+  const o = await env.DB.prepare("SELECT o.*, c.id AS cid, c.name AS cname, c.email AS cemail, c.phone AS cphone, c.qbo_id AS cqbo FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = ? AND o.shop_id = ?").bind(orderId, shopId).first();
+  if (!o) return { error: "Order not found." };
+  if (o.qbo_id) return { ok: true, id: o.qbo_id, already: true };
+  try {
+    const items = await qboSetup(env, c);
+    const custId = await qboCustomer(env, c, { id: o.cid, name: o.cname, email: o.cemail, phone: o.cphone, qbo_id: o.cqbo });
+    const { results } = await env.DB.prepare("SELECT product_name, color, sizes, qty, unit_cents FROM order_items WHERE order_id = ?").bind(o.id).all();
+    const Line = results.map((r) => ({ DetailType: "SalesItemLineDetail", Amount: d2(r.qty * r.unit_cents), Description: `${r.product_name}, ${r.color}: ${Object.entries(JSON.parse(r.sizes || "{}")).map(([k, n]) => `${k} x${n}`).join(", ")}`.slice(0, 4000), SalesItemLineDetail: { ItemRef: { value: items.sales }, Qty: r.qty, UnitPrice: d2(r.unit_cents) } }));
+    const lineSum = results.reduce((n, r) => n + r.qty * r.unit_cents, 0);
+    const extra = (o.subtotal_cents ?? lineSum) - lineSum;
+    if (extra > 0) Line.push({ DetailType: "SalesItemLineDetail", Amount: d2(extra), Description: "Other charges", SalesItemLineDetail: { ItemRef: { value: items.sales }, Qty: 1, UnitPrice: d2(extra) } });
+    if (o.shipping_cents) Line.push({ DetailType: "SalesItemLineDetail", Amount: d2(o.shipping_cents), Description: "Shipping", SalesItemLineDetail: { ItemRef: { value: items.ship }, Qty: 1, UnitPrice: d2(o.shipping_cents) } });
+    if (o.tax_cents) Line.push({ DetailType: "SalesItemLineDetail", Amount: d2(o.tax_cents), Description: "Sales tax collected", SalesItemLineDetail: { ItemRef: { value: items.tax }, Qty: 1, UnitPrice: d2(o.tax_cents) } });
+    if (o.discount_cents || extra < 0) Line.push({ DetailType: "DiscountLineDetail", Amount: d2((o.discount_cents || 0) + Math.max(0, -extra)), Description: o.coupon_code ? "Discount " + o.coupon_code : "Discount", DiscountLineDetail: { PercentBased: false } });
+    const base = { CustomerRef: { value: custId }, TxnDate: new Date(o.paid_at || o.created_at).toISOString().slice(0, 10), DocNumber: (o.source ? o.source.slice(0, 3).toUpperCase() : "INK") + "-" + o.number, PrivateNote: `Inkasaurus order #${o.number}${o.source_ref ? ` (${PROVIDERS[o.source] ? PROVIDERS[o.source].name : o.source} ${o.source_ref})` : ""}`, Line };
+    let id;
+    if (o.payment === "paid") id = "SR" + (await qbo(env, c, "POST", "/salesreceipt", base)).SalesReceipt.Id;
+    else {
+      const inv = (await qbo(env, c, "POST", "/invoice", base)).Invoice;
+      id = "IN" + inv.Id;
+      if (o.paid_cents > 0) await qbo(env, c, "POST", "/payment", { CustomerRef: { value: custId }, TotalAmt: d2(o.paid_cents), Line: [{ Amount: d2(o.paid_cents), LinkedTxn: [{ TxnId: inv.Id, TxnType: "Invoice" }] }] });
+    }
+    await env.DB.prepare("UPDATE orders SET qbo_id = ?, qbo_at = ?, qbo_error = NULL WHERE id = ?").bind(id, now(), o.id).run();
+    await connNote(env, c, null);
+    return { ok: true, id };
+  } catch (e) {
+    await env.DB.prepare("UPDATE orders SET qbo_error = ? WHERE id = ?").bind(String(e.message).slice(0, 300), o.id).run();
+    if (e.reconnect) await connNote(env, c, e);
+    return { error: e.message };
+  }
+}
+
+/* ---- shared ---- */
+function productOptions(p) {
+  let sup = null; try { sup = p.supplier ? JSON.parse(p.supplier) : null; } catch (e) { sup = null; }
+  const cat = CATALOG[p.blank] || {};
+  let colors = []; try { colors = JSON.parse(p.colors || "[]"); } catch (e) { colors = []; }
+  const names = (sup && sup.colors ? sup.colors.map((x) => x.name) : colors.map((k) => COLOR_LABEL[k] || String(k).replace(/\b\w/g, (m) => m.toUpperCase()))).filter(Boolean).slice(0, 10);
+  const sizes = ((sup && sup.sizes) || cat.sizes || ["One size"]).slice(0, 10);
+  return { colors: names.length ? names : ["Default"], sizes, type: p.blank === "classic-tee" ? "T-Shirt" : String(p.blank || "Apparel").replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()) };
+}
+/* Adds an order from Shopify or Etsy once. Returns true when it is new. */
+async function importOrder(env, c, provider, x) {
+  if (!x || !x.id || !(x.items || []).length) return false;
+  const shopId = c.shop_id;
+  if (await env.DB.prepare("SELECT 1 FROM orders WHERE shop_id = ? AND source = ? AND source_id = ?").bind(shopId, provider, x.id).first()) return false;
+  const email = (x.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email) ? x.email : `${provider}-${x.id}@orders.inkasaurus.invalid`).toLowerCase().slice(0, 254);
+  const name = str(x.name || "", 120) || (provider === "etsy" ? "Etsy buyer" : "Shopify customer");
+  const t = now();
+  let cust = await env.DB.prepare("SELECT id FROM customers WHERE shop_id = ? AND email = ?").bind(shopId, email).first();
+  if (!cust) { cust = { id: crypto.randomUUID() }; await env.DB.prepare("INSERT INTO customers (id, shop_id, name, email, phone, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(cust.id, shopId, name, email, str(x.phone || "", 40), t).run(); }
+  const { results: maps } = await env.DB.prepare("SELECT l.external_id, p.id, p.name, p.blank, p.art_file_id, p.cost_cents FROM listings l JOIN products p ON p.id = l.product_id WHERE l.shop_id = ? AND l.provider = ?").bind(shopId, provider).all();
+  const groups = new Map();
+  for (const it of x.items) {
+    const opts = (it.options || []).map((v) => String(v).trim()).filter(Boolean);
+    const size = opts.find((v) => SIZE_RX.test(v)) || "One size", color = opts.filter((v) => v !== size).join(" / ") || "As listed";
+    const prod = maps.find((m) => m.external_id === it.ext);
+    const key = (prod ? prod.id : it.title) + "|" + color;
+    const g = groups.get(key) || { prod, title: prod ? prod.name : str(it.title, 120) || "Item", color: str(color, 60), sizes: {}, qty: 0, cents: 0 };
+    const q = Math.max(1, Math.min(10000, parseInt(it.qty, 10) || 1));
+    g.sizes[size] = (g.sizes[size] || 0) + q; g.qty += q; g.cents += q * (it.unit || 0);
+    groups.set(key, g);
+  }
+  const items = [...groups.values()];
+  const subtotal = items.reduce((n, g) => n + g.cents, 0);
+  const total = x.total || subtotal + (x.shipping || 0) + (x.tax || 0) - (x.discount || 0);
+  const label = PROVIDERS[provider].name;
+  const orderId = crypto.randomUUID(), track = b64url(crypto.getRandomValues(new Uint8Array(18)));
+  for (let i = 0; i < 3; i++) {
+    const last = await env.DB.prepare("SELECT COALESCE(MAX(number), 1000) AS n FROM orders WHERE shop_id = ?").bind(shopId).first();
+    const number = last.n + 1;
+    try {
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO orders (id, shop_id, number, customer_id, status, total_cents, notes, created_at, updated_at, subtotal_cents, discount_cents, shipping_cents, tax_cents, ship_method, ship_address, track_token, payment, paid_cents, paid_at, source, source_id, source_ref)
+          VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?)`).bind(orderId, shopId, number, cust.id, total, str(`${label} order ${x.ref || ""}${x.note ? "\n" + x.note : ""}`, 2000), t, t, subtotal, x.discount || 0, x.shipping || 0, x.tax || 0, x.address ? "ship" : "other", x.address ? JSON.stringify(x.address) : null, track, total, t, provider, x.id, str(x.ref || "", 40)),
+        ...items.map((g) => env.DB.prepare("INSERT INTO order_items (id, order_id, product_id, product_name, blank, color, sizes, qty, unit_cents, art_file_id, cost_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .bind(crypto.randomUUID(), orderId, g.prod ? g.prod.id : null, g.title, g.prod ? g.prod.blank : "classic-tee", g.color, JSON.stringify(g.sizes), g.qty, Math.round(g.cents / g.qty), g.prod ? g.prod.art_file_id : null, g.prod ? g.prod.cost_cents || 0 : 0))
+      ]);
+      break;
+    } catch (e) {
+      if (await env.DB.prepare("SELECT 1 FROM orders WHERE shop_id = ? AND source = ? AND source_id = ?").bind(shopId, provider, x.id).first()) return false;
+      if (i === 2) throw e;
+    }
+  }
+  const q = await connRow(env, shopId, "quickbooks");
+  if (q && q.settings.imports) await qboPushOrder(env, shopId, orderId);
+  return true;
+}
+/* After an imported order is marked shipped here, tell Shopify or Etsy (they email the customer). */
+async function fulfillOutside(env, shopId, orderId) {
+  const o = await env.DB.prepare("SELECT id, source, source_id, tracking_number, carrier, ext_fulfilled FROM orders WHERE id = ? AND shop_id = ?").bind(orderId, shopId).first();
+  if (!o || !o.source || o.ext_fulfilled) return;
+  const c = await connRow(env, shopId, o.source); if (!c || !c.settings.fulfill) return;
+  try {
+    if (o.source === "shopify") await shopifyFulfill(env, c, o); else if (o.source === "etsy") await etsyFulfill(env, c, o);
+    await env.DB.prepare("UPDATE orders SET ext_fulfilled = 1, ext_error = NULL WHERE id = ?").bind(o.id).run();
+  } catch (e) {
+    await env.DB.prepare("UPDATE orders SET ext_error = ? WHERE id = ?").bind(String(e.message).slice(0, 300), o.id).run();
+    if (e.reconnect) await connNote(env, c, e);
+  }
+}
+/* Hourly: keep tokens fresh, pick up any Etsy orders and any Shopify orders a webhook missed. */
+async function runConnections(env) {
+  if (!env.APP_KEY) return { synced: 0 };
+  const { results } = await env.DB.prepare("SELECT shop_id, provider FROM connections WHERE status != 'reconnect' LIMIT 500").all();
+  let synced = 0;
+  for (const r of results) {
+    const c = await connRow(env, r.shop_id, r.provider); if (!c || !PROVIDERS[r.provider].ready(env)) continue;
+    try {
+      if (r.provider === "etsy" && c.settings.import) synced += await etsySync(env, c, 2);
+      else if (r.provider === "shopify" && c.settings.import) synced += await shopifySync(env, c, 2);
+      else if (r.provider === "quickbooks" && now() - (c.tokens.refreshed || 0) > 20 * 864e5) await qboToken(env, c, true);
+      if (r.provider !== "quickbooks" && now() - (c.tokens.refreshed || 0) > 20 * 864e5) { c.tokens.expires = 0; r.provider === "etsy" ? await etsyToken(env, c) : await shopifyToken(env, c); }
+      await env.DB.prepare("UPDATE connections SET last_sync_at = ?, status = 'ok', last_error = NULL WHERE id = ?").bind(now(), c.id).run();
+    } catch (e) { console.error("conn sync", r.provider, e.message); await connNote(env, c, e); }
+  }
+  return { synced };
+}
+async function shopifyHmacOk(env, body, header) {
+  if (!header || !env.SHOPIFY_CLIENT_SECRET) return false;
+  const k = await crypto.subtle.importKey("raw", enc.encode(env.SHOPIFY_CLIENT_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return safeEqual(b64(new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(body)))), header);
+}
+async function shopifyQueryOk(env, params) {
+  const hmac = params.get("hmac"); if (!hmac) return false;
+  const msg = [...params.entries()].filter(([k]) => k !== "hmac" && k !== "signature").sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join("&");
+  const k = await crypto.subtle.importKey("raw", enc.encode(env.SHOPIFY_CLIENT_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return safeEqual(hex(await crypto.subtle.sign("HMAC", k, enc.encode(msg))), hmac);
+}
+async function pkce() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(verifier))));
+  return { verifier, challenge };
+}
+
 /* ---------- store layouts (drag-and-drop builder) ---------- */
-const BLOCK_TYPES = ["announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer", "video", "gallery", "social", "newsletter", "sizechart", "logos", "map", "features", "button", "marquee"];
+const BLOCK_TYPES = ["code", "announcement", "hero", "products", "featured", "imagetext", "text", "bulk", "countdown", "steps", "faq", "testimonials", "contact", "spacer", "video", "gallery", "social", "newsletter", "sizechart", "logos", "map", "features", "button", "marquee"];
 function cleanValue(v, depth) {
   if (typeof v === "string") return v.slice(0, 2000);
   if (typeof v === "number") return Number.isFinite(v) ? Math.max(-1e9, Math.min(1e9, v)) : 0;
   if (typeof v === "boolean") return v;
   if (Array.isArray(v) && depth < 3) return v.slice(0, 20).map((x) => cleanValue(x, depth + 1)).filter((x) => x !== null);
-  if (v && typeof v === "object" && depth < 3) { const o = {}; for (const k of Object.keys(v).slice(0, 30)) if (/^[a-z_]{1,24}$/i.test(k)) o[k] = cleanValue(v[k], depth + 1); return o; }
+  if (v && typeof v === "object" && depth < 3) { const o = {}; for (const k of Object.keys(v).slice(0, 30)) if (/^[a-z_]{1,24}$/i.test(k)) o[k] = depth === 0 && ["html", "css", "js"].includes(k) && typeof v[k] === "string" ? v[k].slice(0, 20000) : cleanValue(v[k], depth + 1); return o; }
   return null;
 }
 function cleanLayout(b) {
@@ -791,7 +1186,7 @@ async function api(req, env, path, ctx) {
 
   if (method !== "GET") {
     const origin = req.headers.get("origin");
-    if (origin && new URL(origin).host !== new URL(req.url).host) return fail("Request blocked.", 403);
+    if (origin && (origin === "null" || (() => { try { return new URL(origin).host !== new URL(req.url).host; } catch (e) { return true; } })())) return fail("Request blocked.", 403);
   }
   const ip = req.headers.get("cf-connecting-ip") || "local";
 
@@ -1461,6 +1856,158 @@ async function api(req, env, path, ctx) {
   }
 
   /* ---------- shop owner: suppliers and payments ---------- */
+
+  /* ---------- connections: OAuth return, Shopify webhooks ---------- */
+  if ((m = path.match(/^\/api\/connect\/(shopify|etsy|quickbooks)\/(callback|install)$/)) && method === "GET") {
+    const prov = m[1], qs = new URL(req.url).searchParams, back = (ok, msg) => Response.redirect(`${connBase(env, req.url)}/dashboard?v=apps&${ok ? "connected=" + prov : "conn_error=" + encodeURIComponent(msg)}`, 302);
+    if (!PROVIDERS[prov].ready(env)) return back(false, `${PROVIDERS[prov].name} isn’t set up for Inkasaurus yet.`);
+    if (m[2] === "install") {
+      if (prov !== "shopify" || !okShopDomain(qs.get("shop")) || !(await shopifyQueryOk(env, qs))) return back(false, "That link from Shopify didn’t check out.");
+      return Response.redirect(`${connBase(env, req.url)}/dashboard?v=apps&shopify_shop=${encodeURIComponent(qs.get("shop"))}`, 302);
+    }
+    if (qs.get("error")) return back(false, `${PROVIDERS[prov].name} didn’t connect: ${str(qs.get("error_description") || qs.get("error"), 120)}`);
+    const state = str(qs.get("state"), 100), code = str(qs.get("code"), 2000);
+    const st = state && await env.DB.prepare("SELECT * FROM conn_states WHERE state = ? AND provider = ?").bind(state, prov).first();
+    if (st) await env.DB.prepare("DELETE FROM conn_states WHERE state = ?").bind(state).run();
+    if (!st || st.created_at < now() - 15 * 60000 || !code) return back(false, "That connection link expired. Try again.");
+    try {
+      let account, label, tokens;
+      if (prov === "shopify") {
+        const domain = qs.get("shop");
+        if (domain !== st.extra || !(await shopifyQueryOk(env, qs))) return back(false, "That reply from Shopify didn’t check out. Try again.");
+        const r = await fetch(shopifyBase(env, domain) + "/admin/oauth/access_token", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ client_id: env.SHOPIFY_CLIENT_ID, client_secret: env.SHOPIFY_CLIENT_SECRET, code, expiring: 1 }) });
+        const d = await r.json().catch(() => ({})); if (!r.ok || !d.access_token) throw new Error("Shopify didn’t give access.");
+        account = domain; label = domain; tokens = { access: d.access_token, refresh: d.refresh_token || null, expires: d.expires_in ? now() + d.expires_in * 1000 : 0, refreshed: now() };
+      } else if (prov === "etsy") {
+        const r = await fetch(etsyApi(env) + "/public/oauth/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: qsBody({ grant_type: "authorization_code", client_id: env.ETSY_KEYSTRING, redirect_uri: connRedirect(env, req.url, "etsy"), code, code_verifier: st.verifier }) });
+        const d = await r.json().catch(() => ({})); if (!r.ok || !d.access_token) throw new Error("Etsy didn’t give access.");
+        tokens = { access: d.access_token, refresh: d.refresh_token, expires: now() + (d.expires_in || 3600) * 1000, refreshed: now() };
+        const uid = String(d.access_token).split(".")[0];
+        const sh = await fetch(`${etsyApi(env)}/application/users/${uid}/shops`, { headers: { "x-api-key": `${env.ETSY_KEYSTRING}:${env.ETSY_SHARED_SECRET}`, authorization: "Bearer " + d.access_token } }).then((x) => x.json()).catch(() => ({}));
+        const one = sh.shop_id ? sh : (sh.results || [])[0];
+        if (!one || !one.shop_id) throw new Error("That Etsy account doesn’t have a shop yet.");
+        account = String(one.shop_id); label = one.shop_name || "Etsy shop";
+      } else {
+        const realm = str(qs.get("realmId"), 40); if (!/^\d{1,30}$/.test(realm)) throw new Error("QuickBooks didn’t say which company.");
+        const r = await fetch(qboTokenUrl(env), { method: "POST", headers: { authorization: qboBasic(env), "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: qsBody({ grant_type: "authorization_code", code, redirect_uri: connRedirect(env, req.url, "quickbooks") }) });
+        const d = await r.json().catch(() => ({})); if (!r.ok || !d.access_token) throw new Error("QuickBooks didn’t give access.");
+        account = realm; tokens = { access: d.access_token, refresh: d.refresh_token, expires: now() + (d.expires_in || 3600) * 1000, refreshed: now() };
+        label = "QuickBooks company";
+      }
+      const taken = await env.DB.prepare("SELECT shop_id FROM connections WHERE provider = ? AND account = ? AND shop_id != ?").bind(prov, account, st.shop_id).first();
+      if (taken) return back(false, `That ${PROVIDERS[prov].name} account is already connected to another Inkasaurus store.`);
+      const sealed = await seal(env, JSON.stringify(tokens)), t = now();
+      await env.DB.prepare(`INSERT INTO connections (id, shop_id, provider, account, label, tokens, settings, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '{}', 'ok', ?, ?)
+        ON CONFLICT (shop_id, provider) DO UPDATE SET account = excluded.account, label = excluded.label, tokens = excluded.tokens, status = 'ok', last_error = NULL, updated_at = excluded.updated_at`).bind(crypto.randomUUID(), st.shop_id, prov, account, label, sealed, t, t).run();
+      const c = await connRow(env, st.shop_id, prov);
+      if (prov === "shopify") later((async () => { try { const d = await shopifyGql(env, c, "{ shop { name } }"); await env.DB.prepare("UPDATE connections SET label = ? WHERE id = ?").bind(str(d.shop.name, 120) || account, c.id).run(); } catch (e) {} await shopifyHooks(env, c, req.url); try { await shopifySync(env, c, 14); } catch (e) { await connNote(env, c, e); } })());
+      if (prov === "etsy") later(etsySync(env, c, 14).catch((e) => connNote(env, c, e)));
+      if (prov === "quickbooks") later((async () => { try { const d = await qbo(env, c, "GET", `/companyinfo/${account}`); await env.DB.prepare("UPDATE connections SET label = ? WHERE id = ?").bind(str(d.CompanyInfo.CompanyName, 120) || label, c.id).run(); await qboSetup(env, c); } catch (e) { await connNote(env, c, e); } })());
+      return back(true);
+    } catch (e) { console.error("connect", prov, e.message); return back(false, e.message || "Something went wrong. Try again."); }
+  }
+  if (path === "/api/hooks/shopify" && method === "POST") {
+    const body = await req.text();
+    if (!(await shopifyHmacOk(env, body, req.headers.get("x-shopify-hmac-sha256")))) return new Response("bad signature", { status: 401 });
+    const topic = req.headers.get("x-shopify-topic") || "", domain = req.headers.get("x-shopify-shop-domain") || "";
+    let d = {}; try { d = JSON.parse(body); } catch (e) {}
+    const row = okShopDomain(domain) ? await env.DB.prepare("SELECT shop_id FROM connections WHERE provider = 'shopify' AND account = ?").bind(domain).first() : null;
+    if (topic === "customers/data_request") return json({ ok: true });
+    if (!row) return json({ ok: true });
+    if (topic === "app/uninstalled" || topic === "shop/redact") { await env.DB.prepare("DELETE FROM connections WHERE shop_id = ? AND provider = 'shopify'").bind(row.shop_id).run(); return json({ ok: true }); }
+    if (topic === "customers/redact") {
+      const ids = (d.orders_to_redact || []).map(String);
+      for (const id of ids.slice(0, 200)) {
+        const o = await env.DB.prepare("SELECT customer_id FROM orders WHERE shop_id = ? AND source = 'shopify' AND source_id = ?").bind(row.shop_id, id).first();
+        if (o) await env.DB.batch([env.DB.prepare("UPDATE orders SET ship_address = NULL, notes = 'Shopify order (customer details removed at the customer’s request)' WHERE shop_id = ? AND source = 'shopify' AND source_id = ?").bind(row.shop_id, id), env.DB.prepare("UPDATE customers SET name = 'Removed', phone = '', email = 'removed-' || id || '@orders.inkasaurus.invalid' WHERE id = ?").bind(o.customer_id)]);
+      }
+      return json({ ok: true });
+    }
+    const c = await connRow(env, row.shop_id, "shopify");
+    if (topic === "orders/paid" && c.settings.import) later(importOrder(env, c, "shopify", shopifyOrderIn(d)).catch((e) => console.error("shopify import", e.message)));
+    if (topic === "orders/cancelled") later(env.DB.prepare("UPDATE orders SET status = 'canceled', updated_at = ? WHERE shop_id = ? AND source = 'shopify' AND source_id = ? AND status NOT IN ('shipped', 'canceled')").bind(now(), row.shop_id, String(d.id)).run());
+    return json({ ok: true });
+  }
+
+  /* ---------- connections: the shop's own settings ---------- */
+  if (path.startsWith("/api/connections") || /^\/api\/products\/[a-f0-9-]{36}\/publish$/.test(path) || /^\/api\/orders\/[a-f0-9-]{36}\/quickbooks$/.test(path)) {
+    const u = await currentUser(env, req);
+    if (!u) return fail("Please log in again.", 401);
+    const sfC = await shopForUser(env, u), shop = sfC.shop;
+    if (!shop) return fail("Set up your store first.", 404);
+    const owner = sfC.role === "owner";
+    const planOk = (p) => PROVIDERS[p].plan === "starter" || growthOn(shop);
+    if (path === "/api/connections" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT provider, account, label, settings, status, last_error, last_sync_at, created_at FROM connections WHERE shop_id = ?").bind(shop.id).all();
+      const sup = await env.DB.prepare("SELECT supplier, account FROM supplier_accounts WHERE shop_id = ?").bind(shop.id).all().catch(() => ({ results: [] }));
+      const { results: ls } = await env.DB.prepare("SELECT product_id, provider, url FROM listings WHERE shop_id = ?").bind(shop.id).all();
+      return json({ connections: Object.fromEntries(Object.keys(PROVIDERS).map((k) => { const r = results.find((x) => x.provider === k); return [k, { name: PROVIDERS[k].name, ready: PROVIDERS[k].ready(env), plan_ok: planOk(k), connected: !!r, ...(r ? { account: r.account, label: r.label, status: r.status, error: r.last_error, last_sync_at: r.last_sync_at, connected_at: r.created_at, settings: { ...CONN_DEFAULTS[k], ...JSON.parse(r.settings || "{}"), items: undefined, taxonomy: undefined, shipping_profile: undefined, readiness: undefined } } : {}) }]; })),
+        stripe: { connected: !!shop.stripe_account, on: !!shop.payments_on }, suppliers: (sup.results || []).map((x) => x.supplier), listings: ls, owner });
+    }
+    if (!owner) return ownerOnly();
+    let mm;
+    if ((mm = path.match(/^\/api\/connections\/(shopify|etsy|quickbooks)\/start$/)) && method === "POST") {
+      const prov = mm[1];
+      if (!PROVIDERS[prov].ready(env)) return fail(`${PROVIDERS[prov].name} isn’t set up for Inkasaurus yet. Check back soon.`, 503);
+      if (!planOk(prov)) return fail(`${PROVIDERS[prov].name} comes with the Growth and Pro plans. Upgrade under Billing.`, 402);
+      if (await limited(env, "connstart:" + shop.id, 20, 60)) return fail("Too many tries. Wait a few minutes.", 429);
+      const b = (await readJson(req)) || {}, state = b64url(crypto.getRandomValues(new Uint8Array(24)));
+      let extra = null, verifier = null, url;
+      if (prov === "shopify") {
+        let d = str(b.shop, 120).toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+        if (d && !d.includes(".")) d += ".myshopify.com";
+        if (!okShopDomain(d)) return fail("Enter your Shopify store address, like yourstore.myshopify.com. You’ll find it in Shopify under Settings, then Domains.");
+        extra = d;
+        url = `${env.SHOPIFY_AUTH_OVERRIDE ? env.SHOPIFY_AUTH_OVERRIDE.replace("{shop}", d) : "https://" + d}/admin/oauth/authorize?` + qsBody({ client_id: env.SHOPIFY_CLIENT_ID, scope: SHOPIFY_SCOPES, redirect_uri: connRedirect(env, req.url, "shopify"), state });
+      } else if (prov === "etsy") {
+        const pk = await pkce(); verifier = pk.verifier;
+        url = (env.ETSY_AUTH_URL || "https://www.etsy.com/oauth/connect") + "?" + qsBody({ response_type: "code", client_id: env.ETSY_KEYSTRING, redirect_uri: connRedirect(env, req.url, "etsy"), scope: ETSY_SCOPES, state, code_challenge: pk.challenge, code_challenge_method: "S256" });
+      } else url = (env.QBO_AUTH_URL || "https://appcenter.intuit.com/connect/oauth2") + "?" + qsBody({ client_id: env.QBO_CLIENT_ID, response_type: "code", scope: "com.intuit.quickbooks.accounting", redirect_uri: connRedirect(env, req.url, "quickbooks"), state });
+      await env.DB.batch([env.DB.prepare("DELETE FROM conn_states WHERE created_at < ?").bind(now() - 3600000), env.DB.prepare("INSERT INTO conn_states (state, shop_id, provider, verifier, extra, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(state, shop.id, prov, verifier, extra, now())]);
+      return json({ url });
+    }
+    if ((mm = path.match(/^\/api\/connections\/(shopify|etsy|quickbooks)$/))) {
+      const c = await connRow(env, shop.id, mm[1]); if (!c) return fail("Not connected.", 404);
+      if (method === "DELETE") {
+        if (mm[1] === "quickbooks" && c.tokens.refresh) later(fetch(env.QBO_REVOKE_URL || "https://developer.api.intuit.com/v2/oauth2/tokens/revoke", { method: "POST", headers: { authorization: qboBasic(env), "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ token: c.tokens.refresh }) }).catch(() => {}));
+        await env.DB.prepare("DELETE FROM connections WHERE id = ?").bind(c.id).run();
+        return json({ ok: true });
+      }
+      if (method === "PATCH") {
+        const b = (await readJson(req)) || {}, st = c.settings;
+        for (const k of Object.keys(CONN_DEFAULTS[mm[1]])) if (typeof b[k] === "boolean") st[k] = b[k];
+        await env.DB.prepare("UPDATE connections SET settings = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(st), now(), c.id).run();
+        return json({ ok: true });
+      }
+    }
+    if ((mm = path.match(/^\/api\/connections\/(shopify|etsy)\/sync$/)) && method === "POST") {
+      if (await limited(env, "connsync:" + shop.id, 12, 60)) return fail("You just checked. Try again in a few minutes.", 429);
+      const c = await connRow(env, shop.id, mm[1]); if (!c) return fail("Not connected.", 404);
+      try { const n = mm[1] === "shopify" ? await shopifySync(env, c, 30) : await etsySync(env, c, 30); await env.DB.prepare("UPDATE connections SET last_sync_at = ?, status = 'ok', last_error = NULL WHERE id = ?").bind(now(), c.id).run(); return json({ added: n }); }
+      catch (e) { await connNote(env, c, e); return fail(e.message, 502); }
+    }
+    if ((mm = path.match(/^\/api\/products\/([a-f0-9-]{36})\/publish$/)) && method === "POST") {
+      const b = (await readJson(req)) || {}, prov = b.to;
+      if (!["shopify", "etsy"].includes(prov)) return fail("Choose Shopify or Etsy.");
+      const c = await connRow(env, shop.id, prov); if (!c) return fail(`Connect ${PROVIDERS[prov].name} first.`, 404);
+      const p = await env.DB.prepare("SELECT * FROM products WHERE id = ? AND shop_id = ?").bind(mm[1], shop.id).first(); if (!p) return fail("Product not found.", 404);
+      if (await limited(env, "publish:" + shop.id, 60, 60)) return fail("Too many at once. Try again in a few minutes.", 429);
+      const origin = connBase(env, req.url);
+      const images = (Array.isArray(b.images) ? b.images : []).map((x) => String(x)).filter((x) => /^\/api\/files\/[a-f0-9-]{36}$/.test(x) || SS_IMG.test(x)).slice(0, 10).map((x) => x.startsWith("/") ? origin + x : x);
+      try {
+        const r = prov === "shopify" ? await shopifyPublish(env, c, p, images) : await etsyPublish(env, c, p, images);
+        await env.DB.prepare(`INSERT INTO listings (product_id, provider, shop_id, external_id, url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (product_id, provider) DO UPDATE SET external_id = excluded.external_id, url = excluded.url, updated_at = excluded.updated_at`).bind(p.id, prov, shop.id, r.id, r.url, now(), now()).run();
+        return json({ ok: true, url: r.url, draft: prov === "etsy" || !c.settings.live });
+      } catch (e) { if (e.reconnect) await connNote(env, c, e); return fail(e.message, 502); }
+    }
+    if ((mm = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/quickbooks$/)) && method === "POST") {
+      const r = await qboPushOrder(env, shop.id, mm[1]);
+      return r.error ? fail(r.error, 502) : json(r);
+    }
+    return fail("Not found.", 404);
+  }
+
   if (path.startsWith("/api/suppliers") || path.startsWith("/api/payments")) {
     const u = await currentUser(env, req);
     if (!u) return fail("Please log in again.", 401);
@@ -2262,7 +2809,7 @@ ${shop.name}` }));
     }
     if (path === "/api/orders" && method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT o.id, o.number, o.status, o.payment, o.total_cents, o.created_at, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty, (SELECT name FROM team_stores WHERE id = o.team_store_id) AS team FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
+        "SELECT o.id, o.number, o.status, o.payment, o.total_cents, o.created_at, o.source, o.source_ref, c.name AS customer, c.email, (SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = o.id) AS qty, (SELECT name FROM team_stores WHERE id = o.team_store_id) AS team FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.shop_id = ? ORDER BY o.created_at DESC LIMIT 500"
       ).bind(shop.id).all();
       return json({ orders: results });
     }
@@ -2296,6 +2843,7 @@ ${shop.name}` }));
           if (tn && !/^[A-Za-z0-9-]{4,60}$/.test(tn)) return fail("That tracking number doesn’t look right.");
           await env.DB.prepare("UPDATE orders SET tracking_number = ?, carrier = ?, updated_at = ? WHERE id = ?").bind(tn || null, tn ? carrier : null, now(), o.id).run();
           o.tracking_number = tn || null; o.carrier = tn ? carrier : null;
+          if (o.source && o.status === "shipped" && b.status === undefined) later(fulfillOutside(env, shop.id, o.id));
         }
         if (b.status !== undefined) {
           if (!ORDER_STATUSES.includes(b.status)) return fail("Unknown status.");
@@ -2304,8 +2852,9 @@ ${shop.name}` }));
           o.status = b.status;
           if (was !== b.status) later(runAutomations(env, shop.id, o.id, "status:" + b.status));
           const trackUrl = o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : "";
-          if (b.status === "shipped" && was !== "shipped") later(textOrder(env, shop.id, o.id, `Your order #${o.number} has shipped!${o.tracking_number ? ` Tracking: ${o.tracking_number}.` : ""} ${trackUrl}`));
-          if (b.status === "shipped" && was !== "shipped") later(sendMail(env, { to: o.email, replyTo: u.email, fromName: shopSender(shop), subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.${o.tracking_number ? `\n\nTracking number (${(o.carrier || "").toUpperCase()}): ${o.tracking_number}` : ""}${trackUrl ? `\n\nFollow your order here:\n${trackUrl}` : ""}\n\nQuestions? Just reply to this email.` }));
+          if (b.status === "shipped" && o.source) later(fulfillOutside(env, shop.id, o.id));
+          if (b.status === "shipped" && was !== "shipped" && !o.source) later(textOrder(env, shop.id, o.id, `Your order #${o.number} has shipped!${o.tracking_number ? ` Tracking: ${o.tracking_number}.` : ""} ${trackUrl}`));
+          if (b.status === "shipped" && was !== "shipped" && !o.source) later(sendMail(env, { to: o.email, replyTo: u.email, fromName: shopSender(shop), subject: `Your order #${o.number} from ${shop.name} has shipped`, text: `Hi ${o.customer},\n\nGood news: your order #${o.number} from ${shop.name} is on its way.${o.tracking_number ? `\n\nTracking number (${(o.carrier || "").toUpperCase()}): ${o.tracking_number}` : ""}${trackUrl ? `\n\nFollow your order here:\n${trackUrl}` : ""}\n\nQuestions? Just reply to this email.` }));
         }
       }
       const { results } = await env.DB.prepare("SELECT product_name, blank, color, sizes, qty, unit_cents, art_file_id, image, design, mockup_file_id, inks, cost_cents FROM order_items WHERE order_id = ?").bind(o.id).all();
@@ -2320,6 +2869,8 @@ ${shop.name}` }));
         track_url: o.track_token ? `${new URL(req.url).origin}/track/${o.track_token}` : null, proofs: await trackProofs(env, o.id),
         team: o.team_store_id ? ((await env.DB.prepare("SELECT name FROM team_stores WHERE id = ?").bind(o.team_store_id).first()) || {}).name || null : null, sales_rep: o.sales_rep || null,
         print_date: o.print_date || null, due_date: o.due_date || null, paid_cents: o.paid_cents || 0, deposit_cents: o.deposit_cents || 0, profit, growth: growthOn(shop), pro: proOn(shop),
+        source: o.source || null, source_ref: o.source_ref || null, ext_fulfilled: !!o.ext_fulfilled, ext_error: o.ext_error || null, qbo_id: o.qbo_id || null, qbo_error: o.qbo_error || null, qbo_at: o.qbo_at || null,
+        qbo: !!(await env.DB.prepare("SELECT 1 FROM connections WHERE shop_id = ? AND provider = 'quickbooks'").bind(shop.id).first()),
         sms: !!o.sms_to, texts: (await env.DB.prepare("SELECT direction, body, status, created_at FROM texts WHERE order_id = ? ORDER BY created_at DESC LIMIT 50").bind(o.id).all()).results,
         job: await (async () => { const j = await env.DB.prepare("SELECT j.id, j.status, j.quote_cents, j.quote_note, j.tracking_number, j.carrier, s.name AS partner FROM jobs j JOIN shops s ON s.id = j.partner_shop_id WHERE j.order_id = ? ORDER BY j.created_at DESC LIMIT 1").bind(o.id).first(); return j || null; })(),
         items: results.map((r) => ({ ...r, sizes: JSON.parse(r.sizes), design: r.design ? JSON.parse(r.design) : null, mockup_url: r.mockup_file_id ? "/api/files/" + r.mockup_file_id : null })) } });
@@ -2448,6 +2999,7 @@ export default {
   async scheduled(event, env, ctx) {
     if (event.cron === "41 14 * * *") ctx.waitUntil(runReminders(env).then((r) => console.log("reminders sent", r.sent)).catch((e) => console.error("reminders", e)));
     ctx.waitUntil(runCartEmails(env).then((r) => console.log("cart emails sent", r.sent)).catch((e) => console.error("carts", e)));
+    if (event.cron === "17 * * * *") ctx.waitUntil(runConnections(env).then((r) => console.log("connections synced", r.synced)).catch((e) => console.error("connections", e)));
   }
 };
 

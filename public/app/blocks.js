@@ -286,6 +286,32 @@
     render: (p) => `<div class="sf-wrap sf-btnrow ${["center", "right"].includes(p.align) ? p.align : ""}">${btn(p.label, p.link, (p.style === "outline" ? "out" : "") + (["s", "l"].includes(p.size) ? " bs-" + p.size : "") + (p.full ? " full" : ""))}</div>`
   };
 
+
+  /* Custom code runs in a sandboxed frame with its own blank origin: it can do anything inside its box,
+     but it can't read the store, the cart, cookies or the signed-in account. */
+  const codeH = new Map();
+  const hashStr = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+  if (typeof window !== "undefined" && !window.__inkaCodeMsg) {
+    window.__inkaCodeMsg = true;
+    window.addEventListener("message", (e) => {
+      const d = e.data; if (!d || d.inkaCode !== 1 || typeof d.h !== "number") return;
+      document.querySelectorAll("iframe.sf-code").forEach((f) => { if (f.contentWindow === e.source && f.dataset.auto === "1") { const h = Math.max(20, Math.min(6000, Math.ceil(d.h))); f.style.height = h + "px"; codeH.set(f.dataset.k, h); } });
+    });
+  }
+  B.code = {
+    label: "Custom code", group: "Content", icon: "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14",
+    fields: [{ k: "title", t: "text", label: "Name (for screen readers)" }, { k: "html", t: "code", label: "HTML", rows: 8 }, { k: "css", t: "code", label: "CSS", rows: 6 }, { k: "js", t: "code", label: "JavaScript", rows: 6 },
+      { k: "width", t: "select", label: "Width", options: [["wrap", "Page width"], ["full", "Edge to edge"]] },
+      { k: "auto", t: "toggle", label: "Grow to fit the content" }, { k: "h", t: "range", label: "Height", min: 40, max: 1600, step: 10, unit: "px", when: (p) => !p.auto }],
+    defaults: () => ({ title: "Custom section", html: '<div class="hello">\n  <h2>Your own section</h2>\n  <p>Write any HTML, CSS and JavaScript here.</p>\n  <button id="b">Click me</button>\n</div>', css: ".hello { padding: 40px 20px; text-align: center; font-family: system-ui, sans-serif; }\n.hello button { padding: 12px 20px; border-radius: 999px; border: 0; background: #111; color: #fff; font-size: 15px; cursor: pointer; }", js: "document.getElementById('b').onclick = (e) => { e.target.textContent = 'Thanks!'; };", width: "wrap", auto: true, h: 320 }),
+    render: (p) => {
+      const safe = (t, tag) => String(t || "").replace(new RegExp("</" + tag, "gi"), "<\\/" + tag);
+      const doc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><style>html,body{margin:0;background:transparent}</style><style>${safe(p.css, "style")}</style></head><body>${String(p.html || "")}<script>${safe(p.js, "script")}<\/script><script>(function(){var s=function(){parent.postMessage({inkaCode:1,h:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*")};addEventListener("load",s);if(window.ResizeObserver)new ResizeObserver(s).observe(document.documentElement);s()})()<\/script></body></html>`;
+      const k = hashStr(doc), auto = p.auto !== false, h = auto ? codeH.get(k) || 160 : clampN(p.h, 40, 1600, 320);
+      return `<section class="sf-codew${p.width === "full" ? "" : " sf-wrap"}"><iframe class="sf-code" title="${esc(p.title || "Custom section")}" sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals" referrerpolicy="no-referrer" data-auto="${auto ? 1 : 0}" data-k="${k}" style="height:${h}px" srcdoc="${esc(doc)}"></iframe></section>`;
+    }
+  };
+
   /* Google Fonts. [family, group, heading weight] — fonts that only come in one weight use 400. */
   const FONTS = [
     ["Archivo", "Sans", 800], ["Inter", "Sans", 800], ["Poppins", "Sans", 700], ["Montserrat", "Sans", 800], ["Roboto", "Sans", 700], ["Open Sans", "Sans", 700],
@@ -326,7 +352,7 @@
     });
   }
 
-  const ORDER = ["hero", "products", "featured", "bulk", "countdown", "newsletter", "sizechart", "imagetext", "text", "features", "steps", "faq", "testimonials", "logos", "video", "gallery", "contact", "map", "social", "button", "marquee", "announcement", "spacer"];
+  const ORDER = ["hero", "products", "featured", "bulk", "countdown", "newsletter", "sizechart", "imagetext", "text", "features", "steps", "faq", "testimonials", "logos", "code", "video", "gallery", "contact", "map", "social", "button", "marquee", "announcement", "spacer"];
   const THEMES = { fonts: [["modern", "Modern"], ["classic", "Classic"], ["bold", "Bold"], ["mono", "Typewriter"]], corners: [["soft", "Soft"], ["round", "Round"], ["sharp", "Sharp"]] };
 
   /* Turns the older five-step setup into blocks, so every existing store has a layout. */
@@ -470,7 +496,9 @@
     const n = parseInt(color.slice(1), 16), L = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
     const q = (x) => `'${x}', ${fallback(x)}`;
     const br = has(t, "btnr") ? clampN(t.btnr, 0, 40, 11) : null;
-    return `${br !== null ? `--btn-r:${br >= 40 ? "999px" : br + "px"};` : ""}--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"};${bgVars(t.bg, "tx")}`;
+    const pg = okHex(t.pagebg), ink = okHex(t.ink), cd = okHex(t.card);
+    const pal = `${pg ? `--bg:${pg};` : ""}${ink ? `--fg:${ink};--sub:color-mix(in srgb,${ink} 70%,${pg || "transparent"});--line:color-mix(in srgb,${ink} 14%,transparent);` : ""}${cd ? `--card:${cd};` : ""}`;
+    return `${pal}${br !== null ? `--btn-r:${br >= 40 ? "999px" : br + "px"};` : ""}--b:${color};--on-b:${L > 0.62 ? "#17171b" : "#fff"};--sf-font:${q(f.body)};--sf-head:${q(f.head)};--sf-r:${r};--sf-h:${f.hw};--sf-ls:${["Serif", "Mono", "Script"].includes((fontInfo(f.head) || [, "Sans"])[1]) ? "-.01em" : f.hw <= 400 ? "0" : "-.035em"};${bgVars(t.bg, "tx")}`;
   }
 
   /* ---------- per-block style: fonts, colors, button shape and corner roundness ---------- */
@@ -484,6 +512,7 @@
     if (body) v += `--sf-font:'${body}', ${fallback(body)};`;
     const ink = okHex(st.ink); if (ink) { v += `--fg:${ink};--sub:color-mix(in srgb,${ink} 72%,transparent);`; c += " ink"; }
     const bgc = okHex(st.bgc); if (bgc) { v += `--blk-bg:${bgc};`; c += " bgc"; }
+    const card = okHex(st.card); if (card) v += `--card:${card};`;
     const bb = okHex(st.btnbg), bi = okHex(st.btnink);
     if (bb) v += `--btn-bg:${bb};`; if (bi) v += `--btn-ink:${bi};`;
     if (has(st, "btnr")) { const r = clampN(st.btnr, 0, 40, 10); v += `--btn-r:${r >= 40 ? "999px" : r + "px"};`; }

@@ -195,3 +195,4 @@
 .sf-st.ink .sf-mq-g i{color:inherit}
 .sf-st.bgc{background:var(--blk-bg)}
 .sf-st.bgc .sf-ann,.sf-st.bgc .sf-hero.brand,.sf-st.bgc .sf-mq.st-band{background:transparent}
+.sf-codew{padding:12px 0}.sf-code{display:block;width:100%;border:0;background:transparent;color-scheme:normal}

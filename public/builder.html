@@ -54,7 +54,7 @@ body{margin:0;background:#eeece8;overflow:hidden}
 .layer .acts button:hover{background:var(--soft);color:var(--ink)}
 .layer .acts svg{width:16px;height:16px}
 .canvas{overflow:auto;min-height:0;padding:24px;position:relative}
-.frame{margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 12px 40px -12px rgba(0,0,0,.18);overflow:hidden;transition:width .45s var(--ease);width:100%;max-width:1240px;position:relative}
+.frame{margin:0 auto;background:var(--bg,#fff);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 12px 40px -12px rgba(0,0,0,.18);overflow:hidden;transition:width .45s var(--ease);width:100%;max-width:1240px;position:relative}
 .frame.phone{width:390px;border-radius:30px;border:10px solid #1b1b1f}
 .fhead{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding:0 20px;border-bottom:1px solid var(--line);font-weight:800;letter-spacing:-.02em;background:var(--bg);color:var(--fg)}
 .fhead span{font-size:13px;font-weight:700;background:var(--b);color:var(--on-b);border-radius:8px;padding:6px 12px;letter-spacing:0}
@@ -84,6 +84,8 @@ body{margin:0;background:#eeece8;overflow:hidden}
 .cs.auto{width:auto;border-radius:8px;padding:0 8px;font:650 12px Archivo,sans-serif;color:var(--mute);background:#fff;height:28px}
 .cs[aria-pressed=true],.cs.pick.on{box-shadow:0 0 0 2px var(--m)}
 .cs.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.codeta{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace!important;tab-size:2;white-space:pre;overflow:auto;background:#1b1b1f!important;color:#e8e6e1!important;border-color:#1b1b1f!important;min-height:120px}
+.codeta:focus{border-color:var(--m)!important}
 .lbl.sec{border-top:1px solid var(--line);padding-top:12px;margin-top:14px!important}
 .shp{display:flex!important;align-items:center;gap:10px}.shp input{flex:1}
 .bprev{font:700 12px Archivo,sans-serif;font-style:normal;background:var(--ink);color:#fff;padding:7px 12px;flex:none;transition:border-radius .1s}
@@ -337,6 +339,7 @@ function drawLeft() {
       <div class="field"><span class="lbl">Body text</span><button type="button" class="fpick" data-fp="body"><span style="font-family:'${esc(F.body)}',system-ui">${esc(F.body)}</span><small>Change</small></button></div>
       <div id="flist"></div>
       <div class="field"><span class="lbl">Corners</span><div class="seg">${THEMES.corners.map(([v, l]) => `<button type="button" data-corner="${v}" aria-pressed="${(t.corners || "soft") === v}">${l}</button>`).join("")}</div></div>
+      <div class="field"><span class="lbl">Page colors</span><p class="hint3" style="margin-top:0">Set these once and every block follows, so nothing looks out of place on a dark or colored site.</p>${thColor("pagebg", "Page background", t)}${thColor("ink", "Text", t)}${thColor("card", "Boxes and cards", t)}</div>
       <div class="field">${thRange(t)}</div>
       ${bgPanel(t.bg, "theme")}
       <div class="field" style="border-top:1px solid var(--line);padding-top:12px;margin-top:10px"><label class="tog">Motion effects<span><input type="checkbox" id="tmotion" ${t.motion !== false ? "checked" : ""}><i></i></span></label><p class="hint3">Turn off every animation on your store at once. Visitors who ask their device to reduce motion never see them.</p></div>
@@ -354,10 +357,17 @@ function drawLeft() {
     p.querySelectorAll("[data-pair]").forEach((b) => (b.onclick = () => { const x = InkaBlocks.PAIRINGS.find((q) => q[0] === b.dataset.pair); mutate(() => { L.theme.head = x[1]; L.theme.body = x[2]; delete L.theme.font; }); }));
     p.querySelectorAll("[data-corner]").forEach((b) => (b.onclick = () => mutate(() => (L.theme.corners = b.dataset.corner))));
     p.querySelectorAll("[data-fp]").forEach((b) => (b.onclick = () => fontList(b.dataset.fp)));
+    p.querySelectorAll("[data-thc]").forEach((b) => (b.onclick = () => mutate(() => { if (b.dataset.v) L.theme[b.dataset.thc] = b.dataset.v; else delete L.theme[b.dataset.thc]; })));
+    let tcBefore = null;
+    p.querySelectorAll("[data-thcol]").forEach((inp) => { inp.oninput = () => { if (!tcBefore) tcBefore = snap(); L.theme[inp.dataset.thcol] = inp.value; inp.closest(".cs").style.setProperty("--c", inp.value); drawCanvas(); }; inp.onchange = () => { if (tcBefore) { commit(tcBefore); tcBefore = null; } drawLeft(); }; });
     const tr = p.querySelector("[data-thr]"); let trBefore = null;
     tr.oninput = () => { if (!trBefore) trBefore = snap(); L.theme.btnr = +tr.value; p.querySelector("[data-thout]").textContent = shapeLabel(+tr.value); p.querySelector(".bprev").style.borderRadius = shapeCss(+tr.value); drawCanvas(); };
     tr.onchange = () => { if (trBefore) { commit(trBefore); trBefore = null; } };
   }
+}
+function thColor(k, label, t) {
+  const v = InkaBlocks.okHex(t[k]), sw = [["#ffffff", "White"], ["#f4f1ea", "Cream"], ["#17171b", "Near black"], ["#0d1b2a", "Midnight"]];
+  return `<div class="crow"><span>${label}</span><div class="cs-l"><button type="button" class="cs auto" data-thc="${k}" data-v="" aria-pressed="${!v}">Auto</button>${sw.map(([c, n]) => `<button type="button" class="cs" data-thc="${k}" data-v="${c}" style="--c:${c}" aria-pressed="${v.toLowerCase() === c}" aria-label="${n}" title="${n}"></button>`).join("")}<label class="cs pick${v && !sw.some((x) => x[0] === v.toLowerCase()) ? " on" : ""}" style="--c:${v && !sw.some((x) => x[0] === v.toLowerCase()) ? v : "conic-gradient(red,yellow,lime,cyan,blue,magenta,red)"}" title="Any color"><input type="color" data-thcol="${k}" value="${v || "#888888"}" aria-label="${label}: any color"></label></div></div>`;
 }
 const shapeLabel = (v) => v >= 40 ? "Pill" : v === 0 ? "Square" : v + "px";
 const shapeCss = (v) => v >= 40 ? "999px" : v + "px";
@@ -423,6 +433,7 @@ function field(f, v, path) {
   const L2 = `<label for="${id}">${esc(f.label)}</label>`;
   if (f.t === "text") return `<div class="field">${L2}<input type="text" id="${id}" data-k="${path}" value="${esc(v)}" maxlength="300"></div>`;
   if (f.t === "textarea") return `<div class="field">${L2}<textarea id="${id}" data-k="${path}" rows="${f.rows || 3}" maxlength="2000">${esc(v)}</textarea></div>`;
+  if (f.t === "code") return `<div class="field">${L2}<textarea id="${id}" class="codeta" data-k="${path}" rows="${f.rows || 6}" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">${esc(v)}</textarea>${f.k === "js" ? `<p class="hint3">Runs in its own sealed frame: it can animate, fetch and draw anything inside this block, but it can’t touch the rest of your store, the cart or anyone’s account. Load libraries from a CDN with a script tag in the HTML box. The preview updates as you type.</p>` : ""}</div>`;
   if (f.t === "range") { const val = v === undefined || v === "" ? f.min : v; return `<label class="rng field"><span>${esc(f.label)}<b data-out="${path}">${esc(val)}${f.unit || ""}</b></span><input type="range" min="${f.min}" max="${f.max}" step="${f.step || 1}" value="${esc(val)}" data-rk="${path}" data-unit="${f.unit || ""}"></label>`; }
   if (f.t === "date") return `<div class="field">${L2}<input type="date" id="${id}" data-k="${path}" value="${esc(v)}"></div>`;
   if (f.t === "toggle") return `<div class="field"><label class="tog">${esc(f.label)}<span><input type="checkbox" data-k="${path}" ${v ? "checked" : ""}><i></i></span></label></div>`;
@@ -463,10 +474,14 @@ $("ins").addEventListener("input", (e) => {
   setProp(r.dataset.rk, +r.value); const out = r.closest(".rng").querySelector("[data-out]"); if (out) out.textContent = r.value + r.dataset.unit; drawCanvas();
 });
 $("ins").addEventListener("change", (e) => { if (e.target.closest("[data-rk]") && rangeBefore) { commit(rangeBefore); rangeBefore = null; } });
+$("ins").addEventListener("keydown", (e) => {
+  const t = e.target; if (!t.classList || !t.classList.contains("codeta") || e.key !== "Tab" || e.shiftKey) return;
+  e.preventDefault(); const a = t.selectionStart, z = t.selectionEnd; t.setRangeText("  ", a, z, "end"); t.dispatchEvent(new Event("input", { bubbles: true }));
+});
 $("ins").addEventListener("focusin", (e) => { if (e.target.matches("input[type=text],input[type=url],textarea")) typeBefore = snap(); });
 $("ins").addEventListener("input", (e) => {
   const k = e.target.dataset.k; if (!k || !e.target.matches("input[type=text],input[type=url],textarea")) return;
-  setProp(k, e.target.value); drawCanvas(); drawLeftIfLayers();
+  setProp(k, e.target.value); if (e.target.classList.contains("codeta")) { clearTimeout(drawCanvas.ct); drawCanvas.ct = setTimeout(drawCanvas, 400); } else drawCanvas(); drawLeftIfLayers();
   if (typeBefore) { commit(typeBefore); typeBefore = null; } else changed();
 });
 $("ins").addEventListener("change", async (e) => {
@@ -540,7 +555,7 @@ function stylePanel(b) {
     <span class="lbl">Heading font</span><button type="button" class="fpick" data-bfp="head"><span style="${prevF(st.head || F.head)}">${esc(st.head || F.head)}</span><small>${st.head ? "Change" : "Store font · Change"}</small></button>
     <span class="lbl" style="margin-top:10px">Text font</span><button type="button" class="fpick" data-bfp="body"><span style="font-family:'${esc(st.body || F.body)}',system-ui">${esc(st.body || F.body)}</span><small>${st.body ? "Change" : "Store font · Change"}</small></button>
     <div id="bflist"></div>
-    ${crow("ink", "Text color")}${crow("bgc", "Background color")}
+    ${crow("ink", "Text color")}${crow("bgc", "Background color")}${crow("card", "Box and card color")}
     ${btn ? `<span class="lbl sec">Button</span>${crow("btnbg", "Button color")}${crow("btnink", "Button text color")}${r("btnr", "Button shape", st.btnr !== undefined ? +st.btnr : themeBtnR(), shapeLabel)}` : ""}
     ${r("r", "Corner roundness", corner, (x) => x === 0 ? "Square" : x + "px")}
     <p class="hint3">Rounds the photos, cards and boxes in this block.</p>
