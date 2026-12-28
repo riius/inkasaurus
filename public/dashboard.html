@@ -857,13 +857,13 @@ async function calendar() {
   const first = new Date(calMonth), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
   const days = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
   const from = ymdOf(days[0]), to = ymdOf(days[41]), today = ymdOf(new Date());
-  $("view").innerHTML = `<div class="head"><div><h1>Calendar</h1><p class="note">Drag orders onto the day you’ll print them. Each day shows pieces booked against how many you can print.</p></div>
+  $("view").innerHTML = `<div class="head"><div><h1>Calendar</h1><p class="note">Drag an order onto the day you’ll print it, or set its print date on the order page. Each day shows pieces booked against how many you can print.</p></div>
     <div style="display:flex;gap:8px;align-items:center"><button class="btn ghost sm" type="button" id="cprev" aria-label="Previous month">←</button><b id="cmonth" style="min-width:150px;text-align:center">${first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</b><button class="btn ghost sm" type="button" id="cnext" aria-label="Next month">→</button><button class="btn ghost sm" type="button" id="ctoday">Today</button></div></div><div id="cv"><p class="note">Loading…</p></div>`;
   $("cprev").onclick = () => { calMonth = new Date(first.getFullYear(), first.getMonth() - 1, 1); calendar(); };
   $("cnext").onclick = () => { calMonth = new Date(first.getFullYear(), first.getMonth() + 1, 1); calendar(); };
   $("ctoday").onclick = () => { calMonth = null; calendar(); };
   const r = await Inka.api.calendar(from, to); if (view !== "calendar") return;
-  if (r.error) { $("cv").innerHTML = /Pro plan/.test(r.error.message) ? planNote("The production calendar and scheduling tools", "growth") : `<div class="err">${esc(r.error.message)}</div>`; return; }
+  if (r.error) { $("cv").innerHTML = /plan/.test(r.error.message) ? planNote("The production calendar and scheduling tools", "growth") : `<div class="err">${esc(r.error.message)}</div>`; return; }
   const byDay = {}; r.scheduled.forEach((o) => (byDay[o.print_date] = byDay[o.print_date] || []).push(o));
   const chip = (o) => { const late = o.due_date && o.print_date && o.print_date > o.due_date; return `<button type="button" class="cchip s-${o.status}${late ? " late" : ""}" draggable="true" data-o="${o.id}" title="Order #${o.number}, ${esc(o.customer)}, ${o.pieces} pieces${o.due_date ? ", due " + o.due_date : ""}${late ? " (prints after the due date)" : ""}"><b>#${o.number}</b> ${esc(o.customer.split(" ")[0])} · ${o.pieces}${o.due_date ? `<i>due ${new Date(o.due_date + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}</i>` : ""}</button>`; };
   const cap = r.capacity;
@@ -871,16 +871,34 @@ async function calendar() {
       ${days.map((d) => { const k = ymdOf(d), list = byDay[k] || [], pcs = list.reduce((a, o) => a + o.pieces, 0), over = cap && pcs > cap; return `<div class="calday${d.getMonth() !== first.getMonth() ? " out" : ""}${k === today ? " today" : ""}" data-day="${k}" role="gridcell" aria-label="${d.toDateString()}, ${pcs} pieces"><div class="cald"><span>${d.getDate()}</span>${pcs ? `<em class="${over ? "over" : ""}">${pcs}${cap ? "/" + cap : ""}</em>` : ""}</div>${list.map(chip).join("")}</div>`; }).join("")}</div></section>
     <aside class="panel calside"><h2>Not scheduled</h2><p class="note" style="margin:0 0 10px">Open orders with no print date. Drag one onto a day.</p><div class="caldrop" data-day="">${r.unscheduled.length ? r.unscheduled.map(chip).join("") : '<p class="note">Everything is scheduled.</p>'}</div>
       ${role === "owner" ? `<div class="field" style="margin-top:16px"><label for="ccap">Pieces you can print a day</label><div style="display:flex;gap:8px"><input id="ccap" inputmode="numeric" value="${cap || ""}" placeholder="No limit" style="flex:1"><button class="btn ghost sm" type="button" id="ccapsave">Save</button></div></div>` : ""}</aside></div>`;
-  let dragId = null;
+  const drop = async (id, day) => { const x = await Inka.api.scheduleOrder(id, { print_date: day || null }); if (x.error) return toast(x.error.message); toast(day ? "Scheduled." : "Unscheduled."); calendar(); };
+  const cellAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest("#cv [data-day]"); };
   $("cv").querySelectorAll("[data-o]").forEach((c) => {
-    c.ondragstart = (e) => { dragId = c.dataset.o; e.dataTransfer.setData("text/plain", dragId); c.classList.add("drag"); };
-    c.ondragend = () => c.classList.remove("drag");
-    c.onclick = () => { setNav("orders"); orderDetail(c.dataset.o); };
-  });
-  $("cv").querySelectorAll("[data-day]").forEach((cell) => {
-    cell.ondragover = (e) => { e.preventDefault(); cell.classList.add("hover"); };
-    cell.ondragleave = () => cell.classList.remove("hover");
-    cell.ondrop = async (e) => { e.preventDefault(); cell.classList.remove("hover"); const id = e.dataTransfer.getData("text/plain") || dragId; if (!id) return; const x = await Inka.api.scheduleOrder(id, { print_date: cell.dataset.day || null }); if (x.error) return toast(x.error.message); toast(cell.dataset.day ? "Scheduled." : "Unscheduled."); calendar(); };
+    c.removeAttribute("draggable");
+    c.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const sx = e.clientX, sy = e.clientY; let ghost = null, over = null;
+      const move = (ev) => {
+        if (!ghost) {
+          if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+          const r = c.getBoundingClientRect();
+          ghost = c.cloneNode(true); ghost.className = c.className + " ghost"; ghost.style.width = r.width + "px"; document.body.appendChild(ghost); c.classList.add("drag");
+        }
+        ev.preventDefault();
+        ghost.style.left = ev.clientX + 8 + "px"; ghost.style.top = ev.clientY + 8 + "px";
+        const cell = cellAt(ev.clientX, ev.clientY);
+        if (cell !== over) { if (over) over.classList.remove("hover"); over = cell; if (over) over.classList.add("hover"); }
+      };
+      const up = (ev) => {
+        document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+        if (!ghost) return;
+        ghost.remove(); c.classList.remove("drag"); if (over) over.classList.remove("hover");
+        c.dataset.dragged = "1"; setTimeout(() => delete c.dataset.dragged, 0);
+        if (ev.type === "pointerup" && over && over.dataset.day !== (c.closest("[data-day]") || {}).dataset?.day) drop(c.dataset.o, over.dataset.day);
+      };
+      document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+    });
+    c.onclick = () => { if (c.dataset.dragged) return; setNav("orders"); orderDetail(c.dataset.o); };
   });
   if ($("ccapsave")) $("ccapsave").onclick = async () => { const x = await Inka.api.setCapacity(parseInt($("ccap").value, 10) || 0); toast(x.error ? x.error.message : "Saved."); if (!x.error) calendar(); };
 }

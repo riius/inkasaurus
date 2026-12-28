@@ -322,7 +322,8 @@ tr.click{cursor:pointer}tr.click:hover td,tr.click:focus-visible td{background:v
 .cald{display:flex;justify-content:space-between;font-size:12.5px;font-weight:650}.cald em{font-style:normal;color:var(--sub);font-size:11.5px}.cald em.over{color:#b42318;font-weight:800}
 .cchip{all:unset;box-sizing:border-box;cursor:grab;font-size:11.5px;line-height:1.3;padding:3px 6px;border-radius:6px;background:#eef3ff;border-left:3px solid #4a6cf7;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cchip i{display:block;font-style:normal;color:var(--sub);font-size:10.5px}
-.cchip:focus-visible{outline:2px solid var(--ink)}.cchip.drag{opacity:.4}
+.cchip{touch-action:none;user-select:none;-webkit-user-select:none}.cchip:focus-visible{outline:2px solid var(--ink)}.cchip.drag{opacity:.4}
+.cchip.ghost{position:fixed;z-index:100;pointer-events:none;opacity:.95;box-shadow:0 8px 24px rgba(0,0,0,.18);cursor:grabbing;rotate:-2deg}
 .cchip.s-printing{background:#fff3e0;border-color:#f08c00}.cchip.s-shipped{background:#e3f6ec;border-color:#0a7a46}.cchip.s-approved,.cchip.s-paid{background:#f3e8ff;border-color:#8b46d6}
 .cchip.late{border-color:#b42318;background:#fdecea}
 .calside .caldrop{display:grid;gap:5px;min-height:60px;border:1px dashed var(--line);border-radius:8px;padding:6px}
