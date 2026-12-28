@@ -56,7 +56,7 @@ const BLANKS = [["#ffffff", "White", "tee-white"], ["#1a1a1a", "Black", "tee-bla
 
 let user = null, shop = null, view = "overview", draft = null, step = 0, counts = { products: 0, orders: 0 };
 
-function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2600); }
+function toast(msg, ms) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), ms || (msg.length > 70 ? 6000 : 2600)); }
 function firstName() { const n = (user.user_metadata && user.user_metadata.full_name) || ""; return n.split(" ")[0] || "there"; }
 
 /* ---------- Store preview ---------- */
@@ -1254,7 +1254,7 @@ async function team() {
     await team();
     $("tmurl").textContent = x.link; $("tmlink").hidden = false;
     $("tmcopy").onclick = () => navigator.clipboard.writeText(x.link).then(() => toast("Invite link copied."));
-    toast(x.emailed ? `Invite emailed to ${email}.` : `Invite ready. Send ${email} the link below.`);
+    toast(x.emailed ? `Invite emailed to ${email}. If it isn’t in their inbox, ask them to check spam, or send them the link below.` : `The email couldn’t be sent${x.mail_error ? ` (${x.mail_error})` : ""}. Copy the link below and send it to ${email} yourself.`, x.emailed ? undefined : 9000);
     return true;
   };
   if ($("tmf")) $("tmf").onsubmit = (e) => { e.preventDefault(); const em = $("tme").value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) return Inka.showError($("tmerr"), "Enter a valid email address."); invite(em, $("tmgo")); };

@@ -750,8 +750,9 @@ async function sendMail(env, { to, subject, text, replyTo, fromName }) {
       headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({ from: mailFrom(env, fromName), to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) })
     });
+    if (!r.ok) { const t = await r.text().catch(() => ""); console.error("mail", r.status, t.slice(0, 300)); env.__mailErr = (() => { try { return JSON.parse(t).message; } catch { return "status " + r.status; } })(); }
     return r.ok;
-  } catch (e) { console.error("mail", e); return false; }
+  } catch (e) { console.error("mail", e); env.__mailErr = "could not reach the email service"; return false; }
 }
 const sendResetEmail = (env, to, link) => sendMail(env, { to, subject: "Reset your Inkasaurus password", text: `Someone asked to reset the password for your Inkasaurus account.\n\nChoose a new password here (the link works for 1 hour):\n${link}\n\nIf this wasn't you, you can ignore this email.` });
 const usd = (c) => "$" + (c / 100).toFixed(2);
@@ -1830,8 +1831,8 @@ async function api(req, env, path, ctx) {
       if (ex) await env.DB.prepare("UPDATE shop_members SET token_hash = ?, invited_at = ? WHERE id = ?").bind(await sha256(token), now(), ex.id).run();
       else await env.DB.prepare("INSERT INTO shop_members (id, shop_id, email, token_hash, invited_at) VALUES (?, ?, ?, ?, ?)").bind(crypto.randomUUID(), shop.id, email, await sha256(token), now()).run();
       const link = `${new URL(req.url).origin}/join?t=${token}`;
-      later(sendMail(env, { to: email, replyTo: owner.email, subject: `Join ${shop.name} on Inkasaurus`, text: `Hi,\n\n${owner.email} invited you to help run ${shop.name} on Inkasaurus.\n\nAccept the invite here (the link works for ${INVITE_DAYS} days):\n${link}\n\nIf you weren’t expecting this, you can ignore it.` }));
-      return json({ ok: true, link, emailed: !!env.RESEND_API_KEY });
+      const sent = await sendMail(env, { to: email, replyTo: owner.email, subject: `Join ${shop.name} on Inkasaurus`, text: `Hi,\n\n${owner.email} invited you to help run ${shop.name} on Inkasaurus.\n\nAccept the invite here (the link works for ${INVITE_DAYS} days):\n${link}\n\nIf you weren’t expecting this, you can ignore it.` });
+      return json({ ok: true, link, emailed: sent, mail_error: sent ? null : (env.RESEND_API_KEY ? env.__mailErr || "unknown" : "email isn't set up") });
     }
     if ((m = path.match(/^\/api\/staff\/([a-f0-9-]{36})$/)) && method === "DELETE") {
       const mem = await env.DB.prepare("SELECT id, user_id FROM shop_members WHERE id = ? AND shop_id = ?").bind(m[1], shop.id).first();
