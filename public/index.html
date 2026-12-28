@@ -693,7 +693,7 @@ function renderSite(){
   const bl=S.blanks.length?S.blanks:['#ffffff'],phone=S.device==='phone',pad=phone?'18px':'28px';
   const H='font-weight:800;letter-spacing:-.035em;line-height:1.02';
   const btn=(bgc,c,t)=>`<span style="display:inline-block;background:${bgc};color:${c};padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px">${t}</span>`;
-  const prods=[['Sun tee','$26'],['Rock tee','$28'],['Arawak tee','$28']];
+  const prods=[['Sun tee','$26'],['Cemi tee','$28'],['Arawak tee','$28']];
   let h=`<div style="background:${bg};color:${fg};min-height:540px">`;
   h+=`<div style="display:flex;align-items:center;gap:14px;padding:16px ${pad};border-bottom:1px solid ${rule}"><b style="font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n}</b><span style="margin-left:auto;display:flex;gap:16px;font-size:13px;font-weight:600;color:${sub};align-items:center">${phone?'':'<span>Shop</span><span>Team orders</span>'}<span style="background:${b};color:#fff;padding:5px 11px;border-radius:8px">Cart 0</span></span></div>`;
   if(L==='team')h+=`<div style="background:${b};color:#fff;padding:9px ${pad};font-size:13px;font-weight:700;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span>Westfield Soccer team store</span><span>Orders close Friday, 6 pm</span></div>`;
