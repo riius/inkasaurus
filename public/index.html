@@ -336,16 +336,16 @@ header.top.solid{border-color:var(--line)}
 .site [data-blk]{position:relative;outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s}
 .site [data-blk]:hover{outline-color:color-mix(in srgb,var(--m) 55%,transparent)}
 .site [data-blk]:hover::after{content:attr(data-blk);position:absolute;left:8px;top:8px;z-index:2;background:var(--m);color:#fff;font:700 11.5px/1 Archivo,sans-serif;letter-spacing:0;border-radius:6px;padding:5px 7px;pointer-events:none}
-.more-b{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.4fr);gap:clamp(24px,4vw,56px);align-items:center;margin-top:clamp(56px,7vw,96px);padding-top:clamp(40px,5vw,64px);border-top:1px solid var(--line)}
-.more-t .sec-h{font-size:clamp(28px,3.4vw,44px)}
+.more-b{display:grid;gap:clamp(28px,4vw,48px);margin-top:clamp(56px,7vw,96px);padding-top:clamp(40px,5vw,64px);border-top:1px solid var(--line)}
+.more-t{display:grid;grid-template-rows:auto 1fr;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px clamp(24px,4vw,64px);align-items:start}.more-t .sec-h{font-size:clamp(28px,3.4vw,44px)}.more-t .more-l{grid-column:2;grid-row:1/span 2;margin-top:6px}
 .more-t .sec-p{margin:14px 0 0}
 .more-l{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px}
 .more-l li{position:relative;padding-left:26px;font-size:15.5px;line-height:1.45;color:var(--mute)}
 .more-l li b{color:var(--ink);font-weight:700}
 .more-l li::before{content:"";position:absolute;left:0;top:6px;width:12px;height:12px;border-radius:4px;background:var(--m)}
-.more-shot{margin:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff}
+.more-shot{margin:0;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#fff}
 .more-shot img{display:block;width:100%;height:auto}
-@media(max-width:900px){.more-b{grid-template-columns:1fr}}
+@media(max-width:900px){.more-t{grid-template-columns:1fr}.more-t .more-l{grid-column:auto;grid-row:auto;margin-top:18px}}
 </style>
 <section class="builder" id="builder" aria-labelledby="h-builder">
   <div class="wrap">
@@ -388,7 +388,7 @@ header.top.solid{border-color:var(--line)}
           <li><b>Custom HTML, CSS and JavaScript</b> when you want something nobody else has</li>
         </ul>
       </div>
-      <figure class="more-shot"><img src="img/builder-shot.webp" srcset="img/sm/builder-shot.webp 800w, img/builder-shot.webp 1600w" sizes="(max-width:900px) 92vw, 700px" width="1600" height="628" alt="The Inkasaurus store builder: block list on the left, the store preview in the middle, and the style panel on the right with font, color and button shape controls" loading="lazy" decoding="async"></figure>
+      <figure class="more-shot"><img src="img/builder-shot.webp" srcset="img/sm/builder-shot.webp 1440w, img/builder-shot.webp 2880w" sizes="(max-width:1280px) 94vw, 1220px" width="2880" height="1130" alt="The Inkasaurus store builder: block list on the left, the store preview in the middle, and the style panel on the right with font, color and button shape controls" loading="lazy" decoding="async"></figure>
     </div>
   </div>
 </section>
