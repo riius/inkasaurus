@@ -100,13 +100,14 @@ header.top.solid{border-color:var(--line)}
 .proof{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:30px;font-size:14px;color:var(--mute)}
 .proof b{color:var(--ink)}
 .vis{position:relative;padding:46px 0 42px}
+.viscap{margin:12px 4px 0 auto;width:fit-content;text-align:right;font-size:13px;color:var(--mute)}
 .chip{position:absolute;z-index:2;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--shadow);font-size:13px;line-height:1.3;animation:float 6s ease-in-out infinite}
 .chip b{display:block;font-size:13.5px}
 .chip .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--k) 14%,#fff);color:color-mix(in srgb,var(--k) 85%,#000);flex:none}
 .chip .ic svg{width:16px;height:16px}
 .chip.c1{top:0;right:-14px}.chip.c2{bottom:0;left:-22px;animation-delay:-3s}
 @keyframes float{50%{translate:0 -6px}}
-@media(max-width:900px){.mode.on{grid-template-columns:1fr}.chip.c1{right:6px}.chip.c2{left:6px}}
+@media(max-width:900px){.viscap{margin-bottom:26px}.mode.on{grid-template-columns:1fr}.chip.c1{right:6px}.chip.c2{left:6px}}
 /* order card */
 .order{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
 .order .oh{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
@@ -159,6 +160,7 @@ header.top.solid{border-color:var(--line)}
           <div class="steps" id="steps"><div><span><i></i></span>Quote</div><div><span><i></i></span>Proof</div><div><span><i></i></span>Paid</div><div><span><i></i></span>Printing</div><div><span><i></i></span>Shipped</div></div>
         </div>
         <div class="chip c2" style="--k:var(--c)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5L12 12l9-4.5M12 12v9"/></svg></span><span><b>48 blanks in stock</b>Checked at your supplier</span></div>
+        <p class="viscap">Example order and store.</p>
       </div>
     </div>
 
@@ -173,9 +175,9 @@ header.top.solid{border-color:var(--line)}
         <div class="chip c1" style="--k:var(--m)"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h11.5l2-8H6.2"/></svg></span><span><b>New order, $102.00</b>Hoodie, long sleeve, tote</span></div>
         <div class="store"><div class="sh">Lowtide Supply<span>Cart 3</span></div><div class="sg" id="brandgrid"></div></div>
         <div class="chip c2" style="--k:#d9a800"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg></span><span><b>Shipped with tracking</b>Order 2210 to Austin, TX</span></div>
+        <p class="viscap">Example order and store.</p>
       </div>
     </div>
-    <p class="note" style="margin-top:22px">Example order and store.</p>
   </div>
 </section>
 
