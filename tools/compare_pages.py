@@ -242,6 +242,7 @@ def build(slug, d):
 <p class="also">Also compare: <a href="/compare/{other}">Inkasaurus vs {PAGES[other]['name']}</a></p>
 <p class="note">{d['name']} is a trademark of its owner. Inkasaurus isn't affiliated with or endorsed by {d['name']}. "Not listed on their pricing page" means the feature or figure wasn't shown there on {CHECKED}; it may still be offered, so check with {d['name']}. Prices change, so confirm current prices on their site. See something out of date? Email <a href="mailto:hello@inkasaurus.com">hello@inkasaurus.com</a> and we'll fix it.</p>
 </main>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{{"token": "90dcf2fbf3bf49fea490e692a81a44d7"}}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
 """
