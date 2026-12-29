@@ -1,0 +1,31 @@
+# Inkasaurus
+
+> Inkasaurus is print shop management software for custom apparel. Screen printing, embroidery, DTG and DTF shops get an online store, quotes, artwork proofs, a production board and payments in one web app, from $79 a month with a 14-day free trial and no card needed to start.
+
+Inkasaurus is software only. Shops bring their own blanks, print the orders themselves (or send them to a print partner), ship them, and get paid directly through their own Stripe account. Inkasaurus adds no fee on top of Stripe's standard card rates.
+
+## Plans (monthly, US dollars)
+
+- Starter, $79: drag-and-drop store builder, bulk pricing by quantity, card payments, S&S Activewear catalog with live stock, online designer with mockups and proofs, coupons, order board with status emails, customer order tracking, 3 staff seats.
+- Growth, $149: everything in Starter, plus your own domain, 10 staff seats, online quotes customers approve and pay, pricing by number of print colors, deposits, profit on every order, packing slips and invoices, production calendar and tasks, priority email support.
+- Pro, $249: everything in Growth, plus unlimited staff seats, no Inkasaurus branding, automations, batch production, team, fundraiser and affiliate stores, sales and profit reports with export, automatic proof and payment reminders, abandoned cart emails and sales commission tracking.
+- Paying yearly gives two months free. There is no setup fee, no order limit and no contract.
+
+## Who it's for
+
+- Custom apparel shops that want one tool for selling online and running production.
+- Shops comparing DecoNetwork, Printavo, InkSoft, YoPrint or ShopVOX that want a lower price and a simpler setup.
+- Brands without a press: the print partner network sends their orders to a print shop on Inkasaurus.
+
+## Key pages
+
+- [Home, features and pricing](https://inkasaurus.com/): what Inkasaurus does, every feature by plan, and the FAQ.
+- [Inkasaurus vs DecoNetwork](https://inkasaurus.com/compare/deconetwork): prices and features side by side.
+- [Inkasaurus vs Printavo](https://inkasaurus.com/compare/printavo): prices and features side by side.
+- [Start a free trial](https://inkasaurus.com/signup)
+- [Terms of Service](https://inkasaurus.com/terms)
+- [Privacy Policy](https://inkasaurus.com/privacy)
+
+## Contact
+
+hello@inkasaurus.com

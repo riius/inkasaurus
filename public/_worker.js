@@ -2943,6 +2943,19 @@ const LAUNCHED = true;
 // crawlers to stay out: robots.txt blocks everything and every response says noindex.
 // Set to false on launch day so people can find Inkasaurus on Google.
 const HIDE_FROM_SEARCH = true;
+// IndexNow lets Bing (and Yandex, Naver, Seznam, Yep) know the moment a page changes.
+// The key is public by design: search engines check it against /<key>.txt on this site.
+const INDEXNOW_KEY = "bbc6bc8ac96a59e20667e8c1305b2950";
+// Public pages for the sitemap and IndexNow, with their source files.
+const SEO_PAGES = [["/", "1.0", "index.html"], ["/compare/deconetwork", "0.7", "compare/deconetwork.html"], ["/compare/printavo", "0.7", "compare/printavo.html"], ["/signup", "0.8", "signup.html"], ["/terms", "0.3", "terms.html"], ["/privacy", "0.3", "privacy.html"]];
+// AI search and assistant crawlers welcomed at launch (they follow the same rules as everyone).
+const AI_BOTS = ["OAI-SearchBot", "ChatGPT-User", "GPTBot", "PerplexityBot", "Perplexity-User", "ClaudeBot", "Claude-SearchBot", "Claude-User", "Google-Extended", "Applebot-Extended", "Bingbot", "CCBot"];
+const ROBOTS_DISALLOW = ["/api/", "/dashboard", "/builder", "/track/", "/q/", "/a/", "/print/", "/join", "/reset", "/login", "/onboarding"];
+function robotsTxt() {
+  if (HIDE_FROM_SEARCH) return "User-agent: *\nDisallow: /\n";
+  const rules = ROBOTS_DISALLOW.map((d) => `Disallow: ${d}`).join("\n");
+  return `User-agent: *\n${rules}\n\n${AI_BOTS.map((b) => `User-agent: ${b}`).join("\n")}\nAllow: /\n${rules}\n\nSitemap: https://${MAIN_HOST}/sitemap.xml\n`;
+}
 const PREVIEW_HASH = "a1fd047b0a23e0d3739d7cfc45181ca25f3ca275c8eb421141727953142a6460";
 const MAIN_HOST = "inkasaurus.com";
 const PREVIEW_COOKIE = "inka_preview";
@@ -2989,11 +3002,12 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === "/sitemap.xml" && url.hostname.endsWith(MAIN_HOST)) {
-      const pages = [["/", "1.0"], ["/signup", "0.8"], ["/terms", "0.3"], ["/privacy", "0.3"]];
-      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${pages.map(([p, pr]) => `  <url><loc>https://${MAIN_HOST}${p}</loc><priority>${pr}</priority></url>`).join("\n")}\n</urlset>\n`;
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SEO_PAGES.map(([p, pr]) => `  <url><loc>https://${MAIN_HOST}${p}</loc><priority>${pr}</priority></url>`).join("\n")}\n</urlset>\n`;
       return secure(new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" } }), url);
     }
-    if (url.pathname === "/robots.txt") return secure(new Response(HIDE_FROM_SEARCH ? "User-agent: *\nDisallow: /\n" : `User-agent: *\nDisallow: /api/\nDisallow: /dashboard\nDisallow: /builder\nDisallow: /track/\nDisallow: /q/\nDisallow: /a/\nDisallow: /print/\nDisallow: /join\nDisallow: /reset\n\nSitemap: https://${MAIN_HOST}/sitemap.xml\n`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }), url);
+    if (url.pathname === "/robots.txt") return secure(new Response(robotsTxt(), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } }), url);
+    if (url.pathname === `/${INDEXNOW_KEY}.txt`) return secure(new Response(INDEXNOW_KEY, { headers: { "content-type": "text/plain; charset=utf-8" } }), url);
+    if (url.pathname === "/llms.txt" && HIDE_FROM_SEARCH) return secure(new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }), url);
     return secure(await route(req, env, ctx, url), url);
   },
   async scheduled(event, env, ctx) {

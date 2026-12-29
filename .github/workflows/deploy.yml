@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Check for the Cloudflare key
         id: key
         env:
@@ -110,6 +112,41 @@ jobs:
             echo "::error title=Cloudflare deploy failed::$msg"
             exit "$code"
           fi
+      - name: Tell Bing and other search engines about changed pages (IndexNow)
+        if: steps.key.outputs.ready == 'yes'
+        run: |
+          if ! grep -q '^const HIDE_FROM_SEARCH = false;' public/_worker.js; then
+            echo "The site is still hidden from search, so no pages were sent to IndexNow."; exit 0
+          fi
+          launch=no
+          if ! git rev-parse -q --verify HEAD~1 >/dev/null || git diff HEAD~1 HEAD -- public/_worker.js | grep -q '^[-+]const HIDE_FROM_SEARCH'; then launch=yes; fi
+          git diff --name-only HEAD~1 HEAD 2>/dev/null > /tmp/changed.txt || true
+          LAUNCH=$launch python3 - <<'PY'
+          import json, os, re, urllib.request
+          src = open("public/_worker.js").read()
+          key = re.search(r'^const INDEXNOW_KEY = "([0-9a-f]+)";', src, re.M).group(1)
+          host = re.search(r'^const MAIN_HOST = "([^"]+)";', src, re.M).group(1)
+          pages = re.findall(r'\["(/[^"]*)", "[0-9.]+", "([^"]+)"\]', re.search(r'^const SEO_PAGES = (.*);$', src, re.M).group(1))
+          changed = {l.strip() for l in open("/tmp/changed.txt") if l.strip()}
+          shared = any(c.startswith(("public/app/", "public/img/", "public/fonts/")) for c in changed)
+          if os.environ["LAUNCH"] == "yes" or shared:
+              urls = [p for p, f in pages]
+          else:
+              urls = [p for p, f in pages if "public/" + f in changed]
+          if "public/llms.txt" in changed or os.environ["LAUNCH"] == "yes":
+              urls.append("/llms.txt")
+          if not urls:
+              print("No public pages changed, so nothing was sent to IndexNow."); raise SystemExit
+          body = {"host": host, "key": key, "keyLocation": f"https://{host}/{key}.txt", "urlList": [f"https://{host}{u}" for u in urls]}
+          req = urllib.request.Request("https://api.indexnow.org/indexnow", data=json.dumps(body).encode(), headers={"Content-Type": "application/json; charset=utf-8"})
+          try:
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  print(f"::notice title=IndexNow::Sent {len(urls)} page(s), answer {r.status}: " + ", ".join(urls))
+          except urllib.error.HTTPError as e:
+              print(f"::warning title=IndexNow::Search engines answered {e.code}. Pages: " + ", ".join(urls))
+          except Exception as e:
+              print(f"::warning title=IndexNow::Could not reach IndexNow: {e}")
+          PY
       - name: Make the key that locks supplier logins (first run only)
         if: steps.key.outputs.ready == 'yes'
         env:
